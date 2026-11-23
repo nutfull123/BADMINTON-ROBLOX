@@ -129,7 +129,7 @@ local function bag(racket: string, str: string, tension: string): any
 	}
 end
 local equipment: any = {
-	bags = { near = { bag("monsoonHammer", "silkweave63", "high") }, far = { bag("silkCompass", "ironweave70", "medium") } },
+	bags = { near = { bag("emberFang", "silkweave63", "high") }, far = { bag("tidecaller", "ironweave70", "medium") } },
 	shuttle = Equipment.newShuttle(),
 }
 local headline = ""

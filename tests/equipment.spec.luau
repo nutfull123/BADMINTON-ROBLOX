@@ -49,32 +49,64 @@ local function zero(): number
 end
 
 T.describe("effects", function()
-	T.it("every racket is zero-sum, the starter and Allcourt are all zero", function()
-		for id: string, r in Tuning.RACKETS :: { [string]: Tuning.Racket } do
-			local sum = 0
-			for _, key: string in Tuning.KEYS do
-				sum += (r.effects :: any)[key]
-			end
-			T.eq(sum, 0, id)
-		end
+	T.it("the starter and Allcourt are all zero", function()
 		for _, key: string in Tuning.KEYS do
 			T.eq((Tuning.RACKETS.courtline.effects :: any)[key], 0, key)
 			T.eq((Tuning.STRINGS.allcourt68.effects :: any)[key], 0, key)
 		end
 	end)
 
+	T.it("effectsFromSpec gives the research's sanity examples", function()
+		local function check(spec: Tuning.RacketSpec, want: { number }, name: string)
+			local e = Tuning.effectsFromSpec(spec)
+			for i, key: string in Tuning.KEYS do
+				T.eq((e :: any)[key], want[i], `{name} {key}`)
+			end
+		end
+		-- keys: power, control, sweetSpot, swing, touch
+		check({ weightClass = "3U", balance = "headHeavy", flex = "extraStiff", shaftMm = 6.0, profile = "hybrid", maxTension = 29 }, { 3, 2, -2, -2, -1 }, "heavy power")
+		-- the research lists sweet spot -2 here, but its own sum is -2.5, which rounds half away from zero to -3
+		check({ weightClass = "4U", balance = "headLight", flex = "extraStiff", shaftMm = 6.5, profile = "compactAero", maxTension = 28 }, { -1, 1, -3, 3, 1 }, "flagship speed")
+		check({ weightClass = "4U", balance = "even", flex = "stiff", shaftMm = 6.5, profile = "box", maxTension = 27 }, { 0, 2, -1, 0, 2 }, "control all-round")
+		check({ weightClass = "4U", balance = "even", flex = "flexible", shaftMm = 6.8, profile = "box", maxTension = 27 }, { -1, 0, 2, -1, 1 }, "beginner")
+		check(Tuning.RACKETS.courtline.spec, { 0, 0, 0, 0, 0 }, "starter")
+	end)
+
+	T.it("every racket's effects come from its spec and stay within +-3", function()
+		for id: string, r in Tuning.RACKETS :: { [string]: Tuning.Racket } do
+			local want = Tuning.effectsFromSpec(r.spec)
+			for _, key: string in Tuning.KEYS do
+				T.eq((r.effects :: any)[key], (want :: any)[key], `{id} {key}`)
+				T.truthy(math.abs((r.effects :: any)[key]) <= Tuning.SPEC_CLAMP, `{id} {key} clamp`)
+			end
+			T.eq(r.maxTension, r.spec.maxTension, id)
+			T.truthy(r.maxTension >= 25, `{id} takes medium`)
+		end
+	end)
+
+	T.it("thirteen rackets, three per tier, ordered, ids unique", function()
+		T.eq(#Tuning.RACKET_ORDER, 13)
+		T.eq(Tuning.RACKET_ORDER[1], "courtline")
+		for _, tier: string in { "club", "regional", "national", "masters" } do
+			T.eq(#(Tuning.UNLOCKS :: any)[tier], 3, tier)
+		end
+		for _, id in Tuning.RACKET_ORDER do
+			T.truthy(Tuning.RACKETS[id] ~= nil, id)
+		end
+	end)
+
 	T.it("total effect is clamped to +-4 points", function()
-		-- Thunder Rear power 2 + Silkweave 3 = 5 -> 4
-		local e = Equipment.effects(strung("thunderRear", "silkweave63", "medium"))
-		T.eq(e.power, 4)
-		-- Breeze Dart power -3 + Ironweave -2 = -5 -> -4
-		T.eq(Equipment.effects(strung("breezeDart", "ironweave70", "medium")).power, -4)
-		-- below the clamp nothing changes: Gale Whip sweet spot 2 + low 1 = 3
-		T.eq(Equipment.effects(strung("galeWhip", "allcourt68", "low")).sweetSpot, 3)
-		local ids: { Tuning.RacketId } = { "courtline", "galeWhip", "featherShield", "silkCompass", "breezeDart", "thunderRear", "monsoonHammer" }
+		-- Skyfall Breaker power 3 + Silkweave 3 = 6 -> 4
+		T.eq(Equipment.effects(strung("skyfallBreaker", "silkweave63", "medium")).power, 4)
+		-- Rookie Glide power -2 + Ironweave -2 = -4; Easy Breeze power -1 + Ironweave -2 stays -3
+		T.eq(Equipment.effects(strung("rookieGlide", "ironweave70", "medium")).power, -4)
+		-- Skyfall Breaker sweet spot -2 + Steelcore -2 + low 1 = -3; Skyfall control 2 + Steelcore 1 + high 2 = 5 -> 4
+		T.eq(Equipment.effects(strung("skyfallBreaker", "steelcore68", "high")).control, 4)
+		-- below the clamp nothing changes: First Rally sweet spot 2 + low 1 = 3
+		T.eq(Equipment.effects(strung("firstRally", "allcourt68", "low")).sweetSpot, 3)
 		local sids: { Tuning.StringId } = { "ironweave70", "allcourt68", "steelcore68", "snapline65", "silkweave63", "gripduo6761" }
 		local tids: { Tuning.TensionLevel } = { "low", "medium", "high" }
-		for _, id: Tuning.RacketId in ids do
+		for _, id: Tuning.RacketId in Tuning.RACKET_ORDER do
 			for _, sid: Tuning.StringId in sids do
 				for _, tid: Tuning.TensionLevel in tids do
 					local r = Tuning.RACKETS[id]
@@ -106,12 +138,13 @@ end)
 
 T.describe("tension", function()
 	T.it("a tension above the racket max is refused", function()
-		T.eq(Equipment.strung("galeWhip", "allcourt68", "high"), nil) -- 29 > 27
-		T.eq(Equipment.strung("featherShield", "allcourt68", "high"), nil) -- 29 > 27
+		T.eq(Equipment.strung("firstRally", "allcourt68", "high"), nil) -- 29 > 27
+		T.eq(Equipment.strung("easyBreeze", "allcourt68", "high"), nil) -- 29 > 25
+		T.eq(Equipment.strung("easyBreeze", "allcourt68", "medium") ~= nil, true) -- 25 <= 25
 		T.eq(Equipment.strung("courtline", "allcourt68", "high"), nil) -- 29 > 28
 		T.truthy(Equipment.strung("courtline", "allcourt68", "medium"))
-		T.truthy(Equipment.strung("galeWhip", "allcourt68", "medium"))
-		local takesHigh: { Tuning.RacketId } = { "silkCompass", "breezeDart", "thunderRear", "monsoonHammer" }
+		T.truthy(Equipment.strung("firstRally", "allcourt68", "medium"))
+		local takesHigh: { Tuning.RacketId } = { "rookieGlide", "steadyAnchor", "gustRunner", "razorDraft", "skyfallBreaker", "ironCrest", "emberFang" }
 		for _, id: Tuning.RacketId in takesHigh do
 			T.truthy(Equipment.strung(id, "allcourt68", "high"), id)
 		end
@@ -146,7 +179,7 @@ T.describe("wear", function()
 	end)
 
 	T.it("tension and string change the wear", function()
-		local hi = strung("monsoonHammer", "silkweave63", "high") -- 0.18 x 1.5
+		local hi = strung("emberFang", "silkweave63", "high") -- 0.18 x 1.5
 		T.near(100 - Equipment.hit(hi, "clear", 0, "normal", never).strung.condition, 0.27, 1e-9)
 		local lo = strung("courtline", "ironweave70", "low") -- 0.06 x 0.75
 		T.near(100 - Equipment.hit(lo, "clear", 0, "normal", never).strung.condition, 0.045, 1e-9)
@@ -174,7 +207,7 @@ T.describe("wear", function()
 			return n / 150
 		end
 		local iron = matchesLasted(strung("courtline", "ironweave70", "medium"))
-		local silk = matchesLasted(strung("monsoonHammer", "silkweave63", "high"))
+		local silk = matchesLasted(strung("emberFang", "silkweave63", "high"))
 		T.truthy(iron > silk, "iron lasts longer")
 		T.truthy(iron > 6 and iron < 14, `iron {iron} matches`)
 		T.truthy(silk > 1 and silk < 4, `silk {silk} matches`)
@@ -235,28 +268,28 @@ T.describe("bag", function()
 	end
 
 	T.it("an intact main stays", function()
-		local bag: Equipment.Bag = { main = s("galeWhip", false), spare1 = s("silkCompass", false) }
+		local bag: Equipment.Bag = { main = s("firstRally", false), spare1 = s("tidecaller", false) }
 		T.truthy(deepEq(Equipment.endRally(bag), bag))
 	end)
 
 	T.it("a broken main is swapped with the first intact spare", function()
-		local bag: Equipment.Bag = { main = s("galeWhip", true), spare1 = s("silkCompass", false), spare2 = s("breezeDart", false) }
+		local bag: Equipment.Bag = { main = s("firstRally", true), spare1 = s("tidecaller", false), spare2 = s("swiftwingPro", false) }
 		local out = Equipment.endRally(bag)
-		T.eq((out.main :: Strung).racket, "silkCompass")
-		T.eq((out.spare1 :: Strung).racket, "galeWhip")
+		T.eq((out.main :: Strung).racket, "tidecaller")
+		T.eq((out.spare1 :: Strung).racket, "firstRally")
 		T.eq((out.spare1 :: Strung).broken, true)
-		T.eq((out.spare2 :: Strung).racket, "breezeDart")
+		T.eq((out.spare2 :: Strung).racket, "swiftwingPro")
 	end)
 
 	T.it("skips a broken spare and a missing one", function()
-		local out = Equipment.endRally({ main = s("galeWhip", true), spare1 = s("silkCompass", true), spare2 = s("breezeDart", false) })
-		T.eq((out.main :: Strung).racket, "breezeDart")
-		local out2 = Equipment.endRally({ main = nil, spare1 = nil, spare2 = s("breezeDart", false) })
-		T.eq((out2.main :: Strung).racket, "breezeDart")
+		local out = Equipment.endRally({ main = s("firstRally", true), spare1 = s("tidecaller", true), spare2 = s("swiftwingPro", false) })
+		T.eq((out.main :: Strung).racket, "swiftwingPro")
+		local out2 = Equipment.endRally({ main = nil, spare1 = nil, spare2 = s("swiftwingPro", false) })
+		T.eq((out2.main :: Strung).racket, "swiftwingPro")
 	end)
 
 	T.it("with nothing intact the free loaner comes in, and is not saved", function()
-		local bag: Equipment.Bag = { main = s("galeWhip", true), spare1 = s("silkCompass", true) }
+		local bag: Equipment.Bag = { main = s("firstRally", true), spare1 = s("tidecaller", true) }
 		local out = Equipment.endRally(bag)
 		local m = out.main :: Strung
 		T.eq(m.racket, "courtline")
@@ -264,9 +297,9 @@ T.describe("bag", function()
 		T.eq(m.tension, "medium")
 		T.eq(m.condition, 100)
 		T.eq(m.loaner, true)
-		T.eq((out.spare1 :: Strung).racket, "silkCompass")
+		T.eq((out.spare1 :: Strung).racket, "tidecaller")
 		T.eq(Equipment.forSave(out).main, nil)
-		T.eq((Equipment.forSave(out).spare1 :: Strung).racket, "silkCompass")
+		T.eq((Equipment.forSave(out).spare1 :: Strung).racket, "tidecaller")
 		T.eq(Equipment.endRally({}).main ~= nil, true)
 	end)
 
@@ -276,8 +309,8 @@ T.describe("bag", function()
 		lo.broken = true
 		local fresh = Equipment.endRally({ main = lo })
 		T.eq((fresh.main :: Strung).broken, false)
-		local back = Equipment.endRally({ main = lo, spare1 = s("galeWhip", false) })
-		T.eq((back.main :: Strung).racket, "galeWhip")
+		local back = Equipment.endRally({ main = lo, spare1 = s("firstRally", false) })
+		T.eq((back.main :: Strung).racket, "firstRally")
 		T.eq(back.spare1, nil)
 	end)
 end)
