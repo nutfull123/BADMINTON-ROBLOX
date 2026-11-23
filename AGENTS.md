@@ -33,7 +33,10 @@ too: open a pull request, the other human or an agent reviews it.
 Checks for every task (all must pass): `lune run tests/run`, `luau-lsp analyze src/shared tests` (0
 errors; run `lune setup` once per machine so the `.luaurc` alias finds Lune's types; annotate loop
 variables over Side/ServiceCourt/event arrays explicitly, the analyzer widens them to string) and
-`rojo build -o /tmp/check.rbxl`.
+`rojo build -o /tmp/check.rbxl`. For src/server, src/client and src/first also run `rojo sourcemap -o sourcemap.json` then
+`luau-lsp analyze --platform=roblox --definitions=$HOME/.local/share/luau-lsp/globalTypes.d.luau --sourcemap=sourcemap.json src/server src/client src/first`
+(0 errors; the definitions file comes from github.com/JohnnyMorganz/luau-lsp `scripts/globalTypes.d.luau`, one copy per machine).
+src/server/vendor holds third-party code (see licenses/README.md): never edit it.
 
 Rules: `--!strict` at the top of every file; shared modules require each other with relative string
 paths (`require("./Rules")`); every ported module brings its ported tests; numbers live in one tuning
