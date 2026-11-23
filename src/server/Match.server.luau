@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MatchProtocol = require(Shared:WaitForChild("MatchProtocol")) :: any
 local CourtView = require(script.Parent:WaitForChild("CourtView")) :: any
 local MatchSession = require(script.Parent:WaitForChild("MatchSession")) :: any
+local OfficialsView = require(script.Parent:WaitForChild("OfficialsView")) :: any
 local PlayerData = require(script.Parent:WaitForChild("PlayerData")) :: any
 
 -- Shop.server creates ReplicatedStorage.Remotes (and ProfileChanged) unconditionally and cannot be edited here, so
@@ -29,6 +30,7 @@ end
 local input = remote("UnreliableRemoteEvent", R.input) :: UnreliableRemoteEvent
 remote("RemoteEvent", R.state)
 remote("RemoteEvent", R.ended)
+remote("RemoteEvent", R.review)
 local request = remote("RemoteFunction", R.request) :: RemoteFunction
 if remotes:FindFirstChild("ProfileChanged") == nil then
 	remote("RemoteEvent", "ProfileChanged")
@@ -115,6 +117,7 @@ local function addPad(h: any)
 end
 for _, h in CourtView.handles do
 	addPad(h)
+	OfficialsView.build(h) -- the umpire, judges and coaches of every court, from the start
 end
 
 -- ---------- the remotes ----------
@@ -134,6 +137,9 @@ request.OnServerInvoke = function(player: Player, req: any)
 	if kind == "newShuttle" then
 		s.newShuttle()
 		return { ok = true }
+	elseif kind == "challenge" then
+		local ok, reason = s.challenge()
+		return { ok = ok, reason = reason }
 	elseif kind == "leave" then
 		s.stop("leave")
 		return { ok = true }

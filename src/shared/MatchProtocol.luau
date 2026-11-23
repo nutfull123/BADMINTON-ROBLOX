@@ -1,6 +1,7 @@
 --!strict
 -- Lead contract between the match server (src/server/Match*) and the match client (src/client/Match*).
 -- Remote names, message shapes, and the server's check of client intents (a trust boundary).
+local Officials = require("./Officials")
 local Types = require("./Types")
 
 type Intent = Types.Intent
@@ -15,6 +16,7 @@ MatchProtocol.REMOTES = table.freeze({
 	state = "MatchState", -- RemoteEvent, server -> client: (MatchView), on every change of score, phase or gear
 	ended = "MatchEnded", -- RemoteEvent, server -> client: (MatchResult)
 	request = "MatchRequest", -- RemoteFunction, client -> server: (Request) -> { ok: boolean, reason: string? }
+	review = "MatchReview", -- RemoteEvent, server -> client: (ReviewMessage), a 3 s video review after a challenge
 })
 
 MatchProtocol.INPUT_HZ = 60 -- client send rate
@@ -36,7 +38,13 @@ export type MatchView = {
 	racket: { name: string, condition: number, broken: boolean }?, -- your active racket
 	spares: number, -- intact spares left in your bag
 	shuttle: number, -- shuttle condition 0..100
+	caption: string?, -- the umpire's words for this change; sent once, the HUD shows it as a subtitle
+	call: { verdict: "IN" | "OUT", challengeable: boolean }?, -- the official line call of the last point, until the next serve
+	challenges: { near: number, far: number }?, -- challenges left this game
 }
+
+-- landing is in court metres (x across, z along, y = 0); the client places it with Venue.court(court) and Venue.SCALE
+export type ReviewMessage = { court: number, review: Officials.ReviewView }
 
 export type MatchResult = {
 	matchId: string,
@@ -46,8 +54,9 @@ export type MatchResult = {
 	coins: number, -- coins earned
 }
 
--- "newShuttle": ask for a new shuttle before the next serve; "leave": forfeit and leave the court.
-export type Request = { kind: "newShuttle" } | { kind: "leave" }
+-- "newShuttle": ask for a new shuttle before the next serve; "leave": forfeit and leave the court; "challenge": ask
+-- for a review of the last line call (only within 5 s of a call whose `challengeable` was true).
+export type Request = { kind: "newShuttle" } | { kind: "leave" } | { kind: "challenge" }
 
 local SHOTS: { [string]: true } = {
 	basic = true,
