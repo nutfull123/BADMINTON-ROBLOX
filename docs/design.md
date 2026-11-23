@@ -49,4 +49,11 @@ platform; Three.js rendering and CC0 models → Roblox Studio, R15 avatars and a
   dive) with the racket placed automatically; an optional drag pad for manual aiming.
 - Saves: ProfileStore (Apache-2.0) on DataStoreService, downloaded only with the owner's approval when
   R4 starts.
+- Rackets: seven fictional archetypes from `.coord/research/rackets.md` (starter Courtline Standard plus
+  six trade-off rackets, effects about ±4-8%), all unlocked by playing or the career, never sold for
+  real money; what is sold is cosmetic only (frame finish, grip and string colours, swing trails), usable
+  on any archetype. Ranked play stays fair. No real brand, series name, logo or product image anywhere.
+- Strings: they can break during play; players restring with in-game coins earned by playing (never real
+  money). String types and the breakage/economy model come from `.coord/research/strings.md`.
+- Type checking: `luau-lsp analyze` (luau-lsp 1.70.1) joins `lune run tests/run` as a check for every task.
 - Research behind these: `.coord/research/roblox-play.md`. Still open: monetization (later, if ever).
