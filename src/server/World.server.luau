@@ -1,13 +1,13 @@
 --!strict
--- Builds workspace.RacketShop (50 studs behind the near +Z end of the court, entrance facing the court),
--- fifteen racket display stands (three starters, then each tier's three) using RacketModel, ProximityPrompts ("OpenShop"), SpawnLocation inside the shop
--- (removing any other SpawnLocations in workspace), a paved walkway to the court, and pleasant Lighting.
-local Lighting = game:GetService("Lighting")
+-- Builds the indoor BadmintonArena (via Arena.build) and workspace.RacketShop (front wall at z = 62,
+-- entrance facing the arena doorway at z = 55), fifteen racket display stands using RacketModel,
+-- ProximityPrompts ("OpenShop"), and SpawnLocation inside the shop (removing any other SpawnLocations).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local EquipmentTuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
 local CareerTuning = require(Shared:WaitForChild("CareerTuning")) :: any
+local Arena = require(script.Parent:WaitForChild("Arena")) :: any
 local RacketModel = require(script.Parent:WaitForChild("RacketModel"))
 
 -- Remove any default/other SpawnLocations (such as the Baseplate's one at the centre of the court).
@@ -17,24 +17,8 @@ for _, desc in workspace:GetDescendants() do
 	end
 end
 
--- Pleasant daytime lighting with soft shadows and an Atmosphere.
-Lighting.ClockTime = 14.2
-Lighting.Brightness = 2.2
-Lighting.GlobalShadows = true
-Lighting.Ambient = Color3.fromRGB(115, 122, 130)
-Lighting.OutdoorAmbient = Color3.fromRGB(132, 140, 148)
-Lighting.EnvironmentDiffuseScale = 0.6
-Lighting.EnvironmentSpecularScale = 0.5
-
-local existingAtmo = Lighting:FindFirstChildOfClass("Atmosphere")
-local atmo = existingAtmo or Instance.new("Atmosphere")
-atmo.Density = 0.24
-atmo.Offset = 0.2
-atmo.Color = Color3.fromRGB(215, 228, 240)
-atmo.Decay = Color3.fromRGB(185, 200, 215)
-atmo.Glare = 0.15
-atmo.Haze = 0.8
-atmo.Parent = Lighting
+-- Build the indoor arena dome, lighting, and covered walkway to the shop front wall (z = 62).
+Arena.build()
 
 -- Shop coordinates: court near end is ~z = 20 (floor apron ~z = 29).
 -- Shop centre at z = 80, depth 36 (front wall z = 62, back wall z = 98), width 38 (x = -19..19), height 14.
@@ -53,7 +37,6 @@ local WOOD_DARK = Color3.fromRGB(78, 56, 42)
 local SLATE_DARK = Color3.fromRGB(48, 54, 62)
 local FLOOR_OAK = Color3.fromRGB(192, 152, 108)
 local GLASS_TINT = Color3.fromRGB(196, 224, 236)
-local STONE_LIGHT = Color3.fromRGB(188, 186, 178)
 local STONE_EDGE = Color3.fromRGB(142, 140, 134)
 local ACCENT_TEAL = Color3.fromRGB(64, 176, 144)
 
@@ -357,20 +340,6 @@ workspace.DescendantAdded:Connect(function(desc: Instance)
 		desc:Destroy()
 	end
 end)
-
--- ---------- Paved path from shop door to court ----------
-local walkway = Instance.new("Model")
-walkway.Name = "CourtWalkway"
-walkway.Parent = shop
-
-local pathStartZ = 29 -- near edge of the court apron
-local pathEndZ = FRONT_Z - 2.2 -- meets the shop entrance step
-local pathLen = pathEndZ - pathStartZ
-local pathMidZ = (pathStartZ + pathEndZ) / 2
-part(walkway, "Pavement", Vector3.new(8, 0.16, pathLen), CFrame.new(0, 0.08, pathMidZ), STONE_LIGHT, Enum.Material.Cobblestone)
-for _, side in { -1, 1 } do
-	part(walkway, `Curb{if side == -1 then "L" else "R"}`, Vector3.new(0.6, 0.24, pathLen), CFrame.new(side * 4.3, 0.12, pathMidZ), STONE_EDGE, Enum.Material.Concrete)
-end
 
 -- Parent the fully built shop last so Loading.client.luau detects it only once ready.
 shop.Parent = workspace
