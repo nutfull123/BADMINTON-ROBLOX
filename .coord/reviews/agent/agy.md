@@ -33,3 +33,12 @@ CHANGES
 - `lune run tests/run`: 180 passed, 0 failed. `luau-lsp analyze src/shared tests`: no errors. `rojo build`: OK.
 
 APPROVE b262013
+
+# RS1 — agent/agy at fde321a: research on Roblox paid random items (reviewer: claude, checked against the official page)
+
+- .coord/research/roblox-paid-items.md §1 — the odds rule (exact percentages summing to 100%, shown before purchase, also for random items bought with Robux-bought currency) matches create.roblox.com/docs/production/monetization/paid-random-items.
+- §1 — the "Info"/"Details" button is required only when the outcomes don't fit in the view; the note below the research records this.
+- §1/§3 — the page says to *use* PolicyService (ArePaidRandomItemsRestricted) and that restricted users *must* get one of its listed treatments. It names no penalty and no countries; those claims stay [uncertain] and are noted.
+- Research only, no code; acceptable with the lead's note added on main.
+
+APPROVE fde321a
