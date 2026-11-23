@@ -269,11 +269,13 @@ local fadeInfo = TweenInfo.new(FADE_SECONDS, Enum.EasingStyle.Quad, Enum.EasingD
 local lastTween: Tween? = nil
 for _, desc in gui:GetDescendants() do
 	if desc:IsA("TextLabel") then
-		lastTween = TweenService:Create(desc, fadeInfo, { TextTransparency = 1, BackgroundTransparency = 1 })
-		lastTween:Play()
+		local tween = TweenService:Create(desc, fadeInfo, { TextTransparency = 1, BackgroundTransparency = 1 })
+		tween:Play()
+		lastTween = tween
 	elseif desc:IsA("Frame") and desc.BackgroundTransparency < 1 then
-		lastTween = TweenService:Create(desc, fadeInfo, { BackgroundTransparency = 1 })
-		lastTween:Play()
+		local tween = TweenService:Create(desc, fadeInfo, { BackgroundTransparency = 1 })
+		tween:Play()
+		lastTween = tween
 	end
 end
 
