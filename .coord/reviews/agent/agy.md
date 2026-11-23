@@ -68,3 +68,11 @@ APPROVE fde321a
 - luau-lsp analyze of the Roblox-facing files was not meaningful here (no Roblox definitions loaded: "Unknown global 'game'").
 
 CHANGES
+
+## Round 2 (0767400)
+- World.server.luau: DescendantAdded handler destroys any SpawnLocation except `shopSpawn` (connected after ShopSpawn is parented, initial sweep runs earlier); Destroy of the new instance inside the event is safe. HARD issue fixed.
+- Loading.client.luau: `shopSeenAt` is set when RacketShop first appears; exit needs loaded AND now - shopSeenAt >= 2, or the 20 s cap; no hang if the shop never appears. Fixed. Tip timer now uses `now` consistently.
+- `spawn` renamed `shopSpawn`; all PointLight shadows off (porch light too); identical if/else merged. No new problems found.
+- `lune run tests/run`: 228 passed, 0 failed; `rojo build` succeeded (file deleted).
+
+APPROVE 0767400
