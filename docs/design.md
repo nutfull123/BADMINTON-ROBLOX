@@ -41,5 +41,12 @@ platform; Three.js rendering and CC0 models → Roblox Studio, R15 avatars and a
 - R4 Server-authoritative online matches with friends (private servers), then career saves in DataStore.
 - R5 Matchmaking and ranking; R6 tournaments with friends.
 
-Open: whether players use their own Roblox avatar or a game character with stats (decide before R2),
-monetization (later, if ever).
+## Owner decisions (2026-11-23)
+
+- Characters: the player's own R15 avatar, scaled to the character's height (body type and gender as
+  in the web version), oversized accessories hidden in matches; stats and career stay as designed.
+- Mobile default: left virtual thumbstick + right-side shot buttons (smash, drop, clear, net, jump,
+  dive) with the racket placed automatically; an optional drag pad for manual aiming.
+- Saves: ProfileStore (Apache-2.0) on DataStoreService, downloaded only with the owner's approval when
+  R4 starts.
+- Research behind these: `.coord/research/roblox-play.md`. Still open: monetization (later, if ever).
