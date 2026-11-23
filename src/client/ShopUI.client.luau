@@ -36,7 +36,7 @@ local PAD = 12 -- the one spacing unit
 local CARD_H, GAP = 104, 8
 local BUTTON_H = 44 -- minimum touch target
 
-local RACKET_ORDER = { "courtline", "galeWhip", "featherShield", "silkCompass", "breezeDart", "thunderRear", "monsoonHammer" }
+local RACKET_ORDER: { string } = Tuning.RACKET_ORDER -- starters first, then each tier's three
 local STRING_ORDER = { "ironweave70", "allcourt68", "steelcore68", "snapline65", "silkweave63", "gripduo6761" }
 local SLOTS = { "main", "spare1", "spare2" }
 local SLOT_NAME: { [string]: string } = { main = "Main", spare1 = "Spare 1", spare2 = "Spare 2" }
@@ -201,7 +201,7 @@ end
 
 -- ---------- the profile, as last sent by the server ----------
 local profile: any = nil
-local selRacket = "courtline"
+local selRacket = RACKET_ORDER[1]
 local selSlot = "main"
 local selString = "allcourt68"
 local selTension = "medium"
@@ -367,11 +367,29 @@ local function selectRacket(id: string)
 	refresh()
 end
 
+-- The list is grouped by tier: a header, then that tier's rackets. yOf[id] is the card's scroll offset.
+local HEADER_H = 24
+local yOf: { [string]: number } = {}
+local listY, lastGroup = 0, ""
 for i, id in RACKET_ORDER do
 	local r = Tuning.RACKETS[id]
+	local group = r.tier or "starter"
+	if group ~= lastGroup then
+		lastGroup = group
+		local title = "Starter"
+		for _, tier in CareerTuning.TIERS do
+			if tier.id == group then
+				title = tier.name
+			end
+		end
+		label(racketList, title, 14, C.accent, Enum.Font.GothamBold, { Size = UDim2.new(1, 0, 0, HEADER_H), LayoutOrder = i * 2 - 1 })
+		listY += HEADER_H + GAP
+	end
+	yOf[id] = listY
+	listY += CARD_H + GAP
 	local btn = button(racketList, "", function()
 		selectRacket(id)
-	end, { Size = UDim2.new(1, 0, 0, CARD_H), LayoutOrder = i })
+	end, { Size = UDim2.new(1, 0, 0, CARD_H), LayoutOrder = i * 2 })
 	padding(btn.inst, PAD)
 	local info = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.42, 0, 1, 0) }, btn.inst)
 	label(info, r.name, 17, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, 0, 0, 22) })
@@ -427,6 +445,9 @@ local function refreshRackets()
 		elseif profile.owned[id] then
 			c.state.Text = "Owned"
 			c.state.TextColor3 = C.text
+		elseif r.robux then
+			c.state.Text = `Win the {unlockTier[id] or "tournament"} or get with Robux (coming soon)`
+			c.state.TextColor3 = C.muted
 		else
 			c.state.Text = `Win the {unlockTier[id] or "tournament"} to unlock, or buy for {r.price}`
 			c.state.TextColor3 = C.muted
@@ -438,6 +459,10 @@ local function refreshRackets()
 	if owned then
 		footNote.Text = "Put it in the bag as Main or a spare."
 		buyBtn.inst.Text = "Owned"
+		setEnabled(buyBtn, false)
+	elseif r.robux then
+		footNote.Text = `Win the {unlockTier[selRacket] or "tournament"} or get with Robux (coming soon).`
+		buyBtn.inst.Text = "Robux soon"
 		setEnabled(buyBtn, false)
 	elseif r.price == nil then
 		footNote.Text = "Not for sale."
@@ -601,7 +626,7 @@ setOpen = function(v: boolean)
 end
 
 showTab("rackets")
-selectRacket("courtline")
+selectRacket(RACKET_ORDER[1])
 
 profileChanged.OnClientEvent:Connect(function(p: any)
 	profile = p
@@ -632,7 +657,6 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 	if type(id) == "string" and Tuning.RACKETS[id] ~= nil then
 		showTab("rackets")
 		selectRacket(id)
-		local index = table.find(RACKET_ORDER, id) or 1
-		racketList.CanvasPosition = Vector2.new(0, (index - 1) * (CARD_H + GAP))
+		racketList.CanvasPosition = Vector2.new(0, yOf[id] or 0)
 	end
 end)

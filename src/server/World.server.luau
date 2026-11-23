@@ -1,12 +1,13 @@
 --!strict
 -- Builds workspace.RacketShop (50 studs behind the near +Z end of the court, entrance facing the court),
--- seven racket display stands using RacketModel, ProximityPrompts ("OpenShop"), SpawnLocation inside the shop
+-- fifteen racket display stands (three starters, then each tier's three) using RacketModel, ProximityPrompts ("OpenShop"), SpawnLocation inside the shop
 -- (removing any other SpawnLocations in workspace), a paved walkway to the court, and pleasant Lighting.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local EquipmentTuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
+local CareerTuning = require(Shared:WaitForChild("CareerTuning")) :: any
 local RacketModel = require(script.Parent:WaitForChild("RacketModel"))
 
 -- Remove any default/other SpawnLocations (such as the Baseplate's one at the centre of the court).
@@ -36,13 +37,13 @@ atmo.Haze = 0.8
 atmo.Parent = Lighting
 
 -- Shop coordinates: court near end is ~z = 20 (floor apron ~z = 29).
--- Shop centre at z = 74, depth 24 (front wall z = 62, back wall z = 86), width 38 (x = -19..19), height 14.
-local SHOP_Z = 74
+-- Shop centre at z = 80, depth 36 (front wall z = 62, back wall z = 98), width 38 (x = -19..19), height 14.
+local SHOP_Z = 80
 local SHOP_W = 38
-local SHOP_D = 24
+local SHOP_D = 36
 local SHOP_H = 14
 local FRONT_Z = SHOP_Z - SHOP_D / 2 -- 62 (faces the court at -Z)
-local BACK_Z = SHOP_Z + SHOP_D / 2 -- 86
+local BACK_Z = SHOP_Z + SHOP_D / 2 -- 98
 local FLOOR_TOP = 0.5
 
 -- Palette
@@ -202,13 +203,12 @@ local lightsModel = Instance.new("Model")
 lightsModel.Name = "Lights"
 lightsModel.Parent = shop
 
-local lampPositions = {
-	Vector3.new(-10, FLOOR_TOP + SHOP_H - 0.6, SHOP_Z - 4),
-	Vector3.new(10, FLOOR_TOP + SHOP_H - 0.6, SHOP_Z - 4),
-	Vector3.new(-10, FLOOR_TOP + SHOP_H - 0.6, SHOP_Z + 5),
-	Vector3.new(10, FLOOR_TOP + SHOP_H - 0.6, SHOP_Z + 5),
-	Vector3.new(0, FLOOR_TOP + SHOP_H - 0.6, SHOP_Z + 2),
-}
+local lampPositions: { Vector3 } = {}
+for _, dz in { -11, 0, 11 } do
+	for _, lx in { -10, 10 } do
+		table.insert(lampPositions, Vector3.new(lx, FLOOR_TOP + SHOP_H - 0.6, SHOP_Z + dz))
+	end
+end
 for i, pos in lampPositions do
 	local fixture = part(lightsModel, `Lamp{i}`, Vector3.new(2.2, 0.35, 2.2), CFrame.new(pos), Color3.fromRGB(255, 240, 208), Enum.Material.Neon, false)
 	local light = Instance.new("PointLight")
@@ -232,7 +232,7 @@ local counterModel = Instance.new("Model")
 counterModel.Name = "Counter"
 counterModel.Parent = shop
 
-local counterZ = BACK_Z - 5.2 -- z = 80.8
+local counterZ = BACK_Z - 5.2 -- z = 92.8
 local counterBody = part(counterModel, "CounterBody", Vector3.new(12, 3.3, 2.4), CFrame.new(0, FLOOR_TOP + 1.65, counterZ), WOOD_WARM, Enum.Material.Wood)
 part(counterModel, "CounterTop", Vector3.new(12.6, 0.3, 2.9), CFrame.new(0, FLOOR_TOP + 3.45, counterZ), Color3.fromRGB(244, 240, 232), Enum.Material.Marble)
 addOpenShopPrompt(counterBody, nil)
@@ -256,56 +256,79 @@ head.Shape = Enum.PartType.Ball
 part(keeper, "Cap", Vector3.new(1.3, 0.35, 1.4), CFrame.new(0, FLOOR_TOP + 5.5, kz - 0.1), SLATE_DARK)
 part(keeper, "CapBrim", Vector3.new(1.2, 0.12, 0.7), CFrame.new(0, FLOOR_TOP + 5.36, kz - 0.8), SLATE_DARK)
 
--- ---------- Seven Racket Display Stands ----------
+-- ---------- Fifteen Racket Display Stands, grouped by tier ----------
 local standsModel = Instance.new("Model")
 standsModel.Name = "DisplayStands"
 standsModel.Parent = shop
 
-local RACKET_ORDER: { string } = {
-	"courtline",
-	"galeWhip",
-	"featherShield",
-	"silkCompass",
-	"breezeDart",
-	"thunderRear",
-	"monsoonHammer",
+-- Three stands per group, in EquipmentTuning.RACKET_ORDER (starters first, then club, regional, national, masters).
+-- Left wall: starters and club. Right wall: regional and national. Back wall (left of the counter): masters.
+-- Stands in a group are 4 studs apart; the next group starts 6.5 studs after the last stand of the previous one.
+local GROUPS: { { key: string, title: string, sub: string } } = {}
+local ROLE_OF_TIER: { [string]: string } = { club = "Beginner", regional = "Control", national = "Speed", masters = "Power" }
+table.insert(GROUPS, { key = "starter", title = "STARTER", sub = "Free: all three are yours from the start" })
+for _, tier in CareerTuning.TIERS do
+	local first = EquipmentTuning.RACKETS[EquipmentTuning.UNLOCKS[tier.id][1]]
+	local how = if first.price then `{first.price} coins, or win it` else "win the tournament"
+	table.insert(GROUPS, { key = tier.id, title = string.upper(tier.name), sub = `{ROLE_OF_TIER[tier.id]} frames: {how}` })
+end
+
+local STAND_STEP, GROUP_GAP, FIRST_Z = 4, 6.5, FRONT_Z + 7
+local SECOND_Z = FIRST_Z + 2 * STAND_STEP + GROUP_GAP
+local WALL_SIGN_X = SHOP_W / 2 - 0.65
+local SIGN_Y = FLOOR_TOP + 6.8
+-- side -1 = left wall, 1 = right wall (stands face the aisle); side 0 = back wall (stands face the entrance).
+local LAYOUT: { [string]: { side: number, z0: number } } = {
+	starter = { side = -1, z0 = FIRST_Z },
+	club = { side = -1, z0 = SECOND_Z },
+	regional = { side = 1, z0 = FIRST_Z },
+	national = { side = 1, z0 = SECOND_Z },
+	masters = { side = 0, z0 = 0 },
 }
+local function standCF(key: string, k: number): CFrame
+	local l = LAYOUT[key]
+	if l.side == 0 then
+		return CFrame.new(-16.5 + k * STAND_STEP, FLOOR_TOP, BACK_Z - 2.5)
+	end
+	return CFrame.new(l.side * 14.5, FLOOR_TOP, l.z0 + k * STAND_STEP) * CFrame.Angles(0, l.side * math.pi / 2, 0)
+end
+local function signCF(key: string): CFrame
+	local l = LAYOUT[key]
+	if l.side == 0 then
+		return CFrame.new(-12.5, SIGN_Y, BACK_Z - 0.7)
+	end
+	return CFrame.new(l.side * WALL_SIGN_X, SIGN_Y, l.z0 + STAND_STEP) * CFrame.Angles(0, l.side * math.pi / 2, 0)
+end
 
--- 4 stands along the left side, 3 along the right side, facing inward toward the centre aisle.
-local standSpecs: { { pos: Vector3, yaw: number } } = {
-	{ pos = Vector3.new(-14.5, FLOOR_TOP, SHOP_Z - 7.5), yaw = -math.pi / 2 },
-	{ pos = Vector3.new(-14.5, FLOOR_TOP, SHOP_Z - 2.5), yaw = -math.pi / 2 },
-	{ pos = Vector3.new(-14.5, FLOOR_TOP, SHOP_Z + 2.5), yaw = -math.pi / 2 },
-	{ pos = Vector3.new(-14.5, FLOOR_TOP, SHOP_Z + 7.5), yaw = -math.pi / 2 },
-	{ pos = Vector3.new(14.5, FLOOR_TOP, SHOP_Z - 5.5), yaw = math.pi / 2 },
-	{ pos = Vector3.new(14.5, FLOOR_TOP, SHOP_Z + 0.0), yaw = math.pi / 2 },
-	{ pos = Vector3.new(14.5, FLOOR_TOP, SHOP_Z + 5.5), yaw = math.pi / 2 },
-}
+for _, group in GROUPS do
+	local sign = part(standsModel, `TierSign_{group.key}`, Vector3.new(9.5, 1.7, 0.2), signCF(group.key), SLATE_DARK, Enum.Material.SmoothPlastic, false)
+	addSurfaceLabel(sign, Enum.NormalId.Front, group.title, group.sub, SLATE_DARK, Color3.fromRGB(246, 248, 250), Color3.fromRGB(240, 206, 120))
 
-for i, id in RACKET_ORDER do
-	local info = EquipmentTuning.RACKETS[id]
-	local spec = standSpecs[i]
-	local stand = Instance.new("Model")
-	stand.Name = `Stand_{id}`
-	stand.Parent = standsModel
+	local ids: { string } = if group.key == "starter" then EquipmentTuning.STARTERS else EquipmentTuning.UNLOCKS[group.key]
+	for k, id in ids do
+		local info = EquipmentTuning.RACKETS[id]
+		local stand = Instance.new("Model")
+		stand.Name = `Stand_{id}`
+		stand.Parent = standsModel
 
-	local baseCF = CFrame.new(spec.pos) * CFrame.Angles(0, spec.yaw, 0)
-	local pedestal = part(stand, "Pedestal", Vector3.new(2.8, 2.8, 2.2), baseCF * CFrame.new(0, 1.4, 0), WOOD_DARK, Enum.Material.Wood)
-	part(stand, "TopPlate", Vector3.new(3.0, 0.2, 2.4), baseCF * CFrame.new(0, 2.9, 0), Color3.fromRGB(240, 236, 228), Enum.Material.Marble)
-	-- Slim rear support rod
-	part(stand, "SupportRod", Vector3.new(0.18, 2.2, 0.18), baseCF * CFrame.new(0, 4.0, 0.45), SLATE_DARK, Enum.Material.Metal, false)
+		local baseCF = standCF(group.key, k - 1)
+		local pedestal = part(stand, "Pedestal", Vector3.new(2.8, 2.8, 2.2), baseCF * CFrame.new(0, 1.4, 0), WOOD_DARK, Enum.Material.Wood)
+		part(stand, "TopPlate", Vector3.new(3.0, 0.2, 2.4), baseCF * CFrame.new(0, 2.9, 0), Color3.fromRGB(240, 236, 228), Enum.Material.Marble)
+		-- Slim rear support rod
+		part(stand, "SupportRod", Vector3.new(0.18, 2.2, 0.18), baseCF * CFrame.new(0, 4.0, 0.45), SLATE_DARK, Enum.Material.Metal, false)
 
-	-- Display the real-size racket tilted slightly back against the support rod
-	local racketCF = baseCF * CFrame.new(0, 4.1, 0.05) * CFrame.Angles(math.rad(14), 0, 0)
-	local racket = RacketModel.build(id, racketCF)
-	racket.Parent = stand
+		-- Display the real-size racket tilted slightly back against the support rod
+		local racketCF = baseCF * CFrame.new(0, 4.1, 0.05) * CFrame.Angles(math.rad(14), 0, 0)
+		local racket = RacketModel.build(id, racketCF)
+		racket.Parent = stand
 
-	-- Front name plate facing the aisle (baseCF's -Z / Front already points toward x = 0!)
-	local priceLabel = if info.price then `{info.price} coins` else "Starter"
-	local plate = part(stand, "NamePlate", Vector3.new(2.5, 0.9, 0.15), baseCF * CFrame.new(0, 2.1, -1.16), SLATE_DARK, Enum.Material.SmoothPlastic, false)
-	addSurfaceLabel(plate, Enum.NormalId.Front, info.name, priceLabel, SLATE_DARK, Color3.fromRGB(246, 248, 250), Color3.fromRGB(132, 222, 192))
+		-- Front name plate facing the aisle (baseCF's -Z / Front points away from the wall)
+		local priceLabel = if info.price then `{info.price} coins` elseif info.robux then "Win the tournament" else "Free starter"
+		local plate = part(stand, "NamePlate", Vector3.new(2.5, 0.9, 0.15), baseCF * CFrame.new(0, 2.1, -1.16), SLATE_DARK, Enum.Material.SmoothPlastic, false)
+		addSurfaceLabel(plate, Enum.NormalId.Front, info.name, priceLabel, SLATE_DARK, Color3.fromRGB(246, 248, 250), Color3.fromRGB(132, 222, 192))
 
-	addOpenShopPrompt(pedestal, id)
+		addOpenShopPrompt(pedestal, id)
+	end
 end
 
 -- ---------- SpawnLocation inside the shop ----------

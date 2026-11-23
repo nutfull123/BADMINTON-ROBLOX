@@ -41,6 +41,24 @@ local SCHEMES: { [string]: Scheme } = {
 		grip = Color3.fromRGB(34, 38, 44),
 		strings = Color3.fromRGB(235, 245, 242),
 	},
+	starterAttack = {
+		primary = Color3.fromRGB(176, 70, 64),
+		accent = Color3.fromRGB(232, 232, 236),
+		grip = Color3.fromRGB(46, 40, 42),
+		strings = Color3.fromRGB(244, 236, 236),
+	},
+	starterControl = {
+		primary = Color3.fromRGB(88, 160, 120),
+		accent = Color3.fromRGB(236, 226, 190),
+		grip = Color3.fromRGB(42, 52, 46),
+		strings = Color3.fromRGB(240, 244, 236),
+	},
+	starterSpeed = {
+		primary = Color3.fromRGB(96, 196, 214),
+		accent = Color3.fromRGB(240, 244, 246),
+		grip = Color3.fromRGB(38, 50, 56),
+		strings = Color3.fromRGB(238, 248, 250),
+	},
 	firstRally = {
 		primary = Color3.fromRGB(92, 160, 222),
 		accent = Color3.fromRGB(244, 150, 72),
