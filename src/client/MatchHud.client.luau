@@ -1,5 +1,5 @@
 --!strict
--- Match HUD: score and serve, your racket's strings, intact spares, shuttle condition, "New shuttle" and "Leave"
+-- Match HUD: a compact scoreboard (top left), score and serve, your racket's strings, intact spares, shuttle condition, "New shuttle" and "Leave"
 -- buttons, and the result card at the end. Everything shown comes from MatchState / MatchEnded (the server decides).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -88,61 +88,57 @@ local mySide = "near"
 
 local function build(): ((view: any) -> ())
 	hud = gui("MatchHudGui", 3)
-	-- the whole HUD scales on small landscape phones
+	-- the whole HUD scales down on small landscape phones (568 x 320 and up)
 	local root = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, hud)
+	local uiScale = make("UIScale", {}, root)
+	local function fit()
+		local cam = workspace.CurrentCamera
+		local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+		uiScale.Scale = math.clamp(math.min(vp.X / 720, vp.Y / 400), 0.6, 1)
+	end
+	fit()
+	local cam = workspace.CurrentCamera
+	if cam then
+		local c = cam:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+		hud.Destroying:Connect(function()
+			c:Disconnect()
+		end)
+	end
 
-	-- score, top centre
-	local score = card(root, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(220, 84) })
-	text(score, {
-		Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(72, 14), Text = "YOU", TextSize = 12, Font = Enum.Font.GothamMedium,
-		TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	text(score, {
-		Position = UDim2.new(1, -84, 0, 8), Size = UDim2.fromOffset(72, 14), Text = "OPP", TextSize = 12, Font = Enum.Font.GothamMedium,
-		TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	local yourScore = text(score, {
-		Position = UDim2.fromOffset(12, 22), Size = UDim2.fromOffset(72, 38), Font = Enum.Font.GothamBold, TextSize = 34,
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	local oppScore = text(score, {
-		Position = UDim2.new(1, -84, 0, 22), Size = UDim2.fromOffset(72, 38), Font = Enum.Font.GothamBold, TextSize = 34,
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	text(score, {
-		Position = UDim2.fromOffset(84, 22), Size = UDim2.new(1, -168, 0, 38), Text = "-", Font = Enum.Font.GothamBold, TextSize = 28,
-		TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	local dotYou = make("Frame", { BackgroundColor3 = C.accent, Size = UDim2.fromOffset(10, 10), Position = UDim2.fromOffset(4, 11), Visible = false }, score)
-	local dotOpp = make("Frame", { BackgroundColor3 = C.accent, Size = UDim2.fromOffset(10, 10), Position = UDim2.new(1, -14, 0, 11), Visible = false }, score)
-	make("UICorner", { CornerRadius = UDim.new(1, 0) }, dotYou)
-	make("UICorner", { CornerRadius = UDim.new(1, 0) }, dotOpp)
-	local games = text(score, {
-		Position = UDim2.fromOffset(0, 62), Size = UDim2.new(1, 0, 0, 16), TextSize = 12, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	local message = text(root, {
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 98), Size = UDim2.fromOffset(320, 22), Font = Enum.Font.GothamMedium,
-		TextSize = 15, TextXAlignment = Enum.TextXAlignment.Center,
-	})
+	-- scoreboard, top left: a small TV box, two rows of serve dot / name / games / score
+	local score = card(root, { Position = UDim2.fromOffset(8, 6), Size = UDim2.fromOffset(190, 52) })
+	local function row(y: number, name: string)
+		local dot = make("Frame", { BackgroundColor3 = C.accent, Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(8, y + 9), Visible = false }, score)
+		make("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
+		text(score, { Position = UDim2.fromOffset(22, y), Size = UDim2.fromOffset(92, 26), Text = name, Font = Enum.Font.GothamBold, TextSize = 14 })
+		local g = text(score, {
+			Position = UDim2.fromOffset(114, y), Size = UDim2.fromOffset(24, 26), Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = C.muted,
+			TextXAlignment = Enum.TextXAlignment.Center,
+		})
+		local sc = text(score, {
+			Position = UDim2.fromOffset(142, y), Size = UDim2.fromOffset(40, 26), Font = Enum.Font.GothamBold, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Right,
+		})
+		return dot, g, sc
+	end
+	local dotYou, gamesYou, yourScore = row(0, player.DisplayName)
+	local dotOpp, gamesOpp, oppScore = row(26, "Bot")
+	make("Frame", { BackgroundColor3 = C.line, BorderSizePixel = 0, Position = UDim2.fromOffset(6, 26), Size = UDim2.new(1, -12, 0, 1) }, score)
+	-- point / serve message and gear, small, under the scoreboard
+	local message = text(root, { Position = UDim2.fromOffset(10, 62), Size = UDim2.fromOffset(240, 16), Font = Enum.Font.GothamMedium, TextSize = 13 })
 	message.TextStrokeTransparency = 0.5
+	local gear = text(root, { Position = UDim2.fromOffset(10, 80), Size = UDim2.fromOffset(240, 14), TextSize = 11, TextColor3 = C.muted })
+	gear.TextStrokeTransparency = 0.6
 
-	-- gear, top left
-	local gear = card(root, { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(190, 100) })
-	make("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, gear)
-	local racketName = text(gear, { Size = UDim2.new(1, 0, 0, 20), Font = Enum.Font.GothamBold, TextSize = 15 })
-	local strings = text(gear, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 16), TextSize = 12, TextColor3 = C.muted })
-	local spares = text(gear, { Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 0, 16), TextSize = 12, TextColor3 = C.muted })
-	local shuttle = text(gear, { Position = UDim2.fromOffset(0, 62), Size = UDim2.new(1, 0, 0, 16), TextSize = 12, TextColor3 = C.muted })
-
-	-- buttons, top right (the shop's coin card is hidden during a match)
+	-- buttons, top right, side by side (the shop's coin card is hidden during a match)
 	local right = make("Frame", {
-		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 8), Size = UDim2.fromOffset(150, 2 * BUTTON_H + 8 + 40),
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(190, BUTTON_H + 30),
 		BackgroundTransparency = 1,
 	}, root)
 	local toast = text(right, {
-		Position = UDim2.fromOffset(0, 2 * BUTTON_H + 12), Size = UDim2.new(1, 0, 0, 32), TextSize = 12, TextColor3 = C.muted,
+		Position = UDim2.fromOffset(0, BUTTON_H + 4), Size = UDim2.new(1, 0, 0, 26), TextSize = 12, TextColor3 = C.muted,
 		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.None,
 	})
+	toast.TextStrokeTransparency = 0.5
 	local function say(msg: string)
 		toast.Text = msg
 		task.delay(3, function()
@@ -173,16 +169,18 @@ local function build(): ((view: any) -> ())
 	end
 
 	local canShuttle = false
-	local newShuttle = button(right, "New shuttle", { Position = UDim2.fromOffset(0, 0) }, function()
+	local newShuttle = button(right, "New shuttle", { Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(104, BUTTON_H), TextSize = 13 }, function()
 		if canShuttle then
-			ask("newShuttle")
+			if ask("newShuttle") then
+				say("New shuttle on the next serve")
+			end
 		else
 			say("Between points only")
 		end
 	end)
 	local armed = 0
 	local leave
-	leave = button(right, "Leave", { Position = UDim2.fromOffset(0, BUTTON_H + 8) }, function()
+	leave = button(right, "Leave", { Position = UDim2.fromOffset(110, 0), Size = UDim2.fromOffset(80, BUTTON_H), TextSize = 13 }, function()
 		if armed > 0 and os.clock() < armed then
 			armed = 0
 			leave.Text = "Leave"
@@ -190,7 +188,7 @@ local function build(): ((view: any) -> ())
 			return
 		end
 		armed = os.clock() + 3
-		leave.Text = "Tap again to leave"
+		leave.Text = "Sure?"
 		leave.TextColor3 = C.bad
 		task.delay(3, function()
 			if leave.Parent ~= nil and armed > 0 and os.clock() >= armed then
@@ -211,9 +209,8 @@ local function build(): ((view: any) -> ())
 		local side: string = view.you.side
 		local other = if side == "near" then "far" else "near"
 		local sc, gm = view.score, view.games
-		yourScore.Text = tostring(sc[side])
-		oppScore.Text = tostring(sc[other])
-		games.Text = `Games {gm[side]} - {gm[other]}`
+		yourScore.Text, oppScore.Text = tostring(sc[side]), tostring(sc[other])
+		gamesYou.Text, gamesOpp.Text = tostring(gm[side]), tostring(gm[other])
 		dotYou.Visible = view.server == side
 		dotOpp.Visible = view.server == other
 
@@ -230,22 +227,18 @@ local function build(): ((view: any) -> ())
 		end
 
 		local r = view.racket
+		local racketText: string
+		local low = view.shuttle <= 25
 		if r == nil then
-			racketName.Text, strings.Text, strings.TextColor3 = "Club loaner", "Courtline Standard", C.muted
+			racketText = "Club loaner"
+		elseif r.broken then
+			racketText, low = `{r.name}: strings broken`, true
 		else
-			racketName.Text = tostring(r.name)
-			if r.broken then
-				strings.Text, strings.TextColor3 = "Strings broken", C.bad
-			else
-				local pct = math.floor(r.condition + 0.5)
-				strings.Text = `Strings {pct}%`
-				strings.TextColor3 = if pct <= 25 then C.bad else C.muted
-			end
+			local pct = math.floor(r.condition + 0.5)
+			racketText, low = `{r.name} {pct}%`, low or pct <= 25
 		end
-		spares.Text = `Spare rackets {view.spares}`
-		local sh = math.floor(view.shuttle + 0.5)
-		shuttle.Text = `Shuttle {sh}%`
-		shuttle.TextColor3 = if sh <= 25 then C.bad else C.muted
+		gear.Text = `{racketText} | spares {view.spares} | shuttle {math.floor(view.shuttle + 0.5)}%`
+		gear.TextColor3 = if low then C.bad else C.muted
 
 		canShuttle = view.phase == "serve" or view.phase == "point"
 		newShuttle.BackgroundColor3 = if canShuttle then C.card else C.disabled

@@ -3,7 +3,8 @@
 -- The player's own avatar plays: HumanoidRootPart is anchored and set to the sim's position every frame (the only
 -- way to keep the avatar exactly where the sim says), a server-side walk animation plays while the sim moves
 -- the feet, and a racket model is welded to the right hand.
--- MatchSession.start(player, profile) returns a session; the caller calls session.step(dt) every Heartbeat until
+-- MatchSession.start(player, profile, court) returns a session; court is a CourtView handle, everything drawn or
+-- teleported is offset to it. The caller calls session.step(dt) every Heartbeat until
 -- session.finished, and session.stop() to end it early (no coins).
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -74,7 +75,7 @@ local function hasEdges(i: any): boolean
 	return i.release ~= nil or i.basicSwing ~= nil or i.jumpRelease or i.dive or i.netShot
 end
 
-function MatchSession.start(player: Player, profile: any): Session?
+function MatchSession.start(player: Player, profile: any, court: any): Session?
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
@@ -127,7 +128,7 @@ function MatchSession.start(player: Player, profile: any): Session?
 	local saved = { walkSpeed = humanoid.WalkSpeed, jumpPower = humanoid.JumpPower, jumpHeight = humanoid.JumpHeight }
 	local actors = Instance.new("Folder")
 	actors.Name = "Match_" .. player.Name
-	actors.Parent = workspace
+	actors.Parent = court.folder
 	local botActor = CourtView.newActor(actors, "Bot", Color3.fromRGB(60, 110, 220))
 	local racketModel: Model? = nil
 	local racketId = ""
@@ -194,7 +195,7 @@ function MatchSession.start(player: Player, profile: any): Session?
 			return
 		end
 		local p = r and r.players.near[1] or players.near[1]
-		hrp.CFrame = CFrame.new(CourtView.v3(p.pos) + Vector3.new(0, hipHeight, 0))
+		hrp.CFrame = CFrame.new(court.v3(p.pos) + Vector3.new(0, hipHeight, 0))
 			* CFrame.Angles(0, CourtView.yawFor("near", p.facing), 0)
 		local speed = math.sqrt(p.vel.x * p.vel.x + p.vel.z * p.vel.z) * SCALE
 		local track = walkTrack
@@ -213,9 +214,9 @@ function MatchSession.start(player: Player, profile: any): Session?
 	local function draw()
 		drawAvatar()
 		local p = r and r.players.far[1] or players.far[1]
-		CourtView.drawActor(botActor, p)
+		CourtView.drawActor(court, botActor, p)
 		if r then
-			CourtView.shuttle.Position = CourtView.v3(r.shuttle.pos)
+			court.shuttle.Position = court.v3(r.shuttle.pos)
 		end
 	end
 
@@ -234,6 +235,7 @@ function MatchSession.start(player: Player, profile: any): Session?
 		local score = if match.winner then (match.completedGames[#match.completedGames] or match.score) else match.score
 		return {
 			matchId = matchId,
+			court = court.court.id,
 			you = { side = "near", slot = 1 },
 			score = { near = score.near, far = score.far },
 			games = { near = match.gamesWon.near, far = match.gamesWon.far },
@@ -270,7 +272,14 @@ function MatchSession.start(player: Player, profile: any): Session?
 		local phase, gear = currentPhase(), gearKey()
 		if force or phase ~= sentPhase or gear ~= sentGear then
 			sentPhase, sentGear = phase, gear
-			stateRemote:FireClient(player, view(phase))
+			local v = view(phase)
+			stateRemote:FireClient(player, v)
+			court.setBoard({
+				names = { near = player.DisplayName, far = "Bot" },
+				score = v.score,
+				games = v.games,
+				server = v.server,
+			})
 		end
 	end
 
@@ -391,6 +400,7 @@ function MatchSession.start(player: Player, profile: any): Session?
 			racketModel:Destroy()
 		end
 		actors:Destroy()
+		court.setBoard(nil)
 		if hrp.Parent then
 			hrp.Anchored = false
 		end
@@ -398,7 +408,7 @@ function MatchSession.start(player: Player, profile: any): Session?
 			humanoid.WalkSpeed, humanoid.JumpPower, humanoid.JumpHeight = saved.walkSpeed, saved.jumpPower, saved.jumpHeight
 		end
 		if hrp.Parent and humanoid.Health > 0 and reason ~= "playerLeft" then
-			character:PivotTo(CourtView.exitCFrame)
+			character:PivotTo(court.exitCFrame)
 		end
 	end
 

@@ -1,13 +1,16 @@
 --!strict
 -- Match camera: fixed height, behind and above the player's baseline, looking over the net, following the player
--- sideways smoothly. The default camera comes back when the match ends. Court: net on the plane z = 0, the near end
--- at +z (about 3 studs per metre, as in World.server), so the near player looks toward -z and the far player toward +z.
+-- sideways smoothly. The default camera comes back when the match ends. Court: net on the plane z = 0 of the court's
+-- own origin (Venue.court(view.court), the court centre in the world), the near end at +z, so the near player looks
+-- toward -z and the far player toward +z.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
-local Protocol = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchProtocol")) :: any
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Protocol = require(Shared:WaitForChild("MatchProtocol")) :: any
+local Venue = require(Shared:WaitForChild("Venue")) :: any
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild(Protocol.REMOTES.state) :: RemoteEvent
 local endedRemote = remotes:WaitForChild(Protocol.REMOTES.ended) :: RemoteEvent
@@ -23,6 +26,7 @@ local active = false
 local matchId = ""
 local endedId = ""
 local sign = 1 -- +1 near side (camera at +z), -1 far side
+local originX, originZ = 0, 0 -- centre of this match's court, in studs
 local camX, camZ = 0, MAX_Z
 local conn: RBXScriptConnection? = nil
 local saved: { type: Enum.CameraType, subject: Instance?, fov: number }? = nil
@@ -40,16 +44,17 @@ local function place(dt: number?, snap: boolean)
 	end
 	local pos = playerPosition()
 	if pos ~= nil then
-		local targetZ = math.clamp(math.abs(pos.Z) + BEHIND, MIN_Z, MAX_Z)
+		local targetZ = math.clamp(math.abs(pos.Z - originZ) + BEHIND, MIN_Z, MAX_Z)
 		if snap or dt == nil then
-			camX, camZ = pos.X, targetZ
+			camX, camZ = pos.X - originX, targetZ
 		else
-			camX += (pos.X - camX) * (1 - math.exp(-X_RATE * dt))
+			camX += (pos.X - originX - camX) * (1 - math.exp(-X_RATE * dt))
 			camZ += (targetZ - camZ) * (1 - math.exp(-Z_RATE * dt))
 		end
 	end
-	local eye = Vector3.new(camX, HEIGHT, sign * camZ)
-	camera.CFrame = CFrame.lookAt(eye, Vector3.new(camX * 0.6, 0, -sign * LOOK_Z))
+	local origin = Vector3.new(originX, 0, originZ)
+	local eye = origin + Vector3.new(camX, HEIGHT, sign * camZ)
+	camera.CFrame = CFrame.lookAt(eye, origin + Vector3.new(camX * 0.6, 0, -sign * LOOK_Z))
 end
 
 local function stop()
@@ -95,6 +100,8 @@ stateRemote.OnClientEvent:Connect(function(view: any)
 		matchId = view.matchId
 	end
 	sign = if view.you.side == "far" then -1 else 1
+	local c = if type(view.court) == "number" then Venue.court(view.court) else nil
+	originX, originZ = if c then c.x else 0, if c then c.z else 0
 	if not active then
 		start()
 	end
