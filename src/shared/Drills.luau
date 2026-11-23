@@ -252,13 +252,11 @@ Drills.DRILLS = {
 		hint = hintOf("เสิร์ฟสั้นก่อน (คลิกขวา)", "เสิร์ฟยาว (Shift)", "เสิร์ฟได้ทั้งสองแบบ"),
 		passes = function(a: Attempt, successes: number): boolean
 			local shot: ShotType? = if a.hit then a.hit.shot else nil
-			if a.landing == nil or (shot ~= "serveShort" and shot ~= "serveLong") then
+			local short, long = shot == "serveShort", shot == "serveLong"
+			if a.landing == nil or not (short or long) then
 				return false
 			end
-			if successes == 0 and shot ~= "serveShort" then
-				return false
-			end
-			if successes == 1 and shot ~= "serveLong" then
+			if (successes == 0 and not short) or (successes == 1 and not long) then
 				return false
 			end
 			return isInServiceBox(a.landing, "far", a.court or "right")
