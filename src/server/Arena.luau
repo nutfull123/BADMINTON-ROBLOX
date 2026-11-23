@@ -136,8 +136,8 @@ local function buildShell(arena: Model)
 	local slab = part(shell, "ArenaFloor", Vector3.new(HALF_X * 2 + 4, 2, HALF_Z * 2 + 4), CFrame.new(0, -1, 0), FLOOR_DARK, Enum.Material.Concrete)
 	arena.PrimaryPart = slab
 
-	-- Exterior plaza slab under the covered walkway and RacketShop (replaces Baseplate outside the dome)
-	part(shell, "ShopPlaza", Vector3.new(64, 2, 58), CFrame.new(0, -1, HALF_Z + 29), PLAZA_STONE, Enum.Material.Concrete)
+	-- Exterior plaza slab under the covered walkway and RacketShop (starts flush at ArenaFloor's +Z edge so they do not z-fight)
+	part(shell, "ShopPlaza", Vector3.new(64, 2, 56), CFrame.new(0, -1, HALF_Z + 30), PLAZA_STONE, Enum.Material.Concrete)
 
 	-- Far long wall (z = -HALF_Z)
 	part(shell, "FarWallLower", Vector3.new(HALF_X * 2, 10, WALL_T), CFrame.new(0, 5, -HALF_Z), WALL_LOWER, Enum.Material.Concrete)
@@ -166,7 +166,9 @@ local function buildShell(arena: Model)
 	part(shell, "DoorPostR", Vector3.new(1, DOOR_H, WALL_T + 0.6), CFrame.new(doorRight, DOOR_H / 2, HALF_Z), STEEL_DARK, Enum.Material.Metal)
 	local doorBeam = part(shell, "DoorBeam", Vector3.new(DOOR_W + 2, 2.2, WALL_T + 0.8), CFrame.new(DOOR_X, DOOR_H + 1.1, HALF_Z), STEEL_DARK, Enum.Material.Metal)
 	addSign(doorBeam, Enum.NormalId.Front, "RACKET SHOP", STEEL_DARK, ACCENT_TEAL)
-	addSign(doorBeam, Enum.NormalId.Back, "BADMINTON ARENA", STEEL_DARK, Color3.fromRGB(246, 250, 252))
+	-- Outer arena sign sits cleanly below the walkway canopy (y = 14.4..15.2) so it is fully readable from the walkway
+	local arenaSign = part(shell, "ArenaSign", Vector3.new(DOOR_W - 1, 2.0, 0.3), CFrame.new(DOOR_X, DOOR_H - 1.0, HALF_Z + WALL_T / 2 + 0.2), STEEL_DARK, Enum.Material.Metal, false)
+	addSign(arenaSign, Enum.NormalId.Back, "BADMINTON ARENA", STEEL_DARK, Color3.fromRGB(246, 250, 252))
 
 	-- End walls at x = +-HALF_X (rectangular base + arched gable infill)
 	local gableBands = 6
@@ -226,8 +228,14 @@ local function buildCourtLights(arena: Model)
 
 	local rigY = 42
 	for _, court in Venue.COURTS do
-		-- Longitudinal light rail above each court
+		-- Longitudinal light rail above each court, hung from the roof structure by thin rods
 		part(lights, `LightRail_{court.id}`, Vector3.new(1.2, 0.8, 42), CFrame.new(court.x, rigY + 0.6, court.z), STEEL_DARK, Enum.Material.Metal, false)
+		for hIdx, hz in { -18, 18 } do
+			local botY = rigY + 1.0
+			local topY = archY(hz)
+			local rodH = topY - botY
+			part(lights, `LightHanger_{court.id}_{hIdx}`, Vector3.new(0.25, rodH, 0.25), CFrame.new(court.x, botY + rodH / 2, court.z + hz), STEEL_DARK, Enum.Material.Metal, false)
+		end
 		for idx, dz in { -16, 0, 16 } do
 			local lamp = part(
 				lights,
@@ -257,7 +265,7 @@ local function buildSpectatorStands(arena: Model)
 
 	local tiers = 5
 	local tierDepth = 2.8
-	local tierRise = 2.1
+	local tierRise = 1.6 -- <= 2 studs per tier (including seat strip) so avatars can walk up smoothly
 	local startZ = 39.5 -- safely beyond z = +-38 and court run-off (+-28.8)
 
 	local function buildBlock(name: string, xMin: number, xMax: number, zDir: number)
@@ -273,8 +281,8 @@ local function buildSpectatorStands(arena: Model)
 			part(
 				stands,
 				`{name}_Seat{t}`,
-				Vector3.new(w - 2, 0.55, 1.3),
-				CFrame.new(cx, h + 0.275, zCenter - zDir * 0.35),
+				Vector3.new(w - 2, 0.4, 1.3),
+				CFrame.new(cx, h + 0.2, zCenter - zDir * 0.35),
 				SEAT_COLORS[t],
 				Enum.Material.SmoothPlastic
 			)
