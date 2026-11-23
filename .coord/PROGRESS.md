@@ -2,12 +2,12 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [sonnet] S1 shop system — src/shared/{Economy,EquipmentTuning}.luau, tests/economy.spec.luau, src/server/{PlayerData.luau,Shop.server.luau}, src/client/{ShopUI,Hud}.client.luau — started 2026-11-24
-- [agy] S2 loading screen, shop building, spawn, racket model — default.project.json, src/first/Loading.client.luau, src/server/{World.server,RacketModel}.luau — started 2026-11-24
 
 ## Waiting on the owner
 
 ## Done
+- [sonnet] S1 racket shop system: in-memory profiles (500 starting coins), server-checked ShopAction, shop UI (rackets, strings, bag), coin HUD; reviewed by agy — 2026-11-24
+- [agy] S2 loading screen, racket shop building as the spawn, real-size racket models, walkway, lighting; reviewed by Sonnet in 2 rounds — 2026-11-24
 - [sonnet] R1e-b equipment in the rally (gear on shots, sweet spot and swing, wear per counted hit, broken strings at 0.4, worn shuttle drag and wobble, nextEquipment), 228 tests, reviewed by agy — 2026-11-24
 - [claude] Throwaway Studio demo: real-size court at avatar scale, two bots play 1x15 (src/server/BotDemo.server.luau, replaced in R2) — 2026-11-24
 - [sonnet] R1e equipment and coins in Luau (7 rackets with frame tension limits, 6 strings, wear and snap, bag of three with loaner, shuttle wear, coins and unlocks), 214 tests, reviewed by agy — 2026-11-24
@@ -25,6 +25,7 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
+- Shop: profiles are in memory only until ProfileStore (owner approves the download); validProfile should reject unknown keys before saves; shop footer overflows on portrait phones under 440 px; HUD sits under the default player list on desktop; initial ProfileChanged can be skipped under deferred signals (clients also ask "get")
 - Net kill ignores a broken string (fixed KILL_SPEED); no direct tests yet for the sweetSpot and swing hooks in Sim (xR1e-b JUDGEMENT)
 - serveSpots: an inline table-constructor form once returned z = 0; computing into locals fixed it. agy attributes it to a Lune 0.11.1 VM bug (unconfirmed); watch for the pattern
 - Check that relative string requires (`require("./Rules")`) work inside Roblox Studio, not only in Lune
