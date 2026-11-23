@@ -55,5 +55,14 @@ platform; Three.js rendering and CC0 models → Roblox Studio, R15 avatars and a
   on any archetype. Ranked play stays fair. No real brand, series name, logo or product image anywhere.
 - Strings: they can break during play; players restring with in-game coins earned by playing (never real
   money). String types and the breakage/economy model come from `.coord/research/strings.md`.
+- Equipment (2026-11-23, second round): rackets unlock through the career and can be bought with coins. Strings wear
+  and can break in every mode, ranked included. A player brings a bag of three rackets (main + two spares). A string
+  that breaks mid-rally keeps playing at reduced repulsion until the rally ends (BWF Law 16 style), then the next intact
+  racket comes in; when all three are broken a free loaner (Courtline Standard + Ironweave 70) is used. Mishits damage
+  the shuttle, which flies a little slower and less steady as it wears; anyone (bots too) can ask for a new shuttle
+  between points.
+- Robux (owner's call, against the lead's advice on fairness): stronger "premium" rackets and random racket boxes sold
+  for Robux, usable in every mode. Built server-side in R4; before that, check Roblox's paid random items rules (odds
+  shown before purchase, regional limits).
 - Type checking: `luau-lsp analyze` (luau-lsp 1.70.1) joins `lune run tests/run` as a check for every task.
 - Research behind these: `.coord/research/roblox-play.md`. Still open: monetization (later, if ever).
