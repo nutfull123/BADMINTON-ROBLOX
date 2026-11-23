@@ -2,11 +2,15 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [sonnet] S3 spec-based rackets — src/shared/{EquipmentTuning,Equipment,Economy}.luau, tests/{equipment,economy,gear}.spec.luau, src/server/{RacketModel.luau,World.server.luau}, src/client/ShopUI.client.luau — started 2026-11-24
+- [sonnet] M1 match server — src/server/{Match.server,MatchSession,CourtView,BotDemo.server}.luau — started 2026-11-24
+- [sonnet] M2 match client — src/shared/InputMap.luau, tests/inputmap.spec.luau, src/client/{MatchInput,MatchCamera,MatchHud}.client.luau — started 2026-11-24
+- [agy] D1 saves with ProfileStore — src/server/PlayerData.luau — started 2026-11-24
 
 ## Waiting on the owner
 
 ## Done
+- [sonnet] S3 twelve spec-based rackets (stats from real specs by one formula, fictional names, own colours), three free starters, high tiers by career or Robux, 15 stands; reviewed by agy — 2026-11-24
+- [claude] MatchProtocol lead contract (remotes, MatchView, sanitizeIntent) with tests; ProfileStore vendored (owner approved); Roblox type check added to AGENTS — 2026-11-24
 - [sonnet] S1 racket shop system: in-memory profiles (500 starting coins), server-checked ShopAction, shop UI (rackets, strings, bag), coin HUD; reviewed by agy — 2026-11-24
 - [agy] S2 loading screen, racket shop building as the spawn, real-size racket models, walkway, lighting; reviewed by Sonnet in 2 rounds — 2026-11-24
 - [sonnet] R1e-b equipment in the rally (gear on shots, sweet spot and swing, wear per counted hit, broken strings at 0.4, worn shuttle drag and wobble, nextEquipment), 228 tests, reviewed by agy — 2026-11-24
