@@ -1,6 +1,8 @@
 --!strict
 -- Every sim tuning number lives here. Units: metres, seconds, m/s, radians unless noted.
 -- Tweak the feel in this one file. Port of the web repo's src/sim/tuning.ts.
+local Types = require("./Types")
+
 local Tuning = {}
 
 Tuning.STAT_BUDGET = 20 -- speed + power + recovery + stamina must not exceed this
@@ -13,7 +15,7 @@ Tuning.HEIGHT = table.freeze({
 	female = table.freeze({ tall = 1.82, balanced = 1.68, short = 1.58 }),
 }) :: { [string]: { [string]: number } }
 Tuning.HEIGHT_REF = 1.78 -- m, the height the reach numbers below are tuned for
-function Tuning.heightOf(s: { gender: string, body: string }): number
+function Tuning.heightOf(s: Types.Stats): number
 	return Tuning.HEIGHT[s.gender][s.body]
 end
 Tuning.BODY_SPEED = { tall = 0.92, balanced = 1, short = 1.08 } :: { [string]: number } -- top-speed multiplier

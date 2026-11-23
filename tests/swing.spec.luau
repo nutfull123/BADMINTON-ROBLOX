@@ -53,7 +53,7 @@ local DT = 1 / 120
 local zero: Vec3 = { x = 0, y = 0, z = 0 }
 
 local function spawn(body: BodyType?, side: Types.Side?, z: number?, o: { [string]: any }?): PlayerState
-	local sd = side or "near"
+	local sd: Types.Side = side or "near"
 	local zz = z or 5
 	return createPlayer(stats(body, o), sd, { x = 0, y = 0, z = if sd == "near" then zz else -zz })
 end

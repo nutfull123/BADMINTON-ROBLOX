@@ -257,7 +257,7 @@ T.describe("bot AI", function()
 	T.it("bot serve launched via stepPlayer lands inside the receiver diagonal service box for both service courts", function()
 		setRandom(constant(0.5))
 		local courts: { Types.ServiceCourt } = { "right", "left" }
-		for _, court in courts do
+		for _, court: Types.ServiceCourt in courts do
 			for _, serveRoll in { 0.1, 0.9 } do
 				-- For far side: right service court is x < 0, left service court is x > 0
 				local serverX = if court == "right" then -1.1 else 1.1
@@ -345,7 +345,7 @@ end
 
 T.describe("doubles bot", function()
 	T.it("stands front-and-back when attacking and side-by-side when defending", function()
-		for _, case in { { -8, true }, { 8, false } } do
+		for _, case in ({ { -8, true }, { 8, false } } :: { { number | boolean } }) do
 			local vy, frontBack = case[1] :: number, case[2] :: boolean
 			local pair = newPair(at("far", 1, -0.5, -3.5), at("far", 2, 0.5, -3.5))
 			pairHold(pair, outgoing(vy), 5, oppsNear())

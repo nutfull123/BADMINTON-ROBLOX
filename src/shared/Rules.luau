@@ -48,7 +48,7 @@ end
 -- first. deuceAt is always pointsToWin - 1, so "from deuceAt-all win by two" is
 -- exactly this: at 14-all (3x15) or 20-all (3x21) no one can be two clear.
 local function gameWinner(config: MatchConfig, score: GameScore): Side?
-	for _, side in ({ "near", "far" } :: { Side }) do
+	for _, side: Side in ({ "near", "far" } :: { Side }) do
 		local own = score[side]
 		local other = score[opposite(side)]
 		if own >= config.cap then
@@ -128,7 +128,7 @@ function Rules.awardRally(state: MatchState, rallyWinner: Side): MatchState
 		end
 	end
 
-	local wonBy = gameWinner(state.config, next.score)
+	local wonBy: Side? = gameWinner(state.config, next.score)
 	if wonBy ~= nil then
 		table.insert(next.completedGames, table.clone(next.score))
 		next.gamesWon[wonBy] += 1
