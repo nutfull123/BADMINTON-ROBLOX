@@ -10,6 +10,7 @@ local Rules = require(Shared:WaitForChild("Rules")) :: any
 local Rally = require(Shared:WaitForChild("Rally")) :: any
 local Sim = require(Shared:WaitForChild("Sim")) :: any
 local Bot = require(Shared:WaitForChild("Bot")) :: any
+local Equipment = require(Shared:WaitForChild("Equipment")) :: any
 
 -- studs per metre, so a default R15 avatar (about 5.2 studs tall) stands as a 1.75 m player on a real-size court
 local SCALE = 5.2 / 1.75
@@ -94,7 +95,7 @@ trail.Parent = shuttle
 local board = part("Scoreboard", Vector3.new(6, 2, 0.2), CFrame.new(0, 9, 0), Color3.new(0, 0, 0))
 board.Transparency = 1
 local gui = Instance.new("BillboardGui")
-gui.Size, gui.AlwaysOnTop = UDim2.fromOffset(320, 60), true
+gui.Size, gui.AlwaysOnTop = UDim2.fromOffset(380, 90), true
 gui.Parent = board
 local label = Instance.new("TextLabel")
 label.Size, label.BackgroundTransparency = UDim2.fromScale(1, 1), 0.4
@@ -117,8 +118,33 @@ local players = {
 	far = { Sim.createPlayer(stats, "far", { x = 0, y = 0, z = -3.5 }, 1) },
 }
 
+-- RED: power racket on a thin, fragile string at high tension; BLUE: control racket on a durable string.
+-- Both carry two starter spares, so broken strings swap in between rallies.
+local function bag(racket: string, str: string, tension: string): any
+	return {
+		main = Equipment.strung(racket, str, tension),
+		spare1 = Equipment.strung("courtline", "allcourt68", "medium"),
+		spare2 = Equipment.strung("courtline", "allcourt68", "medium"),
+	}
+end
+local equipment: any = {
+	bags = { near = { bag("monsoonHammer", "silkweave63", "high") }, far = { bag("silkCompass", "ironweave70", "medium") } },
+	shuttle = Equipment.newShuttle(),
+}
+local headline = ""
+local function gearText(eq: any): string
+	local function one(side: string): string
+		local m = eq.bags[side][1].main
+		if m == nil then
+			return "-"
+		end
+		return if m.broken then `{m.racket} STRING BROKEN` else `{m.racket} {math.floor(m.condition)}%`
+	end
+	return `{one("near")} | shuttle {math.floor(eq.shuttle.condition)}% | {one("far")}`
+end
 local function show(text: string)
-	label.Text = text
+	headline = text
+	label.Text = text .. "\n" .. gearText(equipment)
 end
 local function scoreText(): string
 	return `RED {match.score.near}  :  {match.score.far} BLUE`
@@ -130,8 +156,13 @@ local function draw(r: any)
 		local face = if side == "near" then 0 else math.pi
 		bodies[side].CFrame = CFrame.new(v3(p.pos) + Vector3.new(0, 0.875 * SCALE, 0)) * CFrame.Angles(0, face, 0)
 		rackets[side].CFrame = CFrame.new(v3(p.racketHead))
+		local m = r.equipment and r.equipment.bags[side][1].main
+		rackets[side].Color = if m and m.broken then Color3.fromRGB(255, 40, 40) else Color3.fromRGB(240, 220, 60)
 	end
 	shuttle.Position = v3(r.shuttle.pos)
+	if r.equipment then
+		label.Text = headline .. "\n" .. gearText(r.equipment)
+	end
 end
 
 local function intentsFor(r: any): any
@@ -147,7 +178,7 @@ task.spawn(function()
 		match = Rules.createMatch(Rules.FORMAT_1X15, "near", false)
 		while match.winner == nil do
 			show(scoreText())
-			local r = Rally.startRally(match, players)
+			local r = Rally.startRally(match, players, equipment)
 			local acc, t = 0, 0
 			while not r.result and t < 60 do
 				acc += RunService.Heartbeat:Wait()
@@ -163,6 +194,7 @@ task.spawn(function()
 			task.wait(1.2)
 			match = Rules.awardRally(match, winner)
 			players = r.players
+			equipment = Rally.nextEquipment(r, nil, { near = true, far = true }) or equipment
 		end
 		local final = match.completedGames[#match.completedGames] or match.score
 		show(`{if match.winner == "near" then "RED" else "BLUE"} wins {final.near}-{final.far}!`)
