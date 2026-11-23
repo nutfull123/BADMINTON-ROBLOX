@@ -13,6 +13,9 @@ type TensionLevel = Tuning.TensionLevel
 export type Owned = { [string]: boolean }
 export type Placement = "champion" | "finalist" | "out"
 export type RacketPurchase = { ok: boolean, coins: number, owned: Owned, reason: string? }
+export type Slot = "main" | "spare1" | "spare2"
+export type Profile = { coins: number, owned: Owned, bag: Equipment.Bag }
+export type Action = { ok: boolean, reason: string?, profile: Profile }
 export type Restring = { ok: boolean, coins: number, strung: Equipment.Strung, reason: string? }
 
 local Economy = {}
@@ -68,7 +71,7 @@ function Economy.buyRacket(coins: number, owned: Owned, id: RacketId): RacketPur
 end
 
 -- Fresh string (condition 100, not broken) in the same racket; refused when poor or above the racket's max.
-function Economy.restring(coins: number, s: Equipment.Strung, str: StringId, tension: TensionLevel): Restring
+function Economy.restringStrung(coins: number, s: Equipment.Strung, str: StringId, tension: TensionLevel): Restring
 	local fresh = Equipment.strung(s.racket, str, tension)
 	local cost = Tuning.STRINGS[str].restringCost
 	local reason: string? = if s.loaner then "loaner cannot be restrung"
@@ -79,6 +82,127 @@ function Economy.restring(coins: number, s: Equipment.Strung, str: StringId, ten
 		return { ok = false, coins = coins, strung = table.clone(s), reason = reason }
 	end
 	return { ok = true, coins = coins - cost, strung = fresh, reason = nil }
+end
+
+-- ---------- the player's profile (coins + owned rackets + bag) and its shop actions ----------
+-- Each action returns { ok, reason?, profile }; on a refusal the profile is the input unchanged. Inputs are
+-- never mutated. Used by the server (Shop) and, later, saved by R4.
+
+local SLOTS: { Slot } = { "main", "spare1", "spare2" }
+
+local function isSlot(x: any): boolean
+	return x == "main" or x == "spare1" or x == "spare2"
+end
+
+-- Fresh Allcourt 68 at medium, the default string for a racket that comes out of the shop.
+local function fresh(racket: RacketId): Equipment.Strung
+	local s = Equipment.strung(racket, "allcourt68", "medium")
+	assert(s, "medium Allcourt 68 fits every racket")
+	return s
+end
+
+function Economy.newProfile(): Profile
+	return { coins = Tuning.STARTING_COINS, owned = Economy.startingOwned(), bag = { main = fresh("courtline") } }
+end
+
+local function refuse(p: Profile, reason: string): Action
+	return { ok = false, reason = reason, profile = p }
+end
+
+local function withBag(p: Profile, bag: Equipment.Bag, coins: number?): Action
+	return { ok = true, reason = nil, profile = { coins = coins or p.coins, owned = p.owned, bag = bag } }
+end
+
+function Economy.buy(p: Profile, id: RacketId): Action
+	if Tuning.RACKETS[id] == nil then
+		return refuse(p, "unknown racket")
+	end
+	local r = Economy.buyRacket(p.coins, p.owned, id)
+	if not r.ok then
+		return refuse(p, r.reason or "refused")
+	end
+	return { ok = true, reason = nil, profile = { coins = r.coins, owned = r.owned, bag = p.bag } }
+end
+
+-- Puts an owned racket in a slot. One already in the bag swaps places and keeps its string; a new one comes
+-- in strung fresh at medium with Allcourt 68 (the racket it replaces leaves the bag with its string).
+function Economy.equip(p: Profile, id: RacketId, slot: Slot): Action
+	if Tuning.RACKETS[id] == nil or not isSlot(slot) then
+		return refuse(p, "unknown racket or slot")
+	end
+	if not p.owned[id] then
+		return refuse(p, "not owned")
+	end
+	local bag: Equipment.Bag = table.clone(p.bag)
+	local from: Slot? = nil
+	for _, s: Slot in SLOTS do
+		local x = bag[s]
+		if x ~= nil and x.racket == id then
+			from = s
+		end
+	end
+	if from == slot then
+		return withBag(p, bag)
+	end
+	if from ~= nil then
+		bag[from], bag[slot] = bag[slot], bag[from]
+	else
+		bag[slot] = fresh(id)
+	end
+	return withBag(p, bag)
+end
+
+function Economy.restring(p: Profile, slot: Slot, str: StringId, tension: TensionLevel): Action
+	if not isSlot(slot) or Tuning.STRINGS[str] == nil or Tuning.TENSIONS[tension] == nil then
+		return refuse(p, "unknown slot, string or tension")
+	end
+	local s = p.bag[slot]
+	if s == nil then
+		return refuse(p, "empty slot")
+	end
+	local r = Economy.restringStrung(p.coins, s, str, tension)
+	if not r.ok then
+		return refuse(p, r.reason or "refused")
+	end
+	local bag: Equipment.Bag = table.clone(p.bag)
+	bag[slot] = r.strung
+	return withBag(p, bag, r.coins)
+end
+
+local function isCount(x: any): boolean
+	return type(x) == "number" and x == x and x >= 0 and x % 1 == 0 and x < 2 ^ 53
+end
+
+-- Shape and range check of a table (a save, or anything from outside): no unknown keys, every id known,
+-- bag rackets owned and strung within their max tension, no loaner (it is never saved).
+function Economy.validProfile(x: any): boolean
+	if type(x) ~= "table" or not isCount(x.coins) or type(x.owned) ~= "table" or type(x.bag) ~= "table" then
+		return false
+	end
+	for id, v in x.owned do
+		if type(id) ~= "string" or Tuning.RACKETS[id] == nil or v ~= true then
+			return false
+		end
+	end
+	for k, s in x.bag do
+		if not isSlot(k) or type(s) ~= "table" then
+			return false
+		end
+		local c = s.condition
+		if
+			x.owned[s.racket] ~= true
+			or type(s.string) ~= "string"
+			or type(s.tension) ~= "string"
+			or Equipment.strung(s.racket, s.string :: any, s.tension :: any) == nil
+			or type(c) ~= "number"
+			or not (c >= 0 and c <= Tuning.CONDITION_START)
+			or type(s.broken) ~= "boolean"
+			or s.loaner ~= nil
+		then
+			return false
+		end
+	end
+	return true
 end
 
 return Economy

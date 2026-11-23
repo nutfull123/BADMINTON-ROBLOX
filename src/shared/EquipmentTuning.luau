@@ -21,6 +21,7 @@ export type Effects = { power: number, control: number, sweetSpot: number, swing
 export type Racket = {
 	id: RacketId,
 	name: string,
+	role: string, -- one line for the shop
 	maxTension: number, -- lbs; a tension above this is refused
 	effects: Effects,
 	price: number?, -- coins; nil for the starter
@@ -44,19 +45,19 @@ K.KEYS = table.freeze({ "power", "control", "sweetSpot", "swing", "touch" })
 -- (that is each archetype's typical stringing): beginner/light frames refuse high 29 lbs, the rest take it.
 local rackets: { Racket } = {
 	-- balanced all-rounder: all zero
-	{ id = "courtline", name = "Courtline Standard", maxTension = 28, effects = fx(0, 0, 0, 0, 0), price = nil, premium = false },
+	{ id = "courtline", name = "Courtline Standard", role = "Balanced all-rounder with no weak spots.", maxTension = 28, effects = fx(0, 0, 0, 0, 0), price = nil, premium = false },
 	-- beginner clears: sweet spot +2, clear-depth assist as control +1; smash power -2, high-charge precision as touch -1
-	{ id = "galeWhip", name = "Gale Whip", maxTension = 27, effects = fx(-2, 1, 2, 0, -1), price = 300, premium = false },
+	{ id = "galeWhip", name = "Gale Whip", role = "Forgiving clears for beginners; weak smashes.", maxTension = 27, effects = fx(-2, 1, 2, 0, -1), price = 300, premium = false },
 	-- defensive wall: lunge recovery and swing speed as swing +3; smash power -2, off-centre stability as sweet spot -1
-	{ id = "featherShield", name = "Feather Shield", maxTension = 27, effects = fx(-2, 0, -1, 3, 0), price = 300, premium = false },
+	{ id = "featherShield", name = "Feather Shield", role = "Fast recovery for defence; low power.", maxTension = 27, effects = fx(-2, 0, -1, 3, 0), price = 300, premium = false },
 	-- placement: shot accuracy control +2, net touch +1; raw power -2, sweet spot margin -1
-	{ id = "silkCompass", name = "Silk Compass", maxTension = 29, effects = fx(-2, 2, -1, 0, 1), price = 500, premium = false },
+	{ id = "silkCompass", name = "Silk Compass", role = "Pinpoint placement; little margin for error.", maxTension = 29, effects = fx(-2, 2, -1, 0, 1), price = 500, premium = false },
 	-- front-court interceptor: swing speed +2, net and kill reflex touch +1; smash power -2 and deep clear effort -1
-	{ id = "breezeDart", name = "Breeze Dart", maxTension = 29, effects = fx(-3, 0, 0, 2, 1), price = 500, premium = false },
+	{ id = "breezeDart", name = "Breeze Dart", role = "Quick at the net; little punch.", maxTension = 29, effects = fx(-3, 0, 0, 2, 1), price = 500, premium = false },
 	-- doubles smasher: power +2, drive follow-through control +1; swing -1 and recovery -1, net touch -1
-	{ id = "thunderRear", name = "Thunder Rear", maxTension = 30, effects = fx(2, 1, 0, -2, -1), price = 800, premium = false },
+	{ id = "thunderRear", name = "Thunder Rear", role = "Doubles smasher; slower to recover.", maxTension = 30, effects = fx(2, 1, 0, -2, -1), price = 800, premium = false },
 	-- heavy singles attacker: power +2, steep angle control +1; swing -2 and stamina cost per swing folded into swing -3
-	{ id = "monsoonHammer", name = "Monsoon Hammer", maxTension = 31, effects = fx(2, 1, 0, -3, 0), price = 800, premium = false },
+	{ id = "monsoonHammer", name = "Monsoon Hammer", role = "Heavy singles attacker; very slow swing.", maxTension = 31, effects = fx(2, 1, 0, -3, 0), price = 800, premium = false },
 }
 
 -- ---------- strings (strings.md sections 5 and 6) ----------
@@ -112,6 +113,7 @@ K.BOT_NEW_SHUTTLE_BELOW = 40
 K.WIN_COINS = 40
 K.LOSS_COINS = 25
 K.FINALIST_FRACTION = 0.5
+K.STARTING_COINS = 500 -- a new profile starts with these so the shop works before matches give coins
 K.CHAMPION_COINS = table.freeze({ club = 50, regional = 100, national = 150, masters = 200 }) :: { [TierId]: number }
 K.UNLOCKS = table.freeze({
 	club = table.freeze({ "galeWhip", "featherShield" }),
