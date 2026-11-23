@@ -1,0 +1,106 @@
+--!strict
+-- The shop's server side. ShopAction is the only way a client changes coins, rackets or strings, so every
+-- argument is checked here and prices come from EquipmentTuning, never from the client.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Economy = require(Shared:WaitForChild("Economy")) :: any
+local Tuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
+local PlayerData = require(script.Parent:WaitForChild("PlayerData")) :: any
+
+local remotes = Instance.new("Folder")
+remotes.Name = "Remotes"
+local shopAction = Instance.new("RemoteFunction")
+shopAction.Name = "ShopAction"
+shopAction.Parent = remotes
+local profileChanged = Instance.new("RemoteEvent")
+profileChanged.Name = "ProfileChanged"
+profileChanged.Parent = remotes
+remotes.Parent = ReplicatedStorage
+
+local MAX_CALLS = 5 -- per player per WINDOW seconds
+local WINDOW = 1
+local calls: { [Player]: { number } } = {}
+
+local function rateLimited(player: Player): boolean
+	local now = os.clock()
+	local log = calls[player] or {}
+	calls[player] = log
+	while #log > 0 and now - log[1] > WINDOW do
+		table.remove(log, 1)
+	end
+	if #log >= MAX_CALLS then
+		return true
+	end
+	table.insert(log, now)
+	return false
+end
+
+local function isId(map: any, x: any): boolean
+	return type(x) == "string" and map[x] ~= nil
+end
+
+local function isSlot(x: any): boolean
+	return x == "main" or x == "spare1" or x == "spare2"
+end
+
+local function reply(ok: boolean, reason: string?, profile: any)
+	return { ok = ok, reason = reason, profile = profile }
+end
+
+shopAction.OnServerInvoke = function(player: Player, action: any, args: any)
+	local profile = PlayerData.get(player)
+	if profile == nil then
+		return reply(false, "profile not ready", nil)
+	end
+	if rateLimited(player) then
+		return reply(false, "too fast, try again", profile)
+	end
+	if type(action) ~= "string" or (args ~= nil and type(args) ~= "table") then
+		return reply(false, "bad request", profile)
+	end
+	local a: { [string]: any } = args or {}
+
+	local result: any
+	if action == "get" then
+		return reply(true, nil, profile)
+	elseif action == "buy" then
+		if not isId(Tuning.RACKETS, a.racketId) then
+			return reply(false, "bad racket", profile)
+		end
+		result = Economy.buy(profile, a.racketId)
+	elseif action == "equip" then
+		if not isId(Tuning.RACKETS, a.racketId) or not isSlot(a.slot) then
+			return reply(false, "bad racket or slot", profile)
+		end
+		result = Economy.equip(profile, a.racketId, a.slot)
+	elseif action == "restring" then
+		if not isSlot(a.slot) or not isId(Tuning.STRINGS, a.stringId) or not isId(Tuning.TENSIONS, a.tension) then
+			return reply(false, "bad slot, string or tension", profile)
+		end
+		result = Economy.restring(profile, a.slot, a.stringId, a.tension)
+	else
+		return reply(false, "unknown action", profile)
+	end
+
+	if result.ok then
+		PlayerData.set(player, result.profile)
+		profileChanged:FireClient(player, result.profile)
+	end
+	return reply(result.ok, result.reason, result.profile)
+end
+
+local function onJoin(player: Player)
+	local profile = PlayerData.get(player)
+	if profile ~= nil then
+		profileChanged:FireClient(player, profile)
+	end
+end
+Players.PlayerAdded:Connect(onJoin)
+for _, player in Players:GetPlayers() do
+	task.spawn(onJoin, player)
+end
+Players.PlayerRemoving:Connect(function(player: Player)
+	calls[player] = nil
+end)
