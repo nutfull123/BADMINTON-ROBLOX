@@ -40,23 +40,23 @@ K.EFFECT_CLAMP = 4 -- total points per key, racket + string + tension: +-4 point
 K.KEYS = table.freeze({ "power", "control", "sweetSpot", "swing", "touch" })
 
 -- ---------- rackets (rackets.md section 5) ----------
--- Each racket is zero-sum across the five keys. maxTension is the research "lbs" figure, except Courtline
--- Standard (25 instead of 23): the free loaner and starter must be able to use medium tension.
+-- Each racket is zero-sum across the five keys. maxTension is the frame limit, not the research "lbs" figure
+-- (that is each archetype's typical stringing): beginner/light frames refuse high 29 lbs, the rest take it.
 local rackets: { Racket } = {
 	-- balanced all-rounder: all zero
-	{ id = "courtline", name = "Courtline Standard", maxTension = 25, effects = fx(0, 0, 0, 0, 0), price = nil, premium = false },
+	{ id = "courtline", name = "Courtline Standard", maxTension = 28, effects = fx(0, 0, 0, 0, 0), price = nil, premium = false },
 	-- beginner clears: sweet spot +2, clear-depth assist as control +1; smash power -2, high-charge precision as touch -1
-	{ id = "galeWhip", name = "Gale Whip", maxTension = 22, effects = fx(-2, 1, 2, 0, -1), price = 300, premium = false },
+	{ id = "galeWhip", name = "Gale Whip", maxTension = 27, effects = fx(-2, 1, 2, 0, -1), price = 300, premium = false },
 	-- defensive wall: lunge recovery and swing speed as swing +3; smash power -2, off-centre stability as sweet spot -1
-	{ id = "featherShield", name = "Feather Shield", maxTension = 24, effects = fx(-2, 0, -1, 3, 0), price = 300, premium = false },
+	{ id = "featherShield", name = "Feather Shield", maxTension = 27, effects = fx(-2, 0, -1, 3, 0), price = 300, premium = false },
 	-- placement: shot accuracy control +2, net touch +1; raw power -2, sweet spot margin -1
-	{ id = "silkCompass", name = "Silk Compass", maxTension = 27, effects = fx(-2, 2, -1, 0, 1), price = 500, premium = false },
+	{ id = "silkCompass", name = "Silk Compass", maxTension = 29, effects = fx(-2, 2, -1, 0, 1), price = 500, premium = false },
 	-- front-court interceptor: swing speed +2, net and kill reflex touch +1; smash power -2 and deep clear effort -1
-	{ id = "breezeDart", name = "Breeze Dart", maxTension = 27, effects = fx(-3, 0, 0, 2, 1), price = 500, premium = false },
+	{ id = "breezeDart", name = "Breeze Dart", maxTension = 29, effects = fx(-3, 0, 0, 2, 1), price = 500, premium = false },
 	-- doubles smasher: power +2, drive follow-through control +1; swing -1 and recovery -1, net touch -1
-	{ id = "thunderRear", name = "Thunder Rear", maxTension = 27, effects = fx(2, 1, 0, -2, -1), price = 800, premium = false },
+	{ id = "thunderRear", name = "Thunder Rear", maxTension = 30, effects = fx(2, 1, 0, -2, -1), price = 800, premium = false },
 	-- heavy singles attacker: power +2, steep angle control +1; swing -2 and stamina cost per swing folded into swing -3
-	{ id = "monsoonHammer", name = "Monsoon Hammer", maxTension = 29, effects = fx(2, 1, 0, -3, 0), price = 800, premium = false },
+	{ id = "monsoonHammer", name = "Monsoon Hammer", maxTension = 31, effects = fx(2, 1, 0, -3, 0), price = 800, premium = false },
 }
 
 -- ---------- strings (strings.md sections 5 and 6) ----------

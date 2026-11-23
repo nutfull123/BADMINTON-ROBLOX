@@ -102,11 +102,15 @@ end)
 
 T.describe("tension", function()
 	T.it("a tension above the racket max is refused", function()
-		T.eq(Equipment.strung("galeWhip", "allcourt68", "medium"), nil) -- 25 > 22
-		T.eq(Equipment.strung("courtline", "allcourt68", "high"), nil) -- 29 > 25
-		T.eq(Equipment.strung("silkCompass", "allcourt68", "high"), nil) -- 29 > 27
-		T.truthy(Equipment.strung("monsoonHammer", "allcourt68", "high"))
-		T.truthy(Equipment.strung("galeWhip", "allcourt68", "low"))
+		T.eq(Equipment.strung("galeWhip", "allcourt68", "high"), nil) -- 29 > 27
+		T.eq(Equipment.strung("featherShield", "allcourt68", "high"), nil) -- 29 > 27
+		T.eq(Equipment.strung("courtline", "allcourt68", "high"), nil) -- 29 > 28
+		T.truthy(Equipment.strung("courtline", "allcourt68", "medium"))
+		T.truthy(Equipment.strung("galeWhip", "allcourt68", "medium"))
+		local takesHigh: { Tuning.RacketId } = { "silkCompass", "breezeDart", "thunderRear", "monsoonHammer" }
+		for _, id in takesHigh do
+			T.truthy(Equipment.strung(id, "allcourt68", "high"), id)
+		end
 	end)
 
 	T.it("drifts down 1.5 lbs linearly with lost condition", function()
