@@ -38,17 +38,19 @@ end)
 T.describe("unlocks", function()
 	T.it("each tier unlocks its rackets, first time or again", function()
 		local o0 = Economy.startingOwned()
-		T.eq(count(o0 :: any), 1)
+		T.eq(count(o0 :: any), 3)
+		T.truthy(o0.starterAttack and o0.starterControl and o0.starterSpeed and o0.courtline == nil)
 		local c = Economy.unlock(o0, "club")
-		T.truthy(c.galeWhip and c.featherShield and not c.silkCompass)
+		T.truthy(c.firstRally and c.easyBreeze and c.rookieGlide and not c.tidecaller)
+		T.eq(count(c :: any), 6)
 		local r = Economy.unlock(c, "regional")
-		T.truthy(r.silkCompass and r.breezeDart and r.galeWhip)
+		T.truthy(r.tidecaller and r.keelBalance and r.steadyAnchor and r.firstRally)
 		local n = Economy.unlock(r, "national")
-		T.truthy(n.thunderRear and not n.monsoonHammer)
+		T.truthy(n.swiftwingPro and n.gustRunner and n.razorDraft and not n.emberFang)
 		local m = Economy.unlock(n, "masters")
-		T.truthy(m.monsoonHammer)
-		T.eq(count(m :: any), 7)
-		T.eq(count(Economy.unlock(m, "club") :: any), 7)
+		T.truthy(m.skyfallBreaker and m.emberFang and m.ironCrest)
+		T.eq(count(m :: any), 15)
+		T.eq(count(Economy.unlock(m, "club") :: any), 15)
 	end)
 
 	T.it("no premium rackets exist yet", function()
@@ -59,35 +61,51 @@ T.describe("unlocks", function()
 end)
 
 T.describe("buying rackets", function()
-	T.it("prices", function()
-		T.eq(Economy.racketPrice("galeWhip"), 300)
-		T.eq(Economy.racketPrice("featherShield"), 300)
-		T.eq(Economy.racketPrice("silkCompass"), 500)
-		T.eq(Economy.racketPrice("breezeDart"), 500)
-		T.eq(Economy.racketPrice("thunderRear"), 800)
-		T.eq(Economy.racketPrice("monsoonHammer"), 800)
-		T.eq(Economy.racketPrice("courtline"), nil)
+	T.it("club and regional cost coins, national and masters are Robux-only, starters are free", function()
+		local want: { [Tuning.RacketId]: number } = {
+			firstRally = 200, easyBreeze = 200, rookieGlide = 200, tidecaller = 400, keelBalance = 400, steadyAnchor = 400,
+		}
+		for id: Tuning.RacketId, price in want do
+			T.eq(Economy.racketPrice(id), price, id)
+			T.eq(Tuning.RACKETS[id].robux, false, id)
+		end
+		local locked: { Tuning.RacketId } = { "swiftwingPro", "gustRunner", "razorDraft", "skyfallBreaker", "emberFang", "ironCrest" }
+		for _, id: Tuning.RacketId in locked do
+			T.eq(Economy.racketPrice(id), nil, id)
+			T.eq(Tuning.RACKETS[id].robux, true, id)
+		end
+		local free: { Tuning.RacketId } = { "courtline", "starterAttack", "starterControl", "starterSpeed" }
+		for _, id: Tuning.RacketId in free do
+			T.eq(Economy.racketPrice(id), nil, id)
+			T.eq(Tuning.RACKETS[id].robux, false, id)
+		end
 	end)
 
 	T.it("buys with enough coins", function()
-		local r = Economy.buyRacket(350, Economy.startingOwned(), "galeWhip")
+		local r = Economy.buyRacket(250, Economy.startingOwned(), "firstRally")
 		T.eq(r.ok, true)
 		T.eq(r.coins, 50)
-		T.eq(r.owned.galeWhip, true)
+		T.eq(r.owned.firstRally, true)
 	end)
 
 	T.it("fails without enough coins, balance never negative", function()
-		local r = Economy.buyRacket(299, Economy.startingOwned(), "galeWhip")
+		local r = Economy.buyRacket(199, Economy.startingOwned(), "firstRally")
 		T.eq(r.ok, false)
-		T.eq(r.coins, 299)
-		T.eq(r.owned.galeWhip == nil, true)
-		T.eq(Economy.buyRacket(0, Economy.startingOwned(), "monsoonHammer").coins, 0)
+		T.eq(r.coins, 199)
+		T.eq(r.owned.firstRally == nil, true)
+		T.eq(Economy.buyRacket(0, Economy.startingOwned(), "tidecaller").coins, 0)
 	end)
 
-	T.it("refuses the starter and a racket already owned", function()
+	T.it("refuses the loaner, a starter, a Robux-only racket and a racket already owned", function()
 		T.eq(Economy.buyRacket(9999, Economy.startingOwned(), "courtline").ok, false)
+		T.eq(Economy.buyRacket(9999, Economy.startingOwned(), "starterSpeed").ok, false)
+		local robux = Economy.buyRacket(9999, Economy.startingOwned(), "emberFang")
+		T.eq(robux.ok, false)
+		T.eq(robux.coins, 9999)
+		T.truthy(string.find(robux.reason or "", "Robux", 1, true) ~= nil, "reason names Robux")
+		T.eq(Economy.buyRacket(9999, Economy.startingOwned(), "swiftwingPro").ok, false)
 		local owned = Economy.unlock(Economy.startingOwned(), "club")
-		local r = Economy.buyRacket(9999, owned, "galeWhip")
+		local r = Economy.buyRacket(9999, owned, "firstRally")
 		T.eq(r.ok, false)
 		T.eq(r.coins, 9999)
 	end)
@@ -95,7 +113,7 @@ end)
 
 T.describe("restringing", function()
 	local function racket(): Equipment.Strung
-		local s = Equipment.strung("monsoonHammer", "allcourt68", "medium")
+		local s = Equipment.strung("emberFang", "allcourt68", "medium")
 		assert(s)
 		s.condition = 12
 		s.broken = true
@@ -112,7 +130,7 @@ T.describe("restringing", function()
 			T.eq(r.strung.condition, 100)
 			T.eq(r.strung.broken, false)
 			T.eq(r.strung.string, id)
-			T.eq(r.strung.racket, "monsoonHammer")
+			T.eq(r.strung.racket, "emberFang")
 		end
 	end)
 
@@ -123,7 +141,7 @@ T.describe("restringing", function()
 		T.eq(poor.strung.broken, true)
 		local low = Economy.restringStrung(0, racket(), "silkweave63", "high")
 		T.eq(low.coins, 0)
-		local gale = Equipment.strung("galeWhip", "allcourt68", "low")
+		local gale = Equipment.strung("firstRally", "allcourt68", "low")
 		assert(gale)
 		T.eq(Economy.restringStrung(999, gale, "allcourt68", "high").ok, false)
 		local loaner = Equipment.endRally({}).main :: Equipment.Strung
@@ -135,8 +153,8 @@ T.describe("inputs are never mutated", function()
 	T.it("unlock, buyRacket and restring", function()
 		local owned = Economy.startingOwned()
 		Economy.unlock(owned, "club")
-		Economy.buyRacket(1000, owned, "galeWhip")
-		T.eq(count(owned :: any), 1)
+		Economy.buyRacket(1000, owned, "firstRally")
+		T.eq(count(owned :: any), 3)
 		local s = Equipment.strung("courtline", "ironweave70", "medium")
 		assert(s)
 		s.condition = 5
@@ -147,70 +165,76 @@ T.describe("inputs are never mutated", function()
 end)
 
 T.describe("profile", function()
-	T.it("a new profile has the starting coins, the starter owned and Courtline + Allcourt 68 as main", function()
+	T.it("a new profile has the starting coins, the three starters owned and in the bag on Allcourt 68 at medium", function()
 		local p = Economy.newProfile()
 		T.eq(p.coins, Tuning.STARTING_COINS)
 		T.eq(p.coins, 500)
-		T.eq(count(p.owned :: any), 1)
-		T.eq(p.owned.courtline, true)
-		local m = p.bag.main :: Equipment.Strung
-		T.eq(m.racket, "courtline")
-		T.eq(m.string, "allcourt68")
-		T.eq(m.tension, "medium")
-		T.eq(p.bag.spare1, nil)
-		T.eq(p.bag.spare2, nil)
+		T.eq(count(p.owned :: any), 3)
+		T.eq(p.owned.courtline == nil, true)
+		local want: { Economy.Slot } = { "main", "spare1", "spare2" }
+		local ids: { Tuning.RacketId } = { "starterAttack", "starterControl", "starterSpeed" }
+		for i, slot: Economy.Slot in want do
+			local m = p.bag[slot] :: Equipment.Strung
+			T.eq(m.racket, ids[i], slot)
+			T.eq(m.string, "allcourt68", slot)
+			T.eq(m.tension, "medium", slot)
+			T.eq(m.condition, 100, slot)
+			T.eq(p.owned[ids[i]], true, slot)
+		end
 		T.eq(Economy.validProfile(p), true)
 	end)
 
 	T.it("buy spends coins and owns the racket; refusals keep the profile", function()
 		local p = Economy.newProfile()
-		local r = Economy.buy(p, "galeWhip")
+		local r = Economy.buy(p, "firstRally")
 		T.eq(r.ok, true)
-		T.eq(r.profile.coins, 200)
-		T.eq(r.profile.owned.galeWhip, true)
+		T.eq(r.profile.coins, 300)
+		T.eq(r.profile.owned.firstRally, true)
 		T.eq(p.coins, 500) -- input untouched
-		T.eq(Economy.buy(r.profile, "galeWhip").ok, false)
-		local poor = Economy.buy(r.profile, "monsoonHammer")
+		T.eq(Economy.buy(r.profile, "firstRally").ok, false)
+		local poor = Economy.buy(r.profile, "tidecaller")
 		T.eq(poor.ok, false)
 		T.eq(poor.reason, "not enough coins")
-		T.eq(poor.profile.coins, 200)
+		T.eq(poor.profile.coins, 300)
 	end)
 
 	T.it("equip needs an owned racket, strings it fresh at medium with Allcourt 68", function()
 		local p = Economy.newProfile()
-		local no = Economy.equip(p, "galeWhip", "spare1")
+		local no = Economy.equip(p, "firstRally", "spare1")
 		T.eq(no.ok, false)
 		T.eq(no.reason, "not owned")
-		local bought = Economy.buy(p, "galeWhip").profile
-		local r = Economy.equip(bought, "galeWhip", "spare1")
+		local bought = Economy.buy(p, "firstRally").profile
+		local r = Economy.equip(bought, "firstRally", "spare1")
 		T.eq(r.ok, true)
 		local s = r.profile.bag.spare1 :: Equipment.Strung
-		T.eq(s.racket, "galeWhip")
+		T.eq(s.racket, "firstRally")
 		T.eq(s.string, "allcourt68")
 		T.eq(s.tension, "medium")
 		T.eq(s.condition, 100)
 		T.eq(Economy.validProfile(r.profile), true)
-		T.eq(bought.bag.spare1, nil) -- input untouched
+		T.eq((bought.bag.spare1 :: Equipment.Strung).racket, "starterControl") -- input untouched
 	end)
 
 	T.it("equipping a racket already in the bag swaps slots and keeps each racket's string", function()
-		local p = Economy.buy(Economy.newProfile(), "galeWhip").profile
-		p = Economy.equip(p, "galeWhip", "spare1").profile
+		local p = Economy.buy(Economy.newProfile(), "firstRally").profile
+		p = Economy.equip(p, "firstRally", "spare1").profile
 		p = Economy.restring(p, "spare1", "silkweave63", "low").profile
-		local r = Economy.equip(p, "galeWhip", "main")
+		local r = Economy.equip(p, "firstRally", "main")
 		T.eq(r.ok, true)
-		T.eq((r.profile.bag.main :: Equipment.Strung).racket, "galeWhip")
+		T.eq((r.profile.bag.main :: Equipment.Strung).racket, "firstRally")
 		T.eq((r.profile.bag.main :: Equipment.Strung).string, "silkweave63")
-		T.eq((r.profile.bag.spare1 :: Equipment.Strung).racket, "courtline")
-		local same = Economy.equip(r.profile, "galeWhip", "main")
+		T.eq((r.profile.bag.spare1 :: Equipment.Strung).racket, "starterAttack")
+		local same = Economy.equip(r.profile, "firstRally", "main")
 		T.eq(same.ok, true)
-		T.eq((same.profile.bag.spare1 :: Equipment.Strung).racket, "courtline")
+		T.eq((same.profile.bag.spare1 :: Equipment.Strung).racket, "starterAttack")
 	end)
 
 	T.it("equip and restring refuse bad slots; restring spends coins on the slot", function()
 		local p = Economy.newProfile()
 		T.eq(Economy.equip(p, "courtline", "bogus" :: any).ok, false)
-		T.eq(Economy.restring(p, "spare2", "allcourt68", "medium").reason, "empty slot")
+		local noSpare = table.clone(p.bag)
+		noSpare.spare2 = nil
+		T.eq(Economy.restring({ coins = p.coins, owned = p.owned, bag = noSpare }, "spare2", "allcourt68", "medium").reason, "empty slot")
 		T.eq(Economy.restring(p, "bogus" :: any, "allcourt68", "medium").ok, false)
 		local r = Economy.restring(p, "main", "steelcore68", "low")
 		T.eq(r.ok, true)
@@ -218,8 +242,8 @@ T.describe("profile", function()
 		T.eq((r.profile.bag.main :: Equipment.Strung).string, "steelcore68")
 		T.eq((r.profile.bag.main :: Equipment.Strung).tension, "low")
 		T.eq((p.bag.main :: Equipment.Strung).string, "allcourt68") -- input untouched
-		-- over the racket's max tension (Gale Whip takes up to 27 lbs, high is 29)
-		local g = Economy.equip(Economy.buy(p, "galeWhip").profile, "galeWhip", "main").profile
+		-- over the racket's max tension (First Rally takes up to 27 lbs, high is 29)
+		local g = Economy.equip(Economy.buy(p, "firstRally").profile, "firstRally", "main").profile
 		local over = Economy.restring(g, "main", "allcourt68", "high")
 		T.eq(over.ok, false)
 		T.eq(over.profile.coins, g.coins)
@@ -241,8 +265,9 @@ T.describe("profile", function()
 		T.eq(mutate(function(p) p.coins = 1.5 end), false)
 		T.eq(mutate(function(p) p.coins = "5" end), false)
 		T.eq(mutate(function(p) p.owned.nonsense = true end), false)
-		T.eq(mutate(function(p) p.owned.galeWhip = false end), false)
-		T.eq(mutate(function(p) p.bag.main.racket = "galeWhip" end), false) -- not owned
+		T.eq(mutate(function(p) p.owned.courtline = true end), false) -- the loaner is never owned
+		T.eq(mutate(function(p) p.owned.firstRally = false end), false)
+		T.eq(mutate(function(p) p.bag.main.racket = "firstRally" end), false) -- not owned
 		T.eq(mutate(function(p) p.bag.main.string = "nope" end), false)
 		T.eq(mutate(function(p) p.bag.main.tension = "ultra" end), false)
 		T.eq(mutate(function(p) p.bag.main.condition = 101 end), false)
@@ -251,6 +276,6 @@ T.describe("profile", function()
 		T.eq(mutate(function(p) p.bag.extra = p.bag.main end), false)
 		T.eq(mutate(function(p) p.bag.spare1 = 3 end), false)
 		T.eq(mutate(function(p) p.bag.main = nil end), true) -- an empty main is allowed (the loaner comes in)
-		T.eq(mutate(function(p) p.owned.galeWhip = true; p.bag.main.racket = "galeWhip"; p.bag.main.tension = "high" end), false) -- 29 lbs > 27
+		T.eq(mutate(function(p) p.owned.firstRally = true; p.bag.main.racket = "firstRally"; p.bag.main.tension = "high" end), false) -- 29 lbs > 27
 	end)
 end)

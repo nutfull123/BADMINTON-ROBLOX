@@ -20,8 +20,13 @@ export type Restring = { ok: boolean, coins: number, strung: Equipment.Strung, r
 
 local Economy = {}
 
+-- The three free starters; the loaner Courtline is never owned.
 function Economy.startingOwned(): Owned
-	return { courtline = true }
+	local owned: Owned = {}
+	for _, id: RacketId in Tuning.STARTERS do
+		owned[id] = true
+	end
+	return owned
 end
 
 -- Coins for one finished match, any mode.
@@ -57,9 +62,10 @@ end
 
 function Economy.buyRacket(coins: number, owned: Owned, id: RacketId): RacketPurchase
 	local price = Economy.racketPrice(id)
-	local reason: string? = if price == nil or Tuning.RACKETS[id].premium
-		then "not for sale"
-		elseif owned[id] then "already owned"
+	local r = Tuning.RACKETS[id]
+	local reason: string? = if owned[id] then "already owned"
+		elseif r.robux then "win its tournament or get it with Robux (coming soon)"
+		elseif price == nil or r.premium then "not for sale"
 		elseif coins < price then "not enough coins"
 		else nil
 	if reason ~= nil or price == nil then
@@ -102,7 +108,11 @@ local function fresh(racket: RacketId): Equipment.Strung
 end
 
 function Economy.newProfile(): Profile
-	return { coins = Tuning.STARTING_COINS, owned = Economy.startingOwned(), bag = { main = fresh("courtline") } }
+	return {
+		coins = Tuning.STARTING_COINS,
+		owned = Economy.startingOwned(),
+		bag = { main = fresh("starterAttack"), spare1 = fresh("starterControl"), spare2 = fresh("starterSpeed") },
+	}
 end
 
 local function refuse(p: Profile, reason: string): Action
@@ -180,7 +190,7 @@ function Economy.validProfile(x: any): boolean
 		return false
 	end
 	for id, v in x.owned do
-		if type(id) ~= "string" or Tuning.RACKETS[id] == nil or v ~= true then
+		if type(id) ~= "string" or Tuning.RACKETS[id] == nil or id == Tuning.LOANER.racket or v ~= true then
 			return false
 		end
 	end

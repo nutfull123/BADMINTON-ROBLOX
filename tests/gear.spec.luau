@@ -258,12 +258,12 @@ T.describe("equipment in a rally", function()
 		local eq = newEquipment()
 		local broken = strung("courtline", "ironweave70", "medium")
 		broken.broken = true
-		local spare = strung("galeWhip", "allcourt68", "low")
+		local spare = strung("firstRally", "allcourt68", "low")
 		eq.bags.near[1] = { main = broken, spare1 = spare }
 		eq.shuttle = { condition = 30 }
 		local r = Rally.startRally(Rules.createMatch(Rules.FORMAT_3X15, "near"), singles(), eq)
 		local nxt = Rally.nextEquipment(r) :: Rally.RallyEquipment
-		T.eq((nxt.bags.near[1].main :: Equipment.Strung).racket, "galeWhip")
+		T.eq((nxt.bags.near[1].main :: Equipment.Strung).racket, "firstRally")
 		T.eq((nxt.bags.near[1].spare1 :: Equipment.Strung).broken, true)
 		T.eq(nxt.shuttle.condition, 30, "same shuttle")
 		T.eq((Rally.nextEquipment(r, { near = true, far = false }) :: Rally.RallyEquipment).shuttle.condition, 100, "asked for")
