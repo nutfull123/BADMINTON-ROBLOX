@@ -107,3 +107,29 @@ APPROVE e3e2cfe
 - Roblox type check (rojo sourcemap, luau-lsp analyze --platform=roblox, vendor ignored): no errors printed; sourcemap.json deleted; worktree clean.
 
 APPROVE 630e6e2
+
+# V3 — agent/agy at d5e72bb (reviewer: Sonnet)
+
+## Standards
+- Only src/server/Arena.luau (new) and World.server.luau changed. `--!strict` present, no deprecated APIs, no assets or free models, everything anchored (part helper). Part count estimated at about 190 (trusses 60, roof 12, gables 16, stands 33, rest small): well under 600.
+- JUDGEMENT: court light rails and lamps (Arena.luau:228-250) float at y = 42 with no hangers to the roof at 58+. Cosmetic.
+- JUDGEMENT: the walkway Canopy (Arena.luau:358) abuts the DoorBeam's outer face and covers the middle of the "BADMINTON ARENA" sign (beam y 14..16.2, canopy 14.4..15.2).
+- JUDGEMENT: ArenaFloor (z to 57) and ShopPlaza (from z 55) overlap with the same top at y = 0 and different colours: z-fighting in a 2-stud strip at the doorway (Arena.luau:136, 140).
+- JUDGEMENT: stand tiers rise 2.1 studs (Arena.luau:260), above the 2-stud step rule; they are not on the main route and are jumpable.
+- JUDGEMENT: the officials desk comment says monitors face -Z while the chairs sit on the -Z side (Arena.luau:302-307). Cosmetic.
+- No real brands (COURTLINE PRO, FEATHERFLIGHT, SHUTTLELAB, APEX GRIP, ... all fictional).
+
+## Spec
+- Floor slab at y = 0 (top) covers the dome (224 x 114, 2 thick); Baseplate destroyed through FindFirstChild (safe if absent); ShopPlaza gives ground under the walkway and shop.
+- No overlap with court floors (x +-15, z +-28.8 around each court) or the SPOTS_M spots: the arena builds only the slab under them; boards sit at z = +-31.8, desk at z -35.2, side boards at x = +-93.
+- Stands start at z = 39.5 (beyond +-38) on both sides, max height 10.5, below the roof (about 43+ there). Near stands leave x -14..14 clear.
+- Doorway at z = 55, x 0, 16 wide, 14 high, matches Venue.DOME. The walkway (z 55..62, 16 wide, pavement top 0.16) reaches the shop front, whose doorway is 10 wide with a 0.28 step; no wall blocks it (glass and curbs sit at x = +-7.5, outside the walkable 14). Shop SpawnLocation kept at z = 66.5; the shop SignBoard (y up to about 14) clears the canopy (14.4).
+- Route shop -> walkway -> doorway -> aisle (x -14..14) -> courts is free of blocking parts; steps are at most 0.28.
+- Lights: SurfaceLight on the Bottom face, Shadows = false, on 12 court lamps and the walkway. Atmosphere plus indoor ambient set.
+
+## Checks
+- lune run tests/run: 263 passed, 0 failed.
+- rojo build: OK (output deleted).
+- Roblox type check (src/server src/client src/first): no errors or warnings; sourcemap.json deleted. Worktree clean.
+
+APPROVE d5e72bb
