@@ -11,6 +11,7 @@ local Rally = require(Shared:WaitForChild("Rally")) :: any
 local Sim = require(Shared:WaitForChild("Sim")) :: any
 local Bot = require(Shared:WaitForChild("Bot")) :: any
 local Equipment = require(Shared:WaitForChild("Equipment")) :: any
+local EquipmentTuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
 
 -- studs per metre, so a default R15 avatar (about 5.2 studs tall) stands as a 1.75 m player on a real-size court
 local SCALE = 5.2 / 1.75
@@ -39,14 +40,14 @@ end
 
 -- court floor and lines (metres -> studs); line width 4 cm
 local L, W = COURT.halfLength, COURT.halfWidthDoubles
-part("Floor", Vector3.new((W + 2) * 2 * SCALE, 0.2, (L + 3) * 2 * SCALE), CFrame.new(0, -0.1, 0), Color3.fromRGB(46, 120, 84))
+part("Floor", Vector3.new((W + 2) * 2 * SCALE, 0.2, (L + 3) * 2 * SCALE), CFrame.new(0, 0.05, 0), Color3.fromRGB(46, 120, 84)) -- 0..0.1 studs: above the Baseplate top so they do not flicker
 local white = Color3.new(1, 1, 1)
 local lw = 0.04 * SCALE
 local function lineX(z: number, halfW: number)
-	part("Line", Vector3.new(halfW * 2 * SCALE, 0.05, lw), CFrame.new(0, 0.02, z * SCALE), white)
+	part("Line", Vector3.new(halfW * 2 * SCALE, 0.05, lw), CFrame.new(0, 0.12, z * SCALE), white)
 end
 local function lineZ(x: number, z0: number, z1: number)
-	part("Line", Vector3.new(lw, 0.05, math.abs(z1 - z0) * SCALE), CFrame.new(x * SCALE, 0.02, (z0 + z1) / 2 * SCALE), white)
+	part("Line", Vector3.new(lw, 0.05, math.abs(z1 - z0) * SCALE), CFrame.new(x * SCALE, 0.12, (z0 + z1) / 2 * SCALE), white)
 end
 for _, s in { 1, -1 } do
 	lineX(s * L, W)
@@ -138,7 +139,8 @@ local function gearText(eq: any): string
 		if m == nil then
 			return "-"
 		end
-		return if m.broken then `{m.racket} STRING BROKEN` else `{m.racket} {math.floor(m.condition)}%`
+		local name = EquipmentTuning.RACKETS[m.racket].name
+		return if m.broken then `{name} STRING BROKEN` else `{name} {math.floor(m.condition)}%`
 	end
 	return `{one("near")} | shuttle {math.floor(eq.shuttle.condition)}% | {one("far")}`
 end
