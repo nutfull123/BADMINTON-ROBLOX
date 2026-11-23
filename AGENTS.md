@@ -30,6 +30,11 @@ too: open a pull request, the other human or an agent reviews it.
 - `src/client/` → StarterPlayerScripts.Client — input (keyboard + mouse AND touch), camera, HUD.
 - `tests/*.spec.luau` — Lune tests for `src/shared`, run with `lune run tests/run` (helper: `tests/t.luau`).
 
+Checks for every task (all must pass): `lune run tests/run`, `luau-lsp analyze src/shared tests` (0
+errors; run `lune setup` once per machine so the `.luaurc` alias finds Lune's types; annotate loop
+variables over Side/ServiceCourt/event arrays explicitly, the analyzer widens them to string) and
+`rojo build -o /tmp/check.rbxl`.
+
 Rules: `--!strict` at the top of every file; shared modules require each other with relative string
 paths (`require("./Rules")`); every ported module brings its ported tests; numbers live in one tuning
 module, as in the web version.
