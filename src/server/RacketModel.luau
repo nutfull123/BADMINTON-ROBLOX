@@ -157,7 +157,7 @@ function RacketModel.build(racketId: string, cframe: CFrame): Model
 	local RIM_THICK = rim.thick * SCALE
 	local RIM_DEPTH = rim.depth * SCALE
 	local SHAFT_RADIUS = spec.shaftMm * SHAFT_RADIUS_PER_MM * SCALE
-	local tLen = (TJOINT_LEN + if spec.balance == "headHeavy" then TJOINT_EXTRA_HEAD_HEAVY else 0) * SCALE
+	local tLen = (TJOINT_LEN + (if spec.balance == "headHeavy" then TJOINT_EXTRA_HEAD_HEAVY else 0)) * SCALE
 	local model = Instance.new("Model")
 	model.Name = `Racket_{racketId}`
 

@@ -49,7 +49,7 @@ local function zero(): number
 end
 
 T.describe("effects", function()
-	T.it("the starter and Allcourt are all zero", function()
+	T.it("the loaner and Allcourt are all zero", function()
 		for _, key: string in Tuning.KEYS do
 			T.eq((Tuning.RACKETS.courtline.effects :: any)[key], 0, key)
 			T.eq((Tuning.STRINGS.allcourt68.effects :: any)[key], 0, key)
@@ -69,11 +69,36 @@ T.describe("effects", function()
 		check({ weightClass = "4U", balance = "headLight", flex = "extraStiff", shaftMm = 6.5, profile = "compactAero", maxTension = 28 }, { -1, 1, -3, 3, 1 }, "flagship speed")
 		check({ weightClass = "4U", balance = "even", flex = "stiff", shaftMm = 6.5, profile = "box", maxTension = 27 }, { 0, 2, -1, 0, 2 }, "control all-round")
 		check({ weightClass = "4U", balance = "even", flex = "flexible", shaftMm = 6.8, profile = "box", maxTension = 27 }, { -1, 0, 2, -1, 1 }, "beginner")
-		check(Tuning.RACKETS.courtline.spec, { 0, 0, 0, 0, 0 }, "starter")
+		check(Tuning.RACKETS.courtline.spec, { 0, 0, 0, 0, 0 }, "loaner")
 	end)
 
-	T.it("every racket's effects come from its spec and stay within +-3", function()
+	T.it("the three starters have fixed mild leans", function()
+		local function lean(id: Tuning.RacketId, p: number, c: number, sw: number)
+			local e = Tuning.RACKETS[id].effects
+			T.eq(e.power, p, id)
+			T.eq(e.control, c, id)
+			T.eq(e.sweetSpot, 0, id)
+			T.eq(e.swing, sw, id)
+			T.eq(e.touch, 0, id)
+		end
+		lean("starterAttack", 1, 0, -1)
+		lean("starterControl", -1, 1, 0)
+		lean("starterSpeed", -1, 0, 1)
+		T.eq(Tuning.RACKETS.starterAttack.name, "Club Smash")
+		T.eq(Tuning.RACKETS.starterControl.name, "Club Touch")
+		T.eq(Tuning.RACKETS.starterSpeed.name, "Club Swift")
+		for _, id: Tuning.RacketId in Tuning.STARTERS do
+			T.eq(Tuning.RACKETS[id].price, nil, id)
+			T.eq(Tuning.RACKETS[id].tier, nil, id)
+			T.eq(Tuning.RACKETS[id].maxTension, 28, id)
+		end
+	end)
+
+	T.it("every tier racket's effects come from its spec and stay within +-3", function()
 		for id: string, r in Tuning.RACKETS :: { [string]: Tuning.Racket } do
+			if r.tier == nil and id ~= "courtline" then
+				continue -- starters have fixed leans
+			end
 			local want = Tuning.effectsFromSpec(r.spec)
 			for _, key: string in Tuning.KEYS do
 				T.eq((r.effects :: any)[key], (want :: any)[key], `{id} {key}`)
@@ -84,15 +109,17 @@ T.describe("effects", function()
 		end
 	end)
 
-	T.it("thirteen rackets, three per tier, ordered, ids unique", function()
-		T.eq(#Tuning.RACKET_ORDER, 13)
-		T.eq(Tuning.RACKET_ORDER[1], "courtline")
+	T.it("fifteen shop rackets (3 starters + 3 per tier), the loaner is not among them", function()
+		T.eq(#Tuning.RACKET_ORDER, 15)
+		T.eq(Tuning.RACKET_ORDER[1], "starterAttack")
+		T.eq(table.find(Tuning.RACKET_ORDER :: any, "courtline"), nil)
 		for _, tier: string in { "club", "regional", "national", "masters" } do
 			T.eq(#(Tuning.UNLOCKS :: any)[tier], 3, tier)
 		end
 		for _, id in Tuning.RACKET_ORDER do
 			T.truthy(Tuning.RACKETS[id] ~= nil, id)
 		end
+		T.eq(Tuning.LOANER.racket, "courtline")
 	end)
 
 	T.it("total effect is clamped to +-4 points", function()

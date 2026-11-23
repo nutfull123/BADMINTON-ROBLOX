@@ -7,6 +7,9 @@ local Types = require("./Types")
 export type TierId = Types.TierId
 export type RacketId =
 	"courtline"
+	| "starterAttack"
+	| "starterControl"
+	| "starterSpeed"
 	| "firstRally"
 	| "easyBreeze"
 	| "rookieGlide"
@@ -38,8 +41,9 @@ export type Racket = {
 	spec: RacketSpec,
 	maxTension: number, -- lbs (spec.maxTension); a tension above this is refused
 	effects: Effects, -- always effectsFromSpec(spec)
-	price: number?, -- coins; nil for the starter
-	premium: boolean, -- later Robux rackets; none exist yet
+	price: number?, -- coins; nil when it cannot be bought with coins
+	robux: boolean, -- only from winning its tier's tournament, or later with Robux (R4): never for coins
+	premium: boolean, -- later paid-only rackets; none exist yet
 }
 export type StringSpec = { id: StringId, name: string, gauge: number, baseWear: number, restringCost: number, effects: Effects }
 export type Tension = { lbs: number, wearMult: number, effects: Effects }
@@ -99,50 +103,70 @@ function K.effectsFromSpec(spec: RacketSpec): Effects
 	return table.freeze(out)
 end
 
--- ---------- rackets: the starter and twelve spec-based frames, three per tier ----------
+-- ---------- rackets: the loaner, three starters and twelve spec-based frames, three per tier ----------
 -- Where a spec number was not published, the category default is used: slim shaft 6.5 mm, ultra-slim 6.0 mm,
 -- baseline 6.8 mm. maxTension is the published limit for the weight class, but never below 25 lbs (medium)
 -- so every racket takes the default medium string.
-local function racket(id: RacketId, name: string, role: string, tier: TierId, price: number, spec: RacketSpec): Racket
+-- Club and regional frames can be bought with coins; national and masters frames only come from winning that
+-- tier's tournament (or later Robux).
+K.RACKET_PRICE = table.freeze({ club = 200, regional = 400 }) :: { [TierId]: number }
+local function racket(id: RacketId, name: string, role: string, tier: TierId, spec: RacketSpec): Racket
+	local price = K.RACKET_PRICE[tier]
 	return {
 		id = id, name = name, role = role, tier = tier, spec = table.freeze(spec), maxTension = spec.maxTension,
-		effects = K.effectsFromSpec(spec), price = price, premium = false,
+		effects = K.effectsFromSpec(spec), price = price, robux = price == nil, premium = false,
 	}
 end
 
-local starterSpec: RacketSpec = { weightClass = "4U", balance = "even", flex = "medium", shaftMm = 6.8, profile = "hybrid", maxTension = 28 }
+-- The three free starters: a mild fixed lean each, not derived from the spec.
+local function starter(id: RacketId, name: string, role: string, spec: RacketSpec, effects: Effects): Racket
+	return {
+		id = id, name = name, role = role, tier = nil, spec = table.freeze(spec), maxTension = spec.maxTension,
+		effects = effects, price = nil, robux = false, premium = false,
+	}
+end
+
+local loanerSpec: RacketSpec = { weightClass = "4U", balance = "even", flex = "medium", shaftMm = 6.8, profile = "hybrid", maxTension = 28 }
 local rackets: { Racket } = {
+	-- the free loaner: never owned, never in the shop; all zero
 	{
 		id = "courtline", name = "Courtline Standard", role = "Balanced all-rounder with no weak spots.", tier = nil,
-		spec = table.freeze(starterSpec), maxTension = 28, effects = K.effectsFromSpec(starterSpec), price = nil, premium = false,
+		spec = table.freeze(loanerSpec), maxTension = 28, effects = K.effectsFromSpec(loanerSpec), price = nil, robux = false, premium = false,
 	},
+	-- starters: every new player owns all three
+	starter("starterAttack", "Club Smash", "Free starter: a little extra smash power, a slower swing.",
+		{ weightClass = "4U", balance = "headHeavy", flex = "medium", shaftMm = 6.8, profile = "hybrid", maxTension = 28 }, fx(1, 0, 0, -1, 0)),
+	starter("starterControl", "Club Touch", "Free starter: tighter shots, a little less power.",
+		{ weightClass = "4U", balance = "even", flex = "medium", shaftMm = 6.8, profile = "box", maxTension = 28 }, fx(-1, 1, 0, 0, 0)),
+	starter("starterSpeed", "Club Swift", "Free starter: a quicker swing, a little less power.",
+		{ weightClass = "4U", balance = "headLight", flex = "medium", shaftMm = 6.8, profile = "hybrid", maxTension = 28 }, fx(-1, 0, 0, 1, 0)),
 	-- club: beginner frames
-	racket("firstRally", "First Rally", "Forgiving and easy to swing; a steady first frame.", "club", 200,
+	racket("firstRally", "First Rally", "Forgiving and easy to swing; a steady first frame.", "club",
 		{ weightClass = "4U", balance = "even", flex = "flexible", shaftMm = 6.8, profile = "box", maxTension = 27 }),
-	racket("easyBreeze", "Easy Breeze", "Light and quick to swing; soft on the arm.", "club", 200,
+	racket("easyBreeze", "Easy Breeze", "Light and quick to swing; soft on the arm.", "club",
 		{ weightClass = "4U", balance = "even", flex = "flexible", shaftMm = 6.8, profile = "aero", maxTension = 25 }),
-	racket("rookieGlide", "Rookie Glide", "Very light, easy power with a big sweet spot.", "club", 200,
+	racket("rookieGlide", "Rookie Glide", "Very light, easy power with a big sweet spot.", "club",
 		{ weightClass = "5U", balance = "even", flex = "flexible", shaftMm = 6.8, profile = "hybrid", maxTension = 30 }),
 	-- regional: control frames
-	racket("tidecaller", "Tidecaller", "Box frame that holds the shuttle; precise nets.", "regional", 400,
+	racket("tidecaller", "Tidecaller", "Box frame that holds the shuttle; precise nets.", "regional",
 		{ weightClass = "4U", balance = "even", flex = "stiff", shaftMm = 6.5, profile = "box", maxTension = 27 }),
-	racket("keelBalance", "Keel Balance", "Stable all-court placement and crisp transitions.", "regional", 400,
+	racket("keelBalance", "Keel Balance", "Stable all-court placement and crisp transitions.", "regional",
 		{ weightClass = "4U", balance = "even", flex = "stiff", shaftMm = 6.6, profile = "hybrid", maxTension = 28 }),
-	racket("steadyAnchor", "Steady Anchor", "Solid rally frame with a little extra weight up front.", "regional", 400,
+	racket("steadyAnchor", "Steady Anchor", "Solid rally frame with a little extra weight up front.", "regional",
 		{ weightClass = "4U", balance = "headHeavy", flex = "stiff", shaftMm = 6.6, profile = "hybrid", maxTension = 30 }),
 	-- national: speed frames
-	racket("swiftwingPro", "Swiftwing Pro", "Compact head and slim shaft: the fastest swing.", "national", 600,
+	racket("swiftwingPro", "Swiftwing Pro", "Compact head and slim shaft: the fastest swing.", "national",
 		{ weightClass = "4U", balance = "headLight", flex = "extraStiff", shaftMm = 6.5, profile = "compactAero", maxTension = 28 }),
-	racket("gustRunner", "Gust Runner", "Ultra-slim aero frame for rapid drives.", "national", 600,
+	racket("gustRunner", "Gust Runner", "Ultra-slim aero frame for rapid drives.", "national",
 		{ weightClass = "4U", balance = "even", flex = "stiff", shaftMm = 5.8, profile = "aero", maxTension = 30 }),
-	racket("razorDraft", "Razor Draft", "Sharp, snappy frame for flat exchanges.", "national", 600,
+	racket("razorDraft", "Razor Draft", "Sharp, snappy frame for flat exchanges.", "national",
 		{ weightClass = "4U", balance = "even", flex = "stiff", shaftMm = 6.6, profile = "aero", maxTension = 30 }),
 	-- masters: power frames
-	racket("skyfallBreaker", "Skyfall Breaker", "Heavy head, extra-stiff shaft: steep, hard smashes.", "masters", 800,
+	racket("skyfallBreaker", "Skyfall Breaker", "Heavy head, extra-stiff shaft: steep, hard smashes.", "masters",
 		{ weightClass = "3U", balance = "headHeavy", flex = "extraStiff", shaftMm = 6.0, profile = "hybrid", maxTension = 29 }),
-	racket("emberFang", "Ember Fang", "Thick box frame that drives the shuttle down hard.", "masters", 800,
+	racket("emberFang", "Ember Fang", "Thick box frame that drives the shuttle down hard.", "masters",
 		{ weightClass = "3U", balance = "headHeavy", flex = "stiff", shaftMm = 6.8, profile = "box", maxTension = 32 }),
-	racket("ironCrest", "Iron Crest", "Slim shaft, heavy head: rear-court attacker.", "masters", 800,
+	racket("ironCrest", "Iron Crest", "Slim shaft, heavy head: rear-court attacker.", "masters",
 		{ weightClass = "3U", balance = "headHeavy", flex = "stiff", shaftMm = 6.0, profile = "hybrid", maxTension = 31 }),
 }
 
@@ -226,10 +250,14 @@ for _, s in strings do
 	stringMap[s.id] = table.freeze(s)
 end
 K.RACKETS = table.freeze(racketMap)
+K.STARTERS = table.freeze({ "starterAttack", "starterControl", "starterSpeed" } :: { RacketId })
+-- Shop and stand order: the three starters, then each tier's three; the loaner is not in the shop.
 K.RACKET_ORDER = table.freeze((function(): { RacketId }
 	local ids: { RacketId } = {}
 	for _, r in rackets do
-		table.insert(ids, r.id)
+		if r.id ~= "courtline" then
+			table.insert(ids, r.id)
+		end
 	end
 	return ids
 end)())
