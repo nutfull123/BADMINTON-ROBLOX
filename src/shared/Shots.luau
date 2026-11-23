@@ -17,7 +17,7 @@ local T = Tuning
 
 local Shots = {}
 
--- The one source of randomness for the sim. Luau's math.random is not used anywhere in src/shared, so the
+-- The one source of randomness for the sim. nothing in src/shared calls the built-in Luau random, so the
 -- default is a small clock-seeded LCG (the web used Math.random); the game or a test pins it with setRandom.
 local lcgState = (os.time() * 1000003 + math.floor(os.clock() * 1e6)) % 4294967296
 function Shots.defaultRandom(): number
