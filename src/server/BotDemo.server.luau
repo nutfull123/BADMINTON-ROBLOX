@@ -11,7 +11,8 @@ local Rally = require(Shared:WaitForChild("Rally")) :: any
 local Sim = require(Shared:WaitForChild("Sim")) :: any
 local Bot = require(Shared:WaitForChild("Bot")) :: any
 
-local SCALE = 3.5 -- studs per metre
+-- studs per metre, so a default R15 avatar (about 5.2 studs tall) stands as a 1.75 m player on a real-size court
+local SCALE = 5.2 / 1.75
 local COURT = Physics.COURT
 local folder = Instance.new("Folder")
 folder.Name = "BadmintonDemo"
@@ -56,14 +57,20 @@ for _, x in { W, -W, COURT.halfWidthSingles, -COURT.halfWidthSingles } do
 end
 lineZ(0, COURT.shortServiceLine, L)
 lineZ(0, -L, -COURT.shortServiceLine)
+-- net: top 1.524 m at the centre, 0.76 m deep band; posts 1.55 m high on the doubles sidelines (BWF Laws 1.4-1.10)
+local netDepth = 0.76
 local net = part(
 	"Net",
-	Vector3.new(W * 2 * SCALE + 1, COURT.netHeightCentre * SCALE * 0.5, 0.1),
-	CFrame.new(0, COURT.netHeightCentre * SCALE * 0.75, 0),
+	Vector3.new(W * 2 * SCALE, netDepth * SCALE, 0.05),
+	CFrame.new(0, (COURT.netHeightCentre - netDepth / 2) * SCALE, 0),
 	Color3.fromRGB(30, 30, 30),
 	Enum.Material.Fabric
 )
-net.Transparency = 0.3
+net.Transparency = 0.35
+part("NetTape", Vector3.new(W * 2 * SCALE, 0.075 * SCALE, 0.08), CFrame.new(0, (COURT.netHeightCentre - 0.0375) * SCALE, 0), white)
+for _, x in { W, -W } do
+	part("Post", Vector3.new(0.05, COURT.netHeightPost, 0.05) * SCALE, CFrame.new(x * SCALE, COURT.netHeightPost / 2 * SCALE, 0), Color3.fromRGB(200, 200, 200), Enum.Material.Metal)
+end
 
 -- players, rackets, shuttle
 local stats = { gender = "male", body = "balanced", speed = 5, power = 5, recovery = 5, stamina = 5 }
