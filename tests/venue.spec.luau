@@ -20,7 +20,7 @@ T.describe("Venue", function()
 		end
 	end)
 	T.it("spots stay on their own court's floor", function()
-		local spots: { { x: number, z: number } } = { V.SPOTS_M.umpireChair, V.SPOTS_M.serviceJudge, V.SPOTS_M.coachNear, V.SPOTS_M.coachFar, V.SPOTS_M.playPad, V.SPOTS_M.scoreboardNear, V.SPOTS_M.scoreboardFar }
+		local spots: { { x: number, z: number } } = { V.SPOTS_M.umpireChair, V.SPOTS_M.serviceJudge, V.SPOTS_M.coachNear, V.SPOTS_M.coachFar, V.SPOTS_M.playPad, V.SPOTS_M.practicePad, V.SPOTS_M.scoreboardNear, V.SPOTS_M.scoreboardFar }
 		for _, s in V.SPOTS_M.lineJudges do
 			table.insert(spots, s)
 		end

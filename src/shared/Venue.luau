@@ -34,6 +34,7 @@ Venue.SPOTS_M = table.freeze({
 	coachNear = table.freeze({ x = -4.6, z = 7.2 }),
 	coachFar = table.freeze({ x = -4.6, z = -7.2 }),
 	playPad = table.freeze({ x = -4.6, z = 1.8 }),
+	practicePad = table.freeze({ x = -4.6, z = -1.8 }), -- "Practice with Coach", mirrored across the net from the Play pad
 	scoreboardNear = table.freeze({ x = 2.6, z = 9.4 }), -- low boards behind each end, beside the back-line judge
 	scoreboardFar = table.freeze({ x = -2.6, z = -9.4 }),
 })
