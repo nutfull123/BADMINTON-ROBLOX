@@ -12,7 +12,6 @@ type TensionLevel = Tuning.TensionLevel
 
 export type Owned = { [string]: boolean }
 export type Placement = "champion" | "finalist" | "out"
-export type Purchase = { ok: boolean, coins: number, reason: string? }
 export type RacketPurchase = { ok: boolean, coins: number, owned: Owned, reason: string? }
 export type Restring = { ok: boolean, coins: number, strung: Equipment.Strung, reason: string? }
 

@@ -2,10 +2,12 @@
 -- Shot launch: turns a contact (shot, charge, flick, perfect) into a shuttle state by searching for the
 -- launch speed (or angle) whose predicted landing is the target. Port of the web repo's src/sim/shots.ts.
 -- Pure Luau, no Roblox globals.
+local EquipmentTuning = require("./EquipmentTuning")
 local Physics = require("./Physics")
 local Tuning = require("./Tuning")
 local Types = require("./Types")
 
+type Gear = Types.Gear
 type ShotType = Types.ShotType
 type ShuttleState = Types.ShuttleState
 type Side = Types.Side
@@ -29,6 +31,10 @@ local rng: () -> number = Shots.defaultRandom
 -- Tests (and replays) can pin the randomness. rng() = 0.5 means "no spread".
 function Shots.setRandom(f: () -> number)
 	rng = f
+end
+-- The current source, for the rare caller that needs a roll of its own (Rally's string snap).
+function Shots.random(): number
+	return rng()
 end
 local function jitter(): number
 	return rng() * 2 - 1
@@ -54,13 +60,25 @@ export type LaunchInput = {
 	weak: boolean, -- wrong-side basic swing
 	stats: Stats,
 	doubles: boolean?, -- a doubles serve must land in front of the doubles long service line
+	gear: Gear?, -- equipment and shuttle wear; nil = none (every number below stays as it was)
 }
 
 function Shots.launchShuttle(i: LaunchInput): ShuttleState
 	local side, contact, charge, stats = i.side, i.contact, i.charge, i.stats
 	local sgn = if side == "near" then 1 else -1 -- player's right is +x for near; the net is at -sgn * z
 	local spread = if i.perfect then T.PERFECT_SPREAD else 1
-	local cap = T.SPEED_CAP * (1 + (stats.power - T.STAT_MAX / 2) * T.SPEED_CAP_POWER_SPAN)
+	local gear = i.gear
+	-- gear: power and a broken string scale the speed, control (and touch on net and drop) shrink the random
+	-- spread, a worn shuttle widens it
+	local speedMul = 1
+	local drag: number? = nil
+	if gear then
+		speedMul = (1 + gear.power) * gear.repulsion
+		local touchy = i.shot == "net" or i.shot == "drop"
+		spread *= (1 - gear.control) * (if touchy then 1 - gear.touch else 1) * (1 + EquipmentTuning.WOBBLE_SPREAD_MAX * gear.wobble)
+		drag = gear.drag
+	end
+	local cap = T.SPEED_CAP * (1 + (stats.power - T.STAT_MAX / 2) * T.SPEED_CAP_POWER_SPAN) * speedMul
 	local az = clamp(i.flick.x / T.FLICK_FULL, -1, 1) * T.FLICK_MAX_ANGLE + jitter() * T.RANDOM_SPREAD_ANGLE * spread
 	local mine = sgn * contact.z -- contact depth on the hitter's own side of the net
 	local serve = i.shot == "serveShort" or i.shot == "serveLong"
@@ -80,7 +98,7 @@ function Shots.launchShuttle(i: LaunchInput): ShuttleState
 	end
 	-- forward distance (toward the opponent, along z) the shuttle covers before landing; -Infinity if the net stops it
 	local function reach(speed: number, elev: number): number
-		local l = predictLanding({ pos = contact, vel = velocity(speed, elev) })
+		local l = predictLanding({ pos = contact, vel = velocity(speed, elev), drag = drag })
 		return if l then sgn * (contact.z - l.z) else -math.huge
 	end
 	-- forward distance needed to land `depth` metres past the net (the jitter is the non-perfect depth error)
@@ -115,14 +133,14 @@ function Shots.launchShuttle(i: LaunchInput): ShuttleState
 				best = { err = err, speed = speed, elev = elev }
 			end
 		end
-		return { pos = contact, vel = velocity(best.speed, best.elev) }
+		return { pos = contact, vel = velocity(best.speed, best.elev), drag = drag }
 	end
 	-- fixed speed, solve the angle (smash, kill)
 	local function byAngle(speed: number, want: number): ShuttleState
 		local elev = bisect(function(e)
 			return reach(speed, e)
 		end, rad(T.ANGLE_SEARCH_MIN_DEG), rad(T.ANGLE_SEARCH_MAX_DEG), want)
-		return { pos = contact, vel = velocity(speed, elev) }
+		return { pos = contact, vel = velocity(speed, elev), drag = drag }
 	end
 
 	local shot = i.shot
@@ -136,6 +154,7 @@ function Shots.launchShuttle(i: LaunchInput): ShuttleState
 			lerp(T.SMASH_SPEED_MIN, T.SMASH_SPEED_MAX, charge)
 				* (1 + (stats.power - T.STAT_MAX / 2) * T.SMASH_POWER_SPAN)
 				* (if i.perfect then T.SMASH_PERFECT_BONUS else 1)
+				* speedMul
 		)
 		local steep = clamp((contact.y - T.SMASH_STEEP_FROM) / (T.SMASH_STEEP_TO - T.SMASH_STEEP_FROM), 0, 1)
 		return byAngle(speed, target(lerp(T.SMASH_DEPTH_FLAT, T.SMASH_DEPTH_STEEP, steep)))

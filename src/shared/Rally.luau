@@ -2,13 +2,16 @@
 -- One rally: serve placement, hit handling and the in/out/net/fault calls. Port of the web repo's src/game/rally.ts.
 -- Pure Luau: no Roblox globals. Slots are 1-based (1 or 2), so a partner is `3 - slot` and `nil` in singles.
 local Bot = require("./Bot")
+local Equipment = require("./Equipment")
 local Physics = require("./Physics")
 local Rules = require("./Rules")
+local Shots = require("./Shots")
 local Sim = require("./Sim")
 local Tuning = require("./Tuning")
 local Types = require("./Types")
 
 type BotContext = Bot.BotContext
+type Gear = Types.Gear
 type Intent = Types.Intent
 type MatchState = Types.MatchState
 type PlayerState = Types.PlayerState
@@ -44,6 +47,12 @@ end
 export type RallyReason = "in" | "out" | "net" | "fault" | "serve-fault"
 export type RallyResult = { winner: Side, reason: RallyReason }
 
+-- Opt-in equipment for one rally: each side's bags (index = slot; the racket in play is `main`) and the shuttle.
+export type RallyEquipment = {
+	bags: { near: { Equipment.Bag }, far: { Equipment.Bag } },
+	shuttle: Equipment.Shuttle,
+}
+
 export type Rally = {
 	players: { near: { PlayerState }, far: { PlayerState } }, -- index = slot: 1 player per side in singles, 2 in doubles
 	doubles: boolean,
@@ -56,6 +65,8 @@ export type Rally = {
 	stage: "serve" | "serveFlight" | "rally",
 	lastHitter: Side?,
 	result: RallyResult?,
+	equipment: RallyEquipment?, -- nil: no equipment, everything plays as the bare sim
+	gear: { near: { [number]: Gear }, far: { [number]: Gear } }?, -- per player, kept in step with `equipment`
 }
 
 -- Online lag compensation: a player may judge a swing against the shuttle it saw `ticks` steps ago. A hit then starts
@@ -95,7 +106,25 @@ local function heldShuttle(server: PlayerState): ShuttleState
 	}
 end
 
-function Rally.startRally(match: MatchState, players: { near: { PlayerState }, far: { PlayerState } }): Rally
+local function gearFor(s: Equipment.Strung, shuttle: Equipment.Shuttle): Gear
+	local e, pct = Equipment.effects(s), Equipment.effectPct
+	return {
+		power = pct(e.power),
+		control = pct(e.control),
+		sweetSpot = pct(e.sweetSpot),
+		swing = pct(e.swing),
+		touch = pct(e.touch),
+		repulsion = Equipment.repulsion(s),
+		wobble = Equipment.shuttleWobble(shuttle),
+		drag = Equipment.shuttleDrag(shuttle),
+	}
+end
+
+function Rally.startRally(
+	match: MatchState,
+	players: { near: { PlayerState }, far: { PlayerState } },
+	equipment: RallyEquipment?
+): Rally
 	local spots = Rally.serveSpots(match.server, match.serviceCourt, match.doubles)
 	local sSlot, rSlot = serverSlot(match), receiverSlot(match)
 	local function place(side: Side, slot: Slot, at: Vec3, partnerAt: Vec3): { PlayerState }
@@ -122,7 +151,71 @@ function Rally.startRally(match: MatchState, players: { near: { PlayerState }, f
 		result = nil,
 	}
 	r.shuttle = heldShuttle(r.players[r.server][r.serverSlot])
+	if equipment then
+		-- own copy: the rally updates racket and shuttle condition as it goes, the caller's tables stay as they were
+		local bags = { near = {} :: { Equipment.Bag }, far = {} :: { Equipment.Bag } }
+		local gear = { near = {} :: { [number]: Gear }, far = {} :: { [number]: Gear } }
+		for _, side: Side in SIDES do
+			for slot, bag in equipment.bags[side] do
+				bags[side][slot] = table.clone(bag)
+				if bag.main then
+					gear[side][slot] = gearFor(bag.main, equipment.shuttle)
+				end
+			end
+		end
+		r.equipment = { bags = bags, shuttle = equipment.shuttle }
+		r.gear = gear
+	end
 	return r
+end
+
+-- A counted hit wears the hitter's racket (it may snap) and the shuttle; the gear every player carries into
+-- their next swing follows: a snapped string stays at repulsion 0.4 for that player, the shuttle for everyone.
+local function wear(r: Rally, h: Hit)
+	local eq, gear = r.equipment, r.gear
+	if eq == nil or gear == nil then
+		return
+	end
+	local quality: Equipment.Quality = if h.perfect then "perfect" elseif h.weak then "weak" else "normal"
+	local bag = eq.bags[h.side][h.slot]
+	if bag ~= nil and bag.main ~= nil then
+		local res = Equipment.hit(bag.main, h.shot, h.charge, quality, Shots.random)
+		bag.main = res.strung
+		if res.snapped then
+			gear[h.side][h.slot].repulsion = Equipment.repulsion(res.strung)
+		end
+	end
+	eq.shuttle = Equipment.shuttleHit(eq.shuttle, quality)
+	for _, side: Side in SIDES do
+		for _, g in gear[side] do
+			g.wobble, g.drag = Equipment.shuttleWobble(eq.shuttle), Equipment.shuttleDrag(eq.shuttle)
+		end
+	end
+end
+
+-- Equipment for the next rally: every bag gets its between-rallies swap (a broken main for a spare or the
+-- loaner), and the shuttle is replaced when a side asks for a new one or a side in `bots` is below its own
+-- threshold. nil when the rally had no equipment.
+function Rally.nextEquipment(
+	r: Rally,
+	wantsNewShuttle: { near: boolean, far: boolean }?,
+	bots: { near: boolean, far: boolean }?
+): RallyEquipment?
+	local eq = r.equipment
+	if eq == nil then
+		return nil
+	end
+	local bags = { near = {} :: { Equipment.Bag }, far = {} :: { Equipment.Bag } }
+	local fresh = false
+	for _, side: Side in SIDES do
+		for slot, bag in eq.bags[side] do
+			bags[side][slot] = Equipment.endRally(bag)
+		end
+		fresh = fresh
+			or (wantsNewShuttle ~= nil and wantsNewShuttle[side])
+			or (bots ~= nil and bots[side] and Equipment.botWantsNewShuttle(eq.shuttle))
+	end
+	return { bags = bags, shuttle = if fresh then Equipment.newShuttle() else eq.shuttle }
 end
 
 -- The serve flick caps at 25 degrees, so a straight serve lands in the wrong box: bias it toward the diagonal.
@@ -176,7 +269,7 @@ function Rally.serveStance(p: PlayerState, before: PlayerState, court: ServiceCo
 	return Rally.placeFeet(p, clamp(p.pos.x, b.xMin + m, b.xMax - m), clamp(p.pos.z, b.zMin + m, b.zMax - m))
 end
 
-type Hit = { side: Side, slot: Slot, launch: ShuttleState, ticks: number }
+type Hit = { side: Side, slot: Slot, launch: ShuttleState, ticks: number, shot: Types.ShotType, perfect: boolean, charge: number, weak: boolean }
 
 function Rally.stepRally(
 	r: Rally,
@@ -196,11 +289,22 @@ function Rally.stepRally(
 		for i, before in r.players[side] do
 			local slot: Slot = i
 			local view = if seen then seen(side, slot) else nil
-			local out = stepPlayer(before, intents[side][i], if view then view.shuttle else r.shuttle, dt, assist, r.doubles)
+			local gear = if r.gear then r.gear[side][i] else nil
+			local out = stepPlayer(before, intents[side][i], if view then view.shuttle else r.shuttle, dt, assist, r.doubles, gear)
 			local isServer = side == r.server and slot == r.serverSlot
 			local isReceiver = side == receiverSide and slot == r.receiverSlot
 			if out.hit and (r.stage ~= "serve" or isServer) then
-				table.insert(hits, { side = side, slot = slot, launch = out.hit.launch, ticks = if view then view.ticks else 0 })
+				local h = out.hit
+				table.insert(hits, {
+					side = side,
+					slot = slot,
+					launch = h.launch,
+					ticks = if view then view.ticks else 0,
+					shot = h.shot,
+					perfect = h.perfect,
+					charge = h.charge,
+					weak = h.weak,
+				})
 			end
 			-- partners are free to roam their own half during the serve (BWF Law 9.5); the sim keeps them off the net
 			nextPlayers[i] = if r.stage == "serve" and (isServer or isReceiver)
@@ -230,6 +334,7 @@ function Rally.stepRally(
 		r.stage = if r.stage == "serve" then "serveFlight" else "rally"
 		r.lastHitter = hit.side
 		r.shuttle = hit.launch
+		wear(r, hit)
 	elseif r.stage == "serve" then
 		r.shuttle = heldShuttle(r.players[r.server][r.serverSlot])
 		return
@@ -270,8 +375,9 @@ function Rally.runRally(o: {
 	intent: (side: Side, slot: Slot, r: Rally, t: number) -> Intent,
 	assist: number?,
 	maxSeconds: number?,
+	equipment: RallyEquipment?,
 }): { rally: Rally, result: RallyResult?, seconds: number }
-	local r = Rally.startRally(o.match, o.players)
+	local r = Rally.startRally(o.match, o.players, o.equipment)
 	local function ask(side: Side, t: number): { Intent }
 		local out = {}
 		for i = 1, #r.players[side] do

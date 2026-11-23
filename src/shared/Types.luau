@@ -47,7 +47,8 @@ export type MatchState = {
 
 -- ---------- physics ----------
 
-export type ShuttleState = { pos: Vec3, vel: Vec3 }
+-- drag: multiplier on the air drag (worn shuttle > 1); nil means 1, so equipment-free play is unchanged.
+export type ShuttleState = { pos: Vec3, vel: Vec3, drag: number? }
 
 export type ShuttleEvent =
 	{ kind: "none" }
@@ -105,6 +106,21 @@ export type HitResult = {
 	shot: ShotType,
 	perfect: boolean,
 	launch: ShuttleState, -- shuttle state right after contact
+	charge: number, -- 0..1, what the swing was charged to (equipment wear)
+	weak: boolean, -- wrong-side basic swing
+}
+
+-- What a player's equipment does to a shot, as fractions (Equipment.effectPct) plus the shuttle's state.
+-- nil in Sim and Shots means no equipment. repulsion is 1, or REPULSION_BROKEN after a string snaps.
+export type Gear = {
+	power: number,
+	control: number,
+	sweetSpot: number,
+	swing: number,
+	touch: number,
+	repulsion: number,
+	wobble: number, -- 0..1, worn shuttle
+	drag: number, -- shuttle drag multiplier
 }
 
 -- Racket aid for the human (web src/types.ts AimView): where the racket face is, where the incoming shuttle is

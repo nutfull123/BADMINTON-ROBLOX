@@ -43,31 +43,33 @@ function Physics.stepShuttle(s: ShuttleState, dt: number): { state: ShuttleState
 	local n = math.max(1, math.ceil(dt / MAX_SUB - 1e-9))
 	local h = dt / n
 	local pos, vel = s.pos, s.vel
+	local drag = s.drag
+	local k = K * (drag or 1)
 	for _ = 1, n do
 		local sp = math.sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z)
 		-- semi-implicit Euler: update velocity first, then position with the new velocity
 		local nv: Vec3 = {
-			x = vel.x - K * sp * vel.x * h,
-			y = vel.y - (G + K * sp * vel.y) * h,
-			z = vel.z - K * sp * vel.z * h,
+			x = vel.x - k * sp * vel.x * h,
+			y = vel.y - (G + k * sp * vel.y) * h,
+			z = vel.z - k * sp * vel.z * h,
 		}
 		local np: Vec3 = { x = pos.x + nv.x * h, y = pos.y + nv.y * h, z = pos.z + nv.z * h }
 
 		if (pos.z > 0 and np.z <= 0) or (pos.z < 0 and np.z >= 0) then
 			local c = lerp(pos, np, pos.z / (pos.z - np.z))
 			if math.abs(c.x) <= NET_HALF_WIDTH and c.y > 0 and c.y < netTop(c.x) then
-				return { state = { pos = c, vel = nv }, event = { kind = "net" } }
+				return { state = { pos = c, vel = nv, drag = drag }, event = { kind = "net" } }
 			end
 		end
 		if np.y <= 0 then
 			local at = lerp(pos, np, pos.y / (pos.y - np.y))
 			at.y = 0
-			return { state = { pos = at, vel = nv }, event = { kind = "floor", at = at } }
+			return { state = { pos = at, vel = nv, drag = drag }, event = { kind = "floor", at = at } }
 		end
 		pos = np
 		vel = nv
 	end
-	return { state = { pos = pos, vel = vel }, event = { kind = "none" } }
+	return { state = { pos = pos, vel = vel, drag = drag }, event = { kind = "none" } }
 end
 
 -- nil if it hits the net (or has not landed within 5 s).

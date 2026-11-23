@@ -101,6 +101,7 @@ K.SNAP_SAFE_ABOVE = 25 -- no snap while condition > 25
 K.SNAP_MAX_CHANCE = 0.02 -- per eligible hit at condition 1
 K.SNAP_SMASH_CHARGE = 0.5 -- smashes above this charge (and weak hits) can snap
 K.BROKEN_REPULSION = 0.4 -- repulsion multiplier of a broken string until the rally ends
+K.WOBBLE_SPREAD_MAX = 0.5 -- a fully worn shuttle (wobble 1) adds this share to the random shot spread
 
 -- ---------- shuttle ----------
 K.SHUTTLE_COST = table.freeze({ perfect = 0, normal = 1, weak = 8 }) :: { [string]: number }
