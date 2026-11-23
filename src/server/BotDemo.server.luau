@@ -14,7 +14,6 @@ local EquipmentTuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
 
 local CourtView = require(script.Parent:WaitForChild("CourtView")) :: any
 
-local SCALE = CourtView.SCALE
 local court = CourtView.folder
 local white = Color3.new(1, 1, 1)
 local shuttle = CourtView.shuttle

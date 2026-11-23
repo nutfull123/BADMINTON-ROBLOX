@@ -1,7 +1,6 @@
 --!strict
 -- The "Play vs Bot" pad beside the court and the match remotes. One court, one session at a time: while a
 -- player plays, the court's InUse attribute is set (the bot exhibition steps aside) and the pad reads "Court busy".
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
