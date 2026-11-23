@@ -436,7 +436,7 @@ function Sim.stepPlayer(
 		end
 		if shot then
 			local flat = shot == "basic" or shot == "net"
-			swing = {
+			local started: Swing = {
 				t = 0,
 				shot = if diving then "clear" else shot,
 				lift = diving,
@@ -444,6 +444,7 @@ function Sim.stepPlayer(
 				charge = if diving then T.DIVE_LIFT_CHARGE elseif flat then 0 else chargeLevel(p, intent.chargeTime),
 				basic = if shot == "basic" and not diving then intent.basicSwing else nil,
 			}
+			swing = started
 			if diving then
 				diveSwung = true
 			end

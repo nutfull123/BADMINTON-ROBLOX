@@ -11,7 +11,7 @@ function T.describe(name: string, body: () -> ())
 end
 
 function T.it(name: string, body: () -> ())
-	local ok, err = pcall(body)
+	local ok, err = pcall(body :: () -> string?)
 	if ok then
 		T.passed += 1
 	else

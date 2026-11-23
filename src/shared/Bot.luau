@@ -367,7 +367,7 @@ function Bot.botIntent(bot: Bot, me: PlayerState, ctx: BotContext, shuttle: Shut
 	if serving then
 		bot.lastVelZSign = 0
 		bot.hasReleasedThisRally = false
-		local choice = bot.serveChoice
+		local choice: ("serveShort" | "serveLong")? = bot.serveChoice
 		if not choice then
 			local shortChance = if mate then BOT_TUNING.doublesShortServeChance else BOT_TUNING.shortServeChance
 			choice = if not cfg.allowAllShots or bot.rng() < shortChance then "serveShort" else "serveLong"

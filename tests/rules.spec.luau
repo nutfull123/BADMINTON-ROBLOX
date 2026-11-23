@@ -40,7 +40,7 @@ end
 
 -- Fold a list of rally winners through the pure reducer.
 local function play(state: MatchState, winners: { Side }): MatchState
-	for _, w in winners do
+	for _, w: Side in winners do
 		state = awardRally(state, w)
 	end
 	return state
@@ -399,7 +399,7 @@ T.describe("doubles service order (BWF Law 11)", function()
 
 		-- Singles: rightCourt stays { near = 1, far = 1 } and serverSlot/receiverSlot stay 1
 		local singlesState = createMatch(FORMAT_3X15, "near", false)
-		for _, w in ({ "near", "near", "far", "near", "far", "far" } :: { Side }) do
+		for _, w: Side in ({ "near", "near", "far", "near", "far", "far" } :: { Side }) do
 			singlesState = awardRally(singlesState, w)
 			same(singlesState.rightCourt, { near = 1, far = 1 })
 			T.eq(serverSlot(singlesState), 1)

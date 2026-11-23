@@ -9,7 +9,7 @@ table.sort(names)
 for _, name in names do
 	local base = string.match(name, "^(.+)%.spec%.luau$")
 	if base then
-		require(`./{base}.spec`)
+		(require :: (string) -> ())(`./{base}.spec`)
 	end
 end
 
