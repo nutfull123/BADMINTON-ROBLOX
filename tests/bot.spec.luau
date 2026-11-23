@@ -15,6 +15,7 @@ type ShuttleState = Types.ShuttleState
 type Side = Types.Side
 type Slot = Types.Slot
 type Stats = Types.Stats
+type Vec3 = Types.Vec3
 
 local createBot, botIntent, BOT_TUNING, solo = Bot.createBot, Bot.botIntent, Bot.BOT_TUNING, Bot.solo
 local createPlayer, stepPlayer, setRandom = Sim.createPlayer, Sim.stepPlayer, Sim.setRandom
@@ -286,7 +287,7 @@ T.describe("bot AI", function()
 				T.truthy(launch.pos.y <= 1.15, "BWF Law 9.1.6: serve contact below 1.15 m")
 				local landing = predictLanding(launch)
 				T.truthy(landing ~= nil, "landing")
-				T.eq(isInServiceBox(landing :: Types.Vec3, "near", court), true)
+				T.eq(isInServiceBox(landing :: Vec3, "near", court), true)
 			end
 		end
 	end)
