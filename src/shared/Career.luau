@@ -551,8 +551,16 @@ local function parseStats(raw: any): Stats?
 	return s
 end
 
+local function textOk(v: any): boolean
+	if type(v) ~= "string" then
+		return false
+	end
+	local len = utf8.len(v)
+	return len ~= nil and len <= MAX_TEXT
+end
+
 local function parseEntrant(raw: any): Entrant?
-	if type(raw) ~= "table" or type(raw.id) ~= "string" or #raw.id > MAX_TEXT or type(raw.human) ~= "boolean" then
+	if type(raw) ~= "table" or not textOk(raw.id) or type(raw.human) ~= "boolean" then
 		return nil
 	end
 	if not isArray(raw.players) then
@@ -560,7 +568,7 @@ local function parseEntrant(raw: any): Entrant?
 	end
 	local players: { TeamPlayer } = {}
 	for _, p in raw.players do
-		if type(p) ~= "table" or type(p.name) ~= "string" or #p.name > MAX_TEXT then
+		if type(p) ~= "table" or not textOk(p.name) then
 			return nil
 		end
 		local stats = parseStats(p.stats)
@@ -579,7 +587,7 @@ local function parseMatch(raw: any, size: number): BracketMatch?
 	if raw.winner ~= nil and raw.winner ~= raw.a and raw.winner ~= raw.b then
 		return nil
 	end
-	if raw.score ~= nil and (type(raw.score) ~= "string" or #raw.score > MAX_TEXT) then
+	if raw.score ~= nil and not textOk(raw.score) then
 		return nil
 	end
 	return { a = raw.a, b = raw.b, winner = raw.winner, score = raw.score }

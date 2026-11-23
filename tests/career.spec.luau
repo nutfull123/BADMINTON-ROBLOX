@@ -233,6 +233,18 @@ T.describe("createTournament", function()
 		T.truthy(singles ~= nil)
 		T.eq((singles :: Career.HumanMatch).partner, nil)
 	end)
+
+	T.it("matches the web RNG golden vector (club, MS, seed 7)", function()
+		local t = createTournament("club", "MS", hero(), 7)
+		T.eq(t.entrants[1].human, true)
+		local bot = t.entrants[2].players[1]
+		T.eq(bot.name, "Renvi Wenez")
+		T.eq(bot.stats.body, "balanced")
+		T.eq(bot.stats.speed, 7)
+		T.eq(bot.stats.power, 6)
+		T.eq(bot.stats.recovery, 4)
+		T.eq(bot.stats.stamina, 3)
+	end)
 end)
 
 T.describe("playing a tournament", function()
@@ -436,6 +448,18 @@ T.describe("parseCareer", function()
 		local out = playOut(createTournament("masters", "XD", hero("female"), 2), 1)
 		local oc = { unlocked = 4, best = { club = 3 }, current = out }
 		same(parseCareer(deepClone(oc)), oc)
+	end)
+
+	T.it("accepts a multibyte UTF-8 name over 40 bytes when at most 40 characters", function()
+		local thaiHero = hero()
+		thaiHero.name = string.rep("ก", 17) -- 17 Thai chars = 51 UTF-8 bytes
+		local t = createTournament("club", "MS", thaiHero, 7)
+		local c: CareerProgress = { unlocked = 1, best = {}, current = t }
+		same(parseCareer(deepClone(c)), c)
+		-- invalid UTF-8 is rejected
+		local invalid = deepClone(c)
+		invalid.current.entrants[1].players[1].name = "\255\255"
+		T.eq(parseCareer(invalid), nil, "invalid utf-8 name")
 	end)
 
 	local function tamper(fn: (c: any) -> ()): any
