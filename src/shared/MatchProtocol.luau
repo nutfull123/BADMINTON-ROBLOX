@@ -1,0 +1,153 @@
+--!strict
+-- Lead contract between the match server (src/server/Match*) and the match client (src/client/Match*).
+-- Remote names, message shapes, and the server's check of client intents (a trust boundary).
+local Types = require("./Types")
+
+type Intent = Types.Intent
+type ShotType = Types.ShotType
+type Side = Types.Side
+
+local MatchProtocol = {}
+
+-- Children of ReplicatedStorage.Remotes, created by the server.
+MatchProtocol.REMOTES = table.freeze({
+	input = "MatchInput", -- UnreliableRemoteEvent, client -> server: (seq: number, intent: Intent), sent every frame in a match
+	state = "MatchState", -- RemoteEvent, server -> client: (MatchView), on every change of score, phase or gear
+	ended = "MatchEnded", -- RemoteEvent, server -> client: (MatchResult)
+	request = "MatchRequest", -- RemoteFunction, client -> server: (Request) -> { ok: boolean, reason: string? }
+})
+
+MatchProtocol.INPUT_HZ = 60 -- client send rate
+MatchProtocol.MAX_CHARGE_SECONDS = 3
+MatchProtocol.MAX_JUMP_SECONDS = 1.5
+
+export type Phase = "waiting" | "serve" | "rally" | "point" | "ended"
+
+-- What a client needs for the HUD. Positions travel through the replicated parts, not this message.
+export type MatchView = {
+	matchId: string,
+	you: { side: Side, slot: number },
+	score: { near: number, far: number },
+	games: { near: number, far: number },
+	server: Side,
+	phase: Phase,
+	lastPoint: { winner: Side, reason: string }?,
+	racket: { name: string, condition: number, broken: boolean }?, -- your active racket
+	spares: number, -- intact spares left in your bag
+	shuttle: number, -- shuttle condition 0..100
+}
+
+export type MatchResult = {
+	matchId: string,
+	won: boolean,
+	score: { near: number, far: number }, -- final game score
+	games: { near: number, far: number },
+	coins: number, -- coins earned
+}
+
+-- "newShuttle": ask for a new shuttle before the next serve; "leave": forfeit and leave the court.
+export type Request = { kind: "newShuttle" } | { kind: "leave" }
+
+local SHOTS: { [string]: true } = {
+	basic = true,
+	smash = true,
+	drop = true,
+	clear = true,
+	net = true,
+	serveShort = true,
+	serveLong = true,
+}
+
+local function num(v: any, lo: number, hi: number): number?
+	if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then
+		return nil
+	end
+	return math.clamp(v, lo, hi)
+end
+
+local function pair(v: any, keyA: string, keyB: string, lo: number, hi: number): { [string]: number }?
+	if type(v) ~= "table" then
+		return nil
+	end
+	local a, b = num(v[keyA], lo, hi), num(v[keyB], lo, hi)
+	if a == nil or b == nil then
+		return nil
+	end
+	return { [keyA] = a, [keyB] = b }
+end
+
+local function shot(v: any): (boolean, ShotType?)
+	if v == nil then
+		return true, nil
+	end
+	if type(v) == "string" and SHOTS[v] then
+		return true, v :: ShotType
+	end
+	return false, nil
+end
+
+-- Rebuilds an Intent from untrusted client data: every field typed and clamped, unknown fields dropped.
+-- Returns nil when the shape is wrong, so the server keeps the player's previous (or idle) intent.
+function MatchProtocol.sanitizeIntent(raw: any): Intent?
+	if type(raw) ~= "table" then
+		return nil
+	end
+	local move = pair(raw.move, "x", "z", -1, 1)
+	local racket = pair(raw.racket, "x", "y", -1, 1)
+	local racketVel = pair(raw.racketVel, "x", "y", -50, 50)
+	local okC, charging = shot(raw.charging)
+	local okR, release = shot(raw.release)
+	local chargeTime = num(raw.chargeTime, 0, MatchProtocol.MAX_CHARGE_SECONDS)
+	local jumpCharge = num(raw.jumpCharge, 0, MatchProtocol.MAX_JUMP_SECONDS)
+	local basic = raw.basicSwing
+	if basic ~= nil and basic ~= "forehand" and basic ~= "backhand" then
+		return nil
+	end
+	if
+		move == nil
+		or racket == nil
+		or racketVel == nil
+		or not okC
+		or not okR
+		or chargeTime == nil
+		or jumpCharge == nil
+		or type(raw.jumpRelease) ~= "boolean"
+		or type(raw.dive) ~= "boolean"
+		or type(raw.netShot) ~= "boolean"
+	then
+		return nil
+	end
+	-- every field below was checked above; the cast only narrows the analyzer's widened string unions
+	local out: any = {
+		move = { x = move.x, z = move.z },
+		racket = { x = racket.x, y = racket.y },
+		racketVel = { x = racketVel.x, y = racketVel.y },
+		charging = charging,
+		chargeTime = chargeTime,
+		release = release,
+		basicSwing = basic,
+		jumpCharge = jumpCharge,
+		jumpRelease = raw.jumpRelease,
+		dive = raw.dive,
+		netShot = raw.netShot,
+	}
+	return out :: Intent
+end
+
+function MatchProtocol.idleIntent(): Intent
+	return {
+		move = { x = 0, z = 0 },
+		racket = { x = 0, y = 0 },
+		racketVel = { x = 0, y = 0 },
+		charging = nil,
+		chargeTime = 0,
+		release = nil,
+		basicSwing = nil,
+		jumpCharge = 0,
+		jumpRelease = false,
+		dive = false,
+		netShot = false,
+	}
+end
+
+return MatchProtocol
