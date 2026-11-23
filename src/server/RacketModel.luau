@@ -1,6 +1,11 @@
 --!strict
--- Reusable real-size badminton racket model builder (server-side ModuleScript).
--- Dimensions: ~67.5 cm total length, head ~23 x 29 cm, using the same studs-per-metre scale as BotDemo.
+-- Reusable real-size badminton racket model builder (server-side ModuleScript). The shape comes from the
+-- racket's spec in EquipmentTuning: shaft from shaftMm, head size and rim from the frame profile, a longer
+-- T-joint for head-heavy frames. Dimensions: 67.5 cm total length, head ~23 x 29 cm (compact aero ~5% smaller),
+-- using the same studs-per-metre scale as BotDemo.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Tuning = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("EquipmentTuning")) :: any
+
 -- Local space: origin at the racket's midpoint; +Y points from grip butt toward head tip, +X across head, +Z face normal.
 local RacketModel = {}
 
@@ -10,19 +15,25 @@ local SCALE = 5.2 / 1.75
 local TOTAL_LEN = 0.675 * SCALE
 local GRIP_LEN = 0.185 * SCALE
 local CONE_LEN = 0.035 * SCALE
-local HEAD_W = 0.23 * SCALE
-local HEAD_H = 0.29 * SCALE
-local SHAFT_LEN = TOTAL_LEN - GRIP_LEN - CONE_LEN - HEAD_H
-
 local RIM_SEGMENTS = 20
-local RIM_THICK = 0.013 * SCALE
-local RIM_DEPTH = 0.015 * SCALE
-local SHAFT_RADIUS = 0.0055 * SCALE
+-- Rim section (m, width in the head plane x depth front to back): box is thick and squarish, aero slim and flat.
+local RIM_BY_PROFILE: { [string]: { thick: number, depth: number } } = {
+	box = { thick = 0.016, depth = 0.017 },
+	hybrid = { thick = 0.013, depth = 0.015 },
+	aero = { thick = 0.010, depth = 0.0145 },
+	compactAero = { thick = 0.010, depth = 0.0145 },
+}
+local COMPACT_HEAD = 0.95
+-- Drawn shaft radius is 0.8 mm per mm of shaft diameter (1.6x real) so the thin shaft stays visible.
+local SHAFT_RADIUS_PER_MM = 0.0008
+local TJOINT_LEN = 0.028
+local TJOINT_EXTRA_HEAD_HEAVY = 0.012
 local GRIP_RADIUS = 0.014 * SCALE
 
 export type Scheme = { primary: Color3, accent: Color3, grip: Color3, strings: Color3 }
 
--- Fictional two-colour frame schemes for each of the seven archetypes (no real-brand look-alikes).
+-- Our own two-colour frame schemes, one per racket, by role: beginner soft blue/orange, control green/gold,
+-- speed bright cyan/white, power deep red/charcoal. None copies a real racket.
 local SCHEMES: { [string]: Scheme } = {
 	courtline = {
 		primary = Color3.fromRGB(48, 56, 66),
@@ -30,41 +41,77 @@ local SCHEMES: { [string]: Scheme } = {
 		grip = Color3.fromRGB(34, 38, 44),
 		strings = Color3.fromRGB(235, 245, 242),
 	},
-	galeWhip = {
-		primary = Color3.fromRGB(64, 152, 214),
-		accent = Color3.fromRGB(236, 244, 250),
-		grip = Color3.fromRGB(224, 232, 238),
+	firstRally = {
+		primary = Color3.fromRGB(92, 160, 222),
+		accent = Color3.fromRGB(244, 150, 72),
+		grip = Color3.fromRGB(226, 234, 242),
 		strings = Color3.fromRGB(230, 242, 250),
 	},
-	featherShield = {
-		primary = Color3.fromRGB(46, 128, 96),
-		accent = Color3.fromRGB(228, 212, 168),
-		grip = Color3.fromRGB(42, 48, 44),
-		strings = Color3.fromRGB(240, 242, 232),
+	easyBreeze = {
+		primary = Color3.fromRGB(72, 138, 200),
+		accent = Color3.fromRGB(255, 192, 112),
+		grip = Color3.fromRGB(44, 66, 96),
+		strings = Color3.fromRGB(236, 244, 250),
 	},
-	silkCompass = {
-		primary = Color3.fromRGB(54, 62, 126),
-		accent = Color3.fromRGB(216, 132, 118),
-		grip = Color3.fromRGB(36, 38, 52),
-		strings = Color3.fromRGB(244, 236, 238),
+	rookieGlide = {
+		primary = Color3.fromRGB(150, 202, 238),
+		accent = Color3.fromRGB(236, 116, 62),
+		grip = Color3.fromRGB(238, 242, 246),
+		strings = Color3.fromRGB(240, 246, 252),
 	},
-	breezeDart = {
-		primary = Color3.fromRGB(34, 178, 174),
-		accent = Color3.fromRGB(242, 224, 92),
-		grip = Color3.fromRGB(32, 42, 46),
-		strings = Color3.fromRGB(244, 246, 224),
+	tidecaller = {
+		primary = Color3.fromRGB(40, 128, 98),
+		accent = Color3.fromRGB(226, 186, 84),
+		grip = Color3.fromRGB(36, 50, 44),
+		strings = Color3.fromRGB(240, 244, 234),
 	},
-	thunderRear = {
-		primary = Color3.fromRGB(92, 54, 148),
-		accent = Color3.fromRGB(246, 172, 48),
-		grip = Color3.fromRGB(32, 28, 40),
-		strings = Color3.fromRGB(248, 238, 218),
+	keelBalance = {
+		primary = Color3.fromRGB(28, 96, 82),
+		accent = Color3.fromRGB(240, 210, 124),
+		grip = Color3.fromRGB(28, 38, 36),
+		strings = Color3.fromRGB(242, 244, 236),
 	},
-	monsoonHammer = {
-		primary = Color3.fromRGB(38, 36, 42),
-		accent = Color3.fromRGB(212, 62, 54),
-		grip = Color3.fromRGB(28, 26, 30),
-		strings = Color3.fromRGB(242, 226, 226),
+	steadyAnchor = {
+		primary = Color3.fromRGB(88, 152, 84),
+		accent = Color3.fromRGB(200, 152, 54),
+		grip = Color3.fromRGB(44, 52, 38),
+		strings = Color3.fromRGB(238, 242, 228),
+	},
+	swiftwingPro = {
+		primary = Color3.fromRGB(28, 198, 230),
+		accent = Color3.fromRGB(244, 250, 252),
+		grip = Color3.fromRGB(30, 44, 52),
+		strings = Color3.fromRGB(238, 250, 252),
+	},
+	gustRunner = {
+		primary = Color3.fromRGB(70, 224, 220),
+		accent = Color3.fromRGB(232, 246, 250),
+		grip = Color3.fromRGB(26, 48, 52),
+		strings = Color3.fromRGB(240, 252, 250),
+	},
+	razorDraft = {
+		primary = Color3.fromRGB(240, 248, 250),
+		accent = Color3.fromRGB(22, 186, 224),
+		grip = Color3.fromRGB(30, 40, 48),
+		strings = Color3.fromRGB(236, 248, 252),
+	},
+	skyfallBreaker = {
+		primary = Color3.fromRGB(150, 28, 40),
+		accent = Color3.fromRGB(44, 44, 50),
+		grip = Color3.fromRGB(30, 26, 28),
+		strings = Color3.fromRGB(246, 232, 232),
+	},
+	emberFang = {
+		primary = Color3.fromRGB(46, 44, 50),
+		accent = Color3.fromRGB(204, 54, 40),
+		grip = Color3.fromRGB(26, 24, 26),
+		strings = Color3.fromRGB(244, 230, 226),
+	},
+	ironCrest = {
+		primary = Color3.fromRGB(98, 20, 34),
+		accent = Color3.fromRGB(216, 74, 60),
+		grip = Color3.fromRGB(34, 28, 30),
+		strings = Color3.fromRGB(248, 236, 232),
 	},
 }
 
@@ -101,6 +148,16 @@ end
 -- Build a real-size badminton racket Model for `racketId`, placed at `cframe`.
 function RacketModel.build(racketId: string, cframe: CFrame): Model
 	local scheme = SCHEMES[racketId] or SCHEMES.courtline
+	local spec = (Tuning.RACKETS[racketId] or Tuning.RACKETS.courtline).spec
+	local headScale = if spec.profile == "compactAero" then COMPACT_HEAD else 1
+	local HEAD_W = 0.23 * SCALE * headScale
+	local HEAD_H = 0.29 * SCALE * headScale
+	local SHAFT_LEN = TOTAL_LEN - GRIP_LEN - CONE_LEN - HEAD_H
+	local rim = RIM_BY_PROFILE[spec.profile]
+	local RIM_THICK = rim.thick * SCALE
+	local RIM_DEPTH = rim.depth * SCALE
+	local SHAFT_RADIUS = spec.shaftMm * SHAFT_RADIUS_PER_MM * SCALE
+	local tLen = (TJOINT_LEN + if spec.balance == "headHeavy" then TJOINT_EXTRA_HEAD_HEAVY else 0) * SCALE
 	local model = Instance.new("Model")
 	model.Name = `Racket_{racketId}`
 
@@ -177,8 +234,8 @@ function RacketModel.build(racketId: string, cframe: CFrame): Model
 	makePart(
 		model,
 		"TJoint",
-		Vector3.new(0.042 * SCALE, 0.028 * SCALE, RIM_DEPTH * 1.15),
-		cframe * CFrame.new(0, headCenterY - ry + 0.008 * SCALE, 0),
+		Vector3.new(0.042 * SCALE, tLen, RIM_DEPTH * 1.15),
+		cframe * CFrame.new(0, headCenterY - ry + 0.008 * SCALE - (tLen - TJOINT_LEN * SCALE) / 2, 0), -- top end stays put, extra length goes down the throat
 		scheme.accent,
 		Enum.Material.Metal
 	)
