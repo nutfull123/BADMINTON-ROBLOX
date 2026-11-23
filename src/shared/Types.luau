@@ -1,7 +1,8 @@
 --!strict
 -- Shared type definitions, ported from the web repo's src/types.ts (game logic only; no rendering, camera,
 -- input bindings, settings pages or network messages).
--- Luau arrays are 1-based, so every index is 1-based here: Slot is 1 | 2 (the web's 0 | 1), and indices
+-- Luau arrays are 1-based, so every index is 1-based here: Slot is 1 or 2 (the web's 0 | 1; Luau has no
+-- numeric literal types, so the type is plain number), and indices
 -- into Tournament.entrants (BracketMatch.a / b / winner) start at 1. Counts (CareerProgress.unlocked, best)
 -- are counts, not indices, and keep the web numbers.
 -- Units: metres, seconds, m/s. Axes: x = across the court (+x is the near player's right when facing the
@@ -11,7 +12,7 @@ export type Vec3 = { x: number, y: number, z: number }
 
 export type Side = "near" | "far"
 export type ServiceCourt = "right" | "left"
-export type Slot = 1 | 2 -- partner index within a side; singles uses 1 only
+export type Slot = number -- always 1 or 2: partner index within a side; singles uses 1 only
 
 -- MS men's singles, WS women's singles, MD men's doubles, WD women's doubles, XD mixed doubles.
 export type MatchEvent = "MS" | "WS" | "MD" | "WD" | "XD"
