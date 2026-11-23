@@ -1,0 +1,37 @@
+--!strict
+local T = require("./t")
+local V = require("../src/shared/Venue")
+
+T.describe("Venue", function()
+	local hx, hz = V.COURT_FLOOR_M.halfX * V.SCALE, V.COURT_FLOOR_M.halfZ * V.SCALE
+	T.it("court floors do not overlap and sit inside the dome", function()
+		for i, a in V.COURTS do
+			T.truthy(math.abs(a.x) + hx <= V.DOME.halfX and math.abs(a.z) + hz <= V.DOME.halfZ, `court {a.id} inside`)
+			for j, b in V.COURTS do
+				if i < j then
+					T.truthy(math.abs(a.x - b.x) >= 2 * hx or math.abs(a.z - b.z) >= 2 * hz, `courts {a.id},{b.id}`)
+				end
+			end
+		end
+	end)
+	T.it("the doorway does not open onto a court floor", function()
+		for _, c in V.COURTS do
+			T.truthy(math.abs(c.x - V.DOME.doorX) >= hx + V.DOME.doorWidth / 2, `court {c.id}`)
+		end
+	end)
+	T.it("spots stay on their own court's floor", function()
+		local spots: { { x: number, z: number } } = { V.SPOTS_M.umpireChair, V.SPOTS_M.serviceJudge, V.SPOTS_M.coachNear, V.SPOTS_M.coachFar, V.SPOTS_M.playPad, V.SPOTS_M.scoreboardNear, V.SPOTS_M.scoreboardFar }
+		for _, s in V.SPOTS_M.lineJudges do
+			table.insert(spots, s)
+		end
+		for k, s in spots do
+			T.truthy(math.abs(s.x) <= V.COURT_FLOOR_M.halfX and math.abs(s.z) <= V.COURT_FLOOR_M.halfZ, `spot {k}`)
+		end
+		local c = V.COURTS[2]
+		local p = V.at(c, { x = 1, z = -2 })
+		T.near(p.x, c.x + V.SCALE, 1e-9)
+		T.near(p.z, c.z - 2 * V.SCALE, 1e-9)
+		T.eq(V.court(3), V.COURTS[3])
+		T.eq(V.court(9), nil)
+	end)
+end)
