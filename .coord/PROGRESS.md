@@ -4,11 +4,11 @@
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
 - [sonnet] M1 match server — src/server/{Match.server,MatchSession,CourtView,BotDemo.server}.luau — started 2026-11-24
 - [sonnet] M2 match client — src/shared/InputMap.luau, tests/inputmap.spec.luau, src/client/{MatchInput,MatchCamera,MatchHud}.client.luau — started 2026-11-24
-- [agy] D1 saves with ProfileStore — src/server/PlayerData.luau — started 2026-11-24
 
 ## Waiting on the owner
 
 ## Done
+- [agy] D1 player saves with ProfileStore (session lock, validProfile reset with a log, Studio fallback), PlayerData.onLoaded for the shop; reviewed by Sonnet — 2026-11-24
 - [sonnet] S3 twelve spec-based rackets (stats from real specs by one formula, fictional names, own colours), three free starters, high tiers by career or Robux, 15 stands; reviewed by agy — 2026-11-24
 - [claude] MatchProtocol lead contract (remotes, MatchView, sanitizeIntent) with tests; ProfileStore vendored (owner approved); Roblox type check added to AGENTS — 2026-11-24
 - [sonnet] S1 racket shop system: in-memory profiles (500 starting coins), server-checked ShopAction, shop UI (rackets, strings, bag), coin HUD; reviewed by agy — 2026-11-24
@@ -30,6 +30,7 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
+- PlayerData: a leaving player gets a harmless "ended on another server" kick from OnSessionEnd; guard on sessions[player] (xD1 JUDGEMENT)
 - Shop: profiles are in memory only until ProfileStore (owner approves the download); validProfile should reject unknown keys before saves; shop footer overflows on portrait phones under 440 px; HUD sits under the default player list on desktop; initial ProfileChanged can be skipped under deferred signals (clients also ask "get")
 - Net kill ignores a broken string (fixed KILL_SPEED); no direct tests yet for the sweetSpot and swing hooks in Sim (xR1e-b JUDGEMENT)
 - serveSpots: an inline table-constructor form once returned z = 0; computing into locals fixed it. agy attributes it to a Lune 0.11.1 VM bug (unconfirmed); watch for the pattern
