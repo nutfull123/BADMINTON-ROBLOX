@@ -2,6 +2,7 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [sonnet] W1 officials and VAR in matches — src/server/{MatchSession,Match.server,BotDemo.server,CourtView,OfficialsView}.luau, src/client/{MatchHud,Review}.client.luau, MatchProtocol (additive) — started 2026-11-24
 
 ## Waiting on the owner
 
