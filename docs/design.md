@@ -1,0 +1,45 @@
+# Badminton on Roblox — design
+
+Decided 2026-11-23 by the owner: rebuild the game on Roblox in this new repo, keep the web version as the
+reference, support desktop and mobile, and develop together with a friend.
+
+## What carries over from the web version
+
+The web design (`/Users/knimf/BADMINTONGAME/docs/superpowers/specs/2026-11-20-badminton-full-game-design.md`)
+still holds for the game itself:
+- BWF rules: 3x15 (default) and 3x21 scoring, deuce and caps, intervals, change of ends, singles and
+  doubles service rules (Law 9-11), the five events MS, WS, MD, WD, XD.
+- Shuttle flight with drag (terminal speed 6.8 m/s), landing prediction, net and line calls.
+- Characters with gender, body type and height, 20 stat points (speed, power, recovery, stamina), up to
+  40 with points earned offline; footwork (split step, chasse, crossover, lunge); shot types and
+  charging; assist modes; bots by level; doubles partner bot.
+- Career: four tiers (Club Open 8, Regional Cup 16, National Championship 16, Grand Masters 32),
+  unlocked by reaching the semi-finals; one-game early rounds, full matches from the semi-finals;
+  points 0.25/0.5/0.75 per win by bot level, a quarter for a loss, placement bonuses, cap 20.
+- Online ideas: the server decides, the client predicts its own movement, hits are judged against what
+  the player saw.
+
+## What Roblox replaces
+
+Accounts and cloud saves (Supabase) → Roblox accounts and DataStore; the game server, rooms and room codes
+(Fly.io) → Roblox servers, private/reserved servers and teleports; hosting (Cloudflare) → the Roblox
+platform; Three.js rendering and CC0 models → Roblox Studio, R15 avatars and animations.
+
+## New for Roblox
+
+- Mobile controls: movement thumbstick, shot buttons, and a touch way to place the racket (to design and
+  play-test with the friend).
+- Publishing: start as 16+ (free); opening to all ages later needs the refundable 1,000 Robux fee or two
+  months of Roblox Plus/Premium (see `.coord/research/roblox-costs.md` in the web repo).
+
+## Build order
+
+- R1 Port the pure modules to `src/shared` with their tests: Rules, Physics, Sim (tuning, players,
+  shots, assist, bots, footwork), Rally, Career.
+- R2 Studio: court and hall (friend), a single-player match against a bot on desktop.
+- R3 Mobile controls and play-tests on phones.
+- R4 Server-authoritative online matches with friends (private servers), then career saves in DataStore.
+- R5 Matchmaking and ranking; R6 tournaments with friends.
+
+Open: whether players use their own Roblox avatar or a game character with stats (decide before R2),
+monetization (later, if ever).
