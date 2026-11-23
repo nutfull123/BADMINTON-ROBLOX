@@ -239,7 +239,8 @@ end)
 T.describe("doubles", function()
 	T.it("startRally puts server and receiver in the doubles boxes and partners behind in their own half", function()
 		local m = doublesMatch()
-		for _, winner: Side in { "near", "far", "far", "near" } do -- walks through different slots and courts
+		local winners: { Side } = { "near", "far", "far", "near" }
+		for _, winner: Side in winners do -- walks through different slots and courts
 			local r = startRally(m, doubles())
 			T.eq(r.doubles, true)
 			T.eq(r.serverSlot, serverSlot(m))
@@ -253,7 +254,8 @@ T.describe("doubles", function()
 			T.eq(inBox(server), true, "server in box")
 			T.eq(inBox(receiver), true, "receiver in box")
 			T.truthy(math.abs(server.pos.z) < 3, "near the short service line")
-			for _, side: Side in { "near", "far" } do
+			local sides: { Side } = { "near", "far" }
+			for _, side: Side in sides do
 				local a, b = r.players[side][1], r.players[side][2]
 				local sgn = if side == "near" then 1 else -1
 				local front = if side == m.server then server else receiver
@@ -443,6 +445,28 @@ T.describe("doubles", function()
 			T.eq(players.near[2].slot, 2)
 		end
 		setRandom(Shots.defaultRandom)
+	end)
+
+	-- Not in the web tests: the optional lag-compensation view judges the swing against the shuttle the player saw.
+	T.it("a seen shuttle view lets a swing hit where the real shuttle no longer is", function()
+		local who: Who = { side = "near", slot = 1 }
+		local r = setUpHit("rally", "far", who)
+		local seenShuttle = r.shuttle
+		r.shuttle = { pos = { x = 0, y = 5, z = -4 }, vel = { x = 0, y = 0, z = 0 } } -- far out of reach now
+		local view = { shuttle = seenShuttle, ticks = 0 }
+		local function seen(side: Side, slot: Slot)
+			return if side == "near" and slot == 1 then view else nil
+		end
+		local intents = all(r, idle())
+		intents.near[1] = idleWith({ basicSwing = "forehand" })
+		stepRally(r, intents, STEP, 1, seen)
+		local k = 0
+		while k < 60 and r.lastHitter == "far" and not r.result do
+			stepRally(r, all(r, idle()), STEP, 1, seen)
+			k += 1
+		end
+		T.eq(r.lastHitter, "near")
+		T.eq(r.result, nil)
 	end)
 
 	T.it("botContext names the partner, the opponents, the server and the designated receiver", function()
