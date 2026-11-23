@@ -2,6 +2,8 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [sonnet] S1 shop system — src/shared/{Economy,EquipmentTuning}.luau, tests/economy.spec.luau, src/server/{PlayerData.luau,Shop.server.luau}, src/client/{ShopUI,Hud}.client.luau — started 2026-11-24
+- [agy] S2 loading screen, shop building, spawn, racket model — default.project.json, src/first/Loading.client.luau, src/server/{World.server,RacketModel}.luau — started 2026-11-24
 
 ## Waiting on the owner
 
