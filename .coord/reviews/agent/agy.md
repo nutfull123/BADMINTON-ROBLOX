@@ -42,3 +42,29 @@ APPROVE b262013
 - Research only, no code; acceptable with the lead's note added on main.
 
 APPROVE fde321a
+
+# S2 — agent/agy at d78c677 (reviewer: Sonnet)
+
+## Standards
+- Only the four owned files changed (default.project.json, src/first/Loading.client.luau, src/server/RacketModel.luau, src/server/World.server.luau). `--!strict` on all three scripts. No wait/spawn/delay, no free models, asset ids or images; every part is anchored (RacketModel parts are also non-colliding).
+- src/server/World.server.luau:236 - JUDGEMENT - `local spawn = ...` shadows the deprecated global `spawn`; rename (`shopSpawn`).
+- src/server/World.server.luau:168-176 - JUDGEMENT - five PointLights with `Shadows = true` is costly on phones; drop shadows on the interior lamps.
+- src/server/World.server.luau:97 - JUDGEMENT - the title `Position` if/else has identical branches; trivial smell.
+
+## Spec
+- Rojo: `ReplicatedFirst.First -> src/first` gives Loading.client.luau as a LocalScript in ReplicatedFirst. OK.
+- Loading: RemoveDefaultLoadingScreen is called first; IgnoreGuiInset, DisplayOrder 1000; the loop is capped at 20 s and nil-safe if RacketShop never appears (FindFirstChild); the gui is destroyed after the fade. OK.
+- Loading, src/first/Loading.client.luau:~226 - JUDGEMENT - the 2 s minimum is measured from script start, not from when RacketShop appeared (brief: "at least 2 seconds after it appeared"). It cannot hang, but the screen can drop the instant the shop shows up. Fix: record `shopSeenAt` when it first appears and test `os.clock() - shopSeenAt >= 2`.
+- Prompts: Name "OpenShop", ActionText, ObjectText, KeyboardKeyCode E, RequiresLineOfSight false, MaxActivationDistance 10 exactly as spec; the counter has none, each stand pedestal has the `RacketId` attribute. OK.
+- src/server/World.server.luau:14-19 - HARD - SpawnLocations are removed only once, at script start. The spec requires removing every other SpawnLocation "including one created after this script". Fix: add `workspace.DescendantAdded:Connect(function(d) if d:IsA("SpawnLocation") and d ~= shopSpawn then d:Destroy() end end)` after ShopSpawn is created (and still do the initial sweep, skipping ShopSpawn).
+- Placement: shop z 62..86 (roof overhang to 60.5), x -19..19. The court floor ends at z=29, so the gap is 33 studs; the shop centre is 74 (about 51 beyond the court end line at about 23). The walkway (x +-4.3, z 29..59.8) is clear of the court and the shop. No overlap. JUDGEMENT whether "about 50 behind" means front wall or centre; acceptable.
+- Racket: 5.2/1.75 studs per metre; 20 rim segments; cylinder axes (Angles(0,0,pi/2)) and the rim segment angles are correct; shaft length is positive (0.165 m). Stand orientation maths checked: plates face the aisle. No runtime errors found (EquipmentTuning.RACKETS keyed by id with name and optional price).
+- Door gap: yes. A 10-stud-wide opening (posts at +-5.6, inner edge +-5.0), 9.5 studs high, with a 0.28 step, so players can walk through. ShopSpawn (6x4, at z 66.5, x 0) lies inside the shop, about 4.5 studs behind the door and in line with it. OK.
+- Cannot verify without Studio: Baseplate removal timing, SurfaceGui legibility.
+
+## Checks
+- `lune run tests/run`: 228 passed, 0 failed.
+- `rojo build -o /tmp/xs2.rbxl`: succeeded (file deleted).
+- luau-lsp analyze of the Roblox-facing files was not meaningful here (no Roblox definitions loaded: "Unknown global 'game'").
+
+CHANGES
