@@ -2,6 +2,7 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [sonnet] S3 spec-based rackets — src/shared/{EquipmentTuning,Equipment,Economy}.luau, tests/{equipment,economy,gear}.spec.luau, src/server/{RacketModel.luau,World.server.luau}, src/client/ShopUI.client.luau — started 2026-11-24
 
 ## Waiting on the owner
 
