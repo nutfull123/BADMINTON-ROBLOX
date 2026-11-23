@@ -2,6 +2,9 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [sonnet] V1 four courts and scoreboards — src/server/{CourtView,MatchSession,Match.server,BotDemo.server}.luau, src/client/{MatchHud,MatchCamera}.client.luau, MatchProtocol (court field only) — started 2026-11-24
+- [sonnet] V2 officials, VAR, drills (pure) — src/shared/{Officials,Drills}.luau, tests/{officials,drills}.spec.luau — started 2026-11-24
+- [agy] V3 arena dome — src/server/{World.server,Arena}.luau — started 2026-11-24
 
 ## Waiting on the owner
 
