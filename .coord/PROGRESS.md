@@ -2,6 +2,7 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [sonnet] R1e equipment and coins — src/shared/{EquipmentTuning,Equipment,Economy}.luau, tests/{equipment,economy}.spec.luau — started 2026-11-23
 
 ## Waiting on the owner
 
@@ -20,5 +21,6 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
+- Before R4: agy checks Roblox rules for paid random items (odds disclosure, regional limits) for the Robux racket boxes
 - serveSpots: an inline table-constructor form once returned z = 0; computing into locals fixed it. agy attributes it to a Lune 0.11.1 VM bug (unconfirmed); watch for the pattern
 - Check that relative string requires (`require("./Rules")`) work inside Roblox Studio, not only in Lune
