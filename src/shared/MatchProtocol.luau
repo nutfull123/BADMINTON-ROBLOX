@@ -26,6 +26,7 @@ export type Phase = "waiting" | "serve" | "rally" | "point" | "ended"
 -- What a client needs for the HUD. Positions travel through the replicated parts, not this message.
 export type MatchView = {
 	matchId: string,
+	court: number?, -- Venue court id the match is on (the camera centres on it)
 	you: { side: Side, slot: number },
 	score: { near: number, far: number },
 	games: { near: number, far: number },
