@@ -204,10 +204,10 @@ function Sim.recoverBetweenPoints(p: PlayerState, at: Vec3): PlayerState
 	return q
 end
 
-local function makeHit(p: PlayerState, swing: Swing, c: Contact, doubles: boolean): HitResult
+local function makeHit(p: PlayerState, swing: Swing, c: Contact, doubles: boolean, gear: Types.Gear?): HitResult
 	local wrongSide = (swing.basic == "forehand" and c.rx < -T.WRONG_SIDE_DEADZONE)
 		or (swing.basic == "backhand" and c.rx > T.WRONG_SIDE_DEADZONE)
-	local perfect = not wrongSide and not swing.lift and c.d < T.SWEET_RADIUS
+	local perfect = not wrongSide and not swing.lift and c.d < T.SWEET_RADIUS * (if gear then 1 + gear.sweetSpot else 1)
 	local shot: ShotType = if swing.lift then "clear" else swing.shot
 	-- BWF Law 9.1.6: a serve must be struck with the whole shuttle below SERVE_MAX_CONTACT. The racket head is
 	-- clamped for a serve, but the contact is wherever the shuttle is inside the hit radius (larger with hit assist),
@@ -223,8 +223,9 @@ local function makeHit(p: PlayerState, swing: Swing, c: Contact, doubles: boolea
 		weak = wrongSide,
 		stats = p.stats,
 		doubles = doubles,
+		gear = gear,
 	})
-	return { shot = shot, perfect = perfect, launch = launch }
+	return { shot = shot, perfect = perfect, launch = launch, charge = swing.charge, weak = wrongSide }
 end
 
 function Sim.stepPlayer(
@@ -233,7 +234,8 @@ function Sim.stepPlayer(
 	shuttle: ShuttleState,
 	dt: number,
 	assist: number,
-	doublesArg: boolean?
+	doublesArg: boolean?,
+	gear: Types.Gear? -- the player's equipment; nil = none
 ): { player: PlayerState, hit: HitResult? }
 	local doubles = doublesArg == true
 	local p: SimPlayer = table.clone(p0 :: any)
@@ -448,7 +450,7 @@ function Sim.stepPlayer(
 			if diving then
 				diveSwung = true
 			end
-			cooldown = T.SWING_COOLDOWN
+			cooldown = T.SWING_COOLDOWN * (if gear then 1 - gear.swing else 1)
 		end
 	end
 	local serving = isServe(if swing then swing.shot else nil) or isServe(intent.charging) or isServe(intent.release)
@@ -498,7 +500,7 @@ function Sim.stepPlayer(
 				p.racketHead = lungeHead
 			end
 			if swing.best then
-				hit = makeHit(p, swing, swing.best, doubles)
+				hit = makeHit(p, swing, swing.best, doubles, gear)
 			end
 			swing = nil
 		end
