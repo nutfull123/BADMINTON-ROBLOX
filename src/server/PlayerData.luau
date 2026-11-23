@@ -16,6 +16,7 @@ local store = ProfileStore.New(STORE_NAME, Economy.newProfile())
 local sessions: { [Player]: any } = {}
 local fallback: { [Player]: any } = {}
 local loading: { [Player]: boolean } = {}
+local loadedListeners: { (Player, any) -> () } = {}
 local warnedNoSave = false
 
 local function warnNoSaveOnce()
@@ -25,7 +26,24 @@ local function warnNoSaveOnce()
 	end
 end
 
+local function notifyLoaded(player: Player, data: any)
+	for _, cb in loadedListeners do
+		task.spawn(cb, player, data)
+	end
+end
+
 local PlayerData = {}
+
+-- Registers a callback fired when a player's profile becomes ready, and immediately for already-loaded players.
+function PlayerData.onLoaded(callback: (Player, any) -> ())
+	table.insert(loadedListeners, callback)
+	for player, session in sessions do
+		task.spawn(callback, player, session.Data)
+	end
+	for player, data in fallback do
+		task.spawn(callback, player, data)
+	end
+end
 
 -- Returns the player's live profile table, or nil before loading completes / after they leave.
 function PlayerData.get(player: Player): any?
@@ -74,7 +92,9 @@ local function loadPlayer(player: Player)
 		end
 		if RunService:IsStudio() then
 			warnNoSaveOnce()
-			fallback[player] = Economy.newProfile()
+			local data = Economy.newProfile()
+			fallback[player] = data
+			notifyLoaded(player, data)
 			return
 		end
 		warn(`PlayerData: failed to load session for {userId}: {tostring(profile)}`)
@@ -103,6 +123,7 @@ local function loadPlayer(player: Player)
 	end)
 
 	sessions[player] = profile
+	notifyLoaded(player, profile.Data)
 end
 
 Players.PlayerAdded:Connect(function(player: Player)
