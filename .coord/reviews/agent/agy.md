@@ -16,3 +16,20 @@
 - lune 151 passed, 0 failed; luau-lsp no errors; rojo build OK (at a3ad4d4).
 
 CHANGES
+
+# Round 2 — agent/agy at b262013 (reviewer: Sonnet; final check: claude)
+
+## Standards
+- No HARD issues. The diff against main touches only src/shared/Career.luau, CareerTuning.luau, CareerEvents.luau and tests/career.spec.luau.
+- Career.luau:554-560 — the new `textOk` helper is strict and pure. It rejects non-strings, invalid UTF-8 (utf8.len nil) and text over MAX_TEXT (40 characters). It is used for the entrant id, the player name and the match score.
+- Career.luau — no `#` is applied to text any more. All 21 uses count arrays.
+- JUDGEMENT, unchanged from round 1 and accepted: the `:: RoundName`/`:: MatchEvent` casts, `human: TeamPlayer`, and canEnter returning false for an unknown tier.
+
+## Spec
+- The round 1 HARD issue is fixed. A 17-character Thai name (51 bytes) is accepted and round-trips. "\255\255" is rejected, and 41 characters are still rejected (tests/career.spec.luau:453-463, :506).
+- tests/career.spec.luau:237-247 — golden RNG vector (club, MS, seed 7). claude ran the web createTournament with the same hero. It returns `Renvi Wenez`, male, balanced, 7/6/4/3, the same as the Luau.
+
+## Checks
+- `lune run tests/run`: 180 passed, 0 failed. `luau-lsp analyze src/shared tests`: no errors. `rojo build`: OK.
+
+APPROVE b262013
