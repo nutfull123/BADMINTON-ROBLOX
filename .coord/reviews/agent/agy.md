@@ -76,3 +76,10 @@ CHANGES
 - `lune run tests/run`: 228 passed, 0 failed; `rojo build` succeeded (file deleted).
 
 APPROVE 0767400
+
+# RS2 — agent/agy at e3e2cfe: real racket specs (reviewer: claude)
+
+- .coord/research/racket-specs.md — research only, no code. 12 models (4 per brand: power, speed, control, beginner), each value sourced or marked [retailer]/[uncertain]; no colourways or names, as asked. Spot-checked Yonex tension ranges (Astrox 100 ZZ 3U 21–29 / 4U 20–28) against the brand pages.
+- The "Spec to game stat" table gives a usable formula; the lead decides the final rounding and clamp in the S3 brief.
+
+APPROVE e3e2cfe
