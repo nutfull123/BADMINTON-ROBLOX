@@ -83,3 +83,27 @@ APPROVE 0767400
 - The "Spec to game stat" table gives a usable formula; the lead decides the final rounding and clamp in the S3 brief.
 
 APPROVE e3e2cfe
+
+
+# D1 — agent/agy at 630e6e2 (reviewer: Sonnet)
+
+## Standards
+- Only src/server/PlayerData.luau and src/server/Shop.server.luau changed; both `--!strict`; no deprecated APIs.
+- src/server/PlayerData.luau:122-127 - JUDGEMENT - OnSessionEnd also fires after our own EndSession in PlayerRemoving (Parent is still Players there), so a leaving player gets a harmless Kick("ended on another server"). Fix: guard with `sessions[player] ~= nil` before kicking.
+- src/server/PlayerData.luau:76-87 - JUDGEMENT - in Studio any StartSessionAsync error (including a real DataStore error with API access on) falls into the in-memory fallback and prints the "not saving" notice. Safe (never written to a store) but the message may mislead. Acceptable.
+- src/server/PlayerData.luau:6 - JUDGEMENT - `:: any` casts on the vendored module and Economy lose type checking; matches the rest of src/server.
+
+## Spec
+1. No data loss: Data is replaced only when Economy.validProfile fails, after a warn (line ~112). Fallback profiles live in a separate `fallback` table and are never put in a store. In production a failed/nil load kicks the player instead of making a fresh profile. OK.
+2. Session locking: StartSessionAsync with Cancel on player.Parent; OnSessionEnd kicks with a clear message; EndSession on PlayerRemoving and when the player left during loading. The `loading` flag plus the sessions/fallback checks stop a double load when PlayerAdded and the GetPlayers loop both fire (the vendored module would error on a second session for the same key). OK.
+3. set() on a player with no session or fallback is a no-op; after OnSessionEnd `sessions[player]` is nil so get returns nil and set does nothing. OK.
+4. Studio fallback: the notice is printed once through `warnedNoSave`. With NoAccess the vendored ProfileStore uses its own in-memory MockStore (vendor lines 596, 1841), so sessions still work and nothing reaches a real store. The plain fallback is only reached on an error. OK.
+5. onLoaded: every callback is run through task.spawn, so a callback error cannot break the loader. Replay for already-loaded players happens in the same non-yielding step as registration, so there is no duplicate and no gap. Once per load. OK.
+6. Clients: Hud.client.luau:83-92 connects ProfileChanged before the "get" and ignores a reply without `profile`, so it shows the profile when the event arrives. ShopUI.client.luau:631-641 does the same, and `refresh` returns early while `profile == nil` (line 580), so selectRacket and opening the shop before the profile arrives do not error. act() at line 325 skips a nil profile and toasts "Loading". Both work with { ok = false, reason = "loading" } followed by ProfileChanged. OK.
+
+## Checks
+- `lune run tests/run`: 242 passed, 0 failed.
+- `rojo build -o /tmp/xd1.rbxl`: succeeded (file deleted).
+- Roblox type check (rojo sourcemap, luau-lsp analyze --platform=roblox, vendor ignored): no errors printed; sourcemap.json deleted; worktree clean.
+
+APPROVE 630e6e2
