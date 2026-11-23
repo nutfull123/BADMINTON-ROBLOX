@@ -64,5 +64,10 @@ platform; Three.js rendering and CC0 models → Roblox Studio, R15 avatars and a
 - Robux (owner's call, against the lead's advice on fairness): stronger "premium" rackets and random racket boxes sold
   for Robux, usable in every mode. Built server-side in R4; before that, check Roblox's paid random items rules (odds
   shown before purchase, regional limits).
+- Rackets (2026-11-24): twelve rackets with stats computed from real spec sheets (weight class, balance, flex,
+  shaft, frame profile; `.coord/research/racket-specs.md`), fictional names and our own colours. New players get three
+  free starters (attack, control, speed) with only mild leans. Club and regional rackets cost coins or are won in
+  the career; national and masters rackets are won in the career or bought with Robux (R4), never with coins.
+  Courtline Standard is only the free loaner.
 - Type checking: `luau-lsp analyze` (luau-lsp 1.70.1) joins `lune run tests/run` as a check for every task.
 - Research behind these: `.coord/research/roblox-play.md`. Still open: monetization (later, if ever).
