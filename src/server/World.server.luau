@@ -117,7 +117,7 @@ local function addSurfaceLabel(
 
 	local title = Instance.new("TextLabel")
 	title.Size = if subText then UDim2.fromScale(0.94, 0.56) else UDim2.fromScale(0.94, 0.84)
-	title.Position = if subText then UDim2.fromScale(0.03, 0.08) else UDim2.fromScale(0.03, 0.08)
+	title.Position = UDim2.fromScale(0.03, 0.08)
 	title.BackgroundTransparency = 1
 	title.Font = Enum.Font.GothamBlack
 	title.Text = titleText
@@ -215,7 +215,7 @@ for i, pos in lampPositions do
 	light.Color = Color3.fromRGB(255, 226, 182)
 	light.Brightness = 1.35
 	light.Range = 28
-	light.Shadows = true
+	light.Shadows = false
 	light.Parent = fixture
 end
 
@@ -224,6 +224,7 @@ local porchLight = Instance.new("PointLight")
 porchLight.Color = Color3.fromRGB(255, 228, 186)
 porchLight.Brightness = 1.2
 porchLight.Range = 20
+porchLight.Shadows = false
 porchLight.Parent = porchLamp
 
 -- ---------- Counter & Shopkeeper ----------
@@ -308,24 +309,31 @@ for i, id in RACKET_ORDER do
 end
 
 -- ---------- SpawnLocation inside the shop ----------
-local spawn = Instance.new("SpawnLocation")
-spawn.Name = "ShopSpawn"
-spawn.Neutral = true
-spawn.Duration = 0
-spawn.Anchored = true
-spawn.CanCollide = true
-spawn.Size = Vector3.new(6, 0.16, 4)
+local shopSpawn = Instance.new("SpawnLocation")
+shopSpawn.Name = "ShopSpawn"
+shopSpawn.Neutral = true
+shopSpawn.Duration = 0
+shopSpawn.Anchored = true
+shopSpawn.CanCollide = true
+shopSpawn.Size = Vector3.new(6, 0.16, 4)
 -- Placed just inside the shop entrance, facing +Z into the shop so the player sees the displays and counter
-spawn.CFrame = CFrame.new(0, FLOOR_TOP + 0.08, FRONT_Z + 4.5) * CFrame.Angles(0, math.pi, 0)
-spawn.Color = Color3.fromRGB(64, 72, 82)
-spawn.Material = Enum.Material.Fabric
-spawn.TopSurface = Enum.SurfaceType.Smooth
-spawn.BottomSurface = Enum.SurfaceType.Smooth
-local defaultDecal = spawn:FindFirstChildOfClass("Decal")
+shopSpawn.CFrame = CFrame.new(0, FLOOR_TOP + 0.08, FRONT_Z + 4.5) * CFrame.Angles(0, math.pi, 0)
+shopSpawn.Color = Color3.fromRGB(64, 72, 82)
+shopSpawn.Material = Enum.Material.Fabric
+shopSpawn.TopSurface = Enum.SurfaceType.Smooth
+shopSpawn.BottomSurface = Enum.SurfaceType.Smooth
+local defaultDecal = shopSpawn:FindFirstChildOfClass("Decal")
 if defaultDecal then
 	defaultDecal:Destroy()
 end
-spawn.Parent = shop
+shopSpawn.Parent = shop
+
+-- Destroy any SpawnLocation added later (e.g. Baseplate or another script), keeping only ShopSpawn.
+workspace.DescendantAdded:Connect(function(desc: Instance)
+	if desc:IsA("SpawnLocation") and desc ~= shopSpawn then
+		desc:Destroy()
+	end
+end)
 
 -- ---------- Paved path from shop door to court ----------
 local walkway = Instance.new("Model")

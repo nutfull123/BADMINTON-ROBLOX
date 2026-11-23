@@ -218,6 +218,7 @@ tipLimit.Parent = tipLabel
 gui.Parent = playerGui
 
 local startTime = os.clock()
+local shopSeenAt: number? = nil
 local tipIndex = 1
 local lastTipSwitch = startTime
 local progress = 0.06
@@ -230,12 +231,15 @@ local function setProgress(target: number, duration: number)
 	):Play()
 end
 
--- Wait until game is loaded AND workspace.RacketShop exists, at least MIN_SHOW_SECONDS, capped at MAX_WAIT_SECONDS.
+-- Wait until game is loaded AND workspace.RacketShop has existed for at least MIN_SHOW_SECONDS (capped at MAX_WAIT_SECONDS).
 while true do
-	local elapsed = os.clock() - startTime
+	local now = os.clock()
+	local elapsed = now - startTime
 	local loaded = game:IsLoaded()
 	local shopReady = workspace:FindFirstChild("RacketShop") ~= nil
-	local ready = loaded and shopReady
+	if shopReady and shopSeenAt == nil then
+		shopSeenAt = now
+	end
 
 	-- Gentle shuttle bob and progress advance
 	shuttleGroup.Rotation = -18 + math.sin(elapsed * 2.6) * 8
@@ -245,13 +249,13 @@ while true do
 		setProgress(progress, 0.25)
 	end
 
-	if elapsed - lastTipSwitch >= TIP_INTERVAL_SECONDS then
-		lastTipSwitch = elapsed
+	if now - lastTipSwitch >= TIP_INTERVAL_SECONDS then
+		lastTipSwitch = now
 		tipIndex = (tipIndex % #TIPS) + 1
 		tipLabel.Text = TIPS[tipIndex]
 	end
 
-	if (ready and elapsed >= MIN_SHOW_SECONDS) or elapsed >= MAX_WAIT_SECONDS then
+	if (loaded and shopSeenAt ~= nil and now - shopSeenAt >= MIN_SHOW_SECONDS) or elapsed >= MAX_WAIT_SECONDS then
 		break
 	end
 	task.wait(0.08)
