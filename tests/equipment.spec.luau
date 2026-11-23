@@ -108,7 +108,7 @@ T.describe("tension", function()
 		T.truthy(Equipment.strung("courtline", "allcourt68", "medium"))
 		T.truthy(Equipment.strung("galeWhip", "allcourt68", "medium"))
 		local takesHigh: { Tuning.RacketId } = { "silkCompass", "breezeDart", "thunderRear", "monsoonHammer" }
-		for _, id in takesHigh do
+		for _, id: Tuning.RacketId in takesHigh do
 			T.truthy(Equipment.strung(id, "allcourt68", "high"), id)
 		end
 	end)
