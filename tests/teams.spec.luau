@@ -99,11 +99,11 @@ T.describe("buildTeams", function()
 	end)
 	T.it("isDoubles", function()
 		local singles: { MatchEvent } = { "MS", "WS" }
-		for _, e in singles do
+		for _, e: MatchEvent in singles do
 			T.eq(isDoubles(e), false, e)
 		end
 		local doubles: { MatchEvent } = { "MD", "WD", "XD" }
-		for _, e in doubles do
+		for _, e: MatchEvent in doubles do
 			T.eq(isDoubles(e), true, e)
 		end
 	end)

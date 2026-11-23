@@ -21,7 +21,8 @@ Teams.PRESETS = {
 	tall = { gender = "male", body = "tall", speed = 3, power = 8, recovery = 3, stamina = 6 },
 	balanced = { gender = "male", body = "balanced", speed = 5, power = 5, recovery = 5, stamina = 5 },
 	short = { gender = "male", body = "short", speed = 8, power = 3, recovery = 4, stamina = 5 },
-} :: { [BodyType]: Stats }
+} :: { tall: Stats, balanced: Stats, short: Stats }
+local byBody: { [BodyType]: Stats } = Teams.PRESETS :: any
 
 -- Fixed order (a Luau dictionary has none): the web's Object.keys(PRESETS).
 local BODIES: { BodyType } = { "tall", "balanced", "short" }
@@ -36,7 +37,7 @@ end
 function Teams.buildTeams(event: MatchEvent, human: Stats, rng: (() -> number)?, given: GivenTeams?): { near: { Stats }, far: { Stats } }
 	local rand = rng or Shots.defaultRandom
 	local function bot(gender: Gender): Stats
-		local s: Stats = table.clone(Teams.PRESETS[BODIES[math.floor(rand() * #BODIES) + 1]])
+		local s: Stats = table.clone(byBody[BODIES[math.floor(rand() * #BODIES) + 1]])
 		s.gender = gender
 		return s
 	end
