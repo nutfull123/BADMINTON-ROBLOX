@@ -133,3 +133,14 @@ APPROVE 630e6e2
 - Roblox type check (src/server src/client src/first): no errors or warnings; sourcemap.json deleted. Worktree clean.
 
 APPROVE d5e72bb
+
+## V3 round 2 (1e8dd5c)
+Arena.luau diff d5e72bb..1e8dd5c read against the four JUDGEMENT points:
+- Doorway z-fight: ShopPlaza now spans z 57..113, flush with the ArenaFloor edge at 57. Fixed.
+- Light hangers: two 0.25 rods per court at z = +-18 from the rail to the roof arch; they clear the lamps (z +-14.8..17.2). Fixed.
+- Arena sign: moved to a separate ArenaSign plate at z 56.2, y 12..14, x +-7.5, below the canopy (14.4); CanCollide false, so the doorway stays clear (14 high, sign is above avatar height). Fixed.
+- Stands: tierRise 1.6, seat strip 0.4, so every step is at most 1.6 (seat to next tier 1.2). The 2.6 front rail is a deliberate barrier, jumpable. Fixed.
+- No new problems found; only Arena.luau changed in code.
+Checks: lune 0 failed (see run), rojo build OK, Roblox type check clean, sourcemap and output deleted, worktree clean.
+
+APPROVE 1e8dd5c
