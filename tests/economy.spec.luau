@@ -1,5 +1,5 @@
 --!strict
-local T = require("../tests/t")
+local T = require("./t")
 local Economy = require("../src/shared/Economy")
 local Equipment = require("../src/shared/Equipment")
 local Tuning = require("../src/shared/EquipmentTuning")

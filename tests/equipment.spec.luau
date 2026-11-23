@@ -1,5 +1,5 @@
 --!strict
-local T = require("../tests/t")
+local T = require("./t")
 local Equipment = require("../src/shared/Equipment")
 local Tuning = require("../src/shared/EquipmentTuning")
 
@@ -96,7 +96,11 @@ T.describe("effects", function()
 
 	T.it("the starter with Allcourt at medium is all zero", function()
 		local e = Equipment.effects(strung("courtline", "allcourt68", "medium"))
-		T.eq(e.power + e.control + e.sweetSpot + e.swing + e.touch, 0)
+		T.eq(e.power, 0)
+		T.eq(e.control, 0)
+		T.eq(e.sweetSpot, 0)
+		T.eq(e.swing, 0)
+		T.eq(e.touch, 0)
 	end)
 end)
 
