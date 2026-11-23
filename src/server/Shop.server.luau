@@ -52,7 +52,7 @@ end
 shopAction.OnServerInvoke = function(player: Player, action: any, args: any)
 	local profile = PlayerData.get(player)
 	if profile == nil then
-		return reply(false, "profile not ready", nil)
+		return reply(false, "loading", nil)
 	end
 	if rateLimited(player) then
 		return reply(false, "too fast, try again", profile)
@@ -91,16 +91,9 @@ shopAction.OnServerInvoke = function(player: Player, action: any, args: any)
 	return reply(result.ok, result.reason, result.profile)
 end
 
-local function onJoin(player: Player)
-	local profile = PlayerData.get(player)
-	if profile ~= nil then
-		profileChanged:FireClient(player, profile)
-	end
-end
-Players.PlayerAdded:Connect(onJoin)
-for _, player in Players:GetPlayers() do
-	task.spawn(onJoin, player)
-end
+PlayerData.onLoaded(function(player: Player, profile: any)
+	profileChanged:FireClient(player, profile)
+end)
 Players.PlayerRemoving:Connect(function(player: Player)
 	calls[player] = nil
 end)
