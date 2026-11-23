@@ -7,6 +7,7 @@
 ## Waiting on the owner
 
 ## Done
+- [agy] RS1 research: Roblox paid random items and pay-to-win rules, checked by claude on the official page — `.coord/research/roblox-paid-items.md` — 2026-11-24
 - [agy] R1d career core in Luau (CareerTuning, CareerEvents, Career with UTF-8 text checks and the web RNG golden vector), 180 tests, reviewed by Sonnet in 2 rounds, merged 724c5f2 — 2026-11-23
 - [sonnet] R1c Rally (incl. the lag-compensation seen view) and Teams in Luau, 157 tests, reviewed by agy — 2026-11-23
 - [sonnet] R1t type pass: luau-lsp analyze clean (34 -> 0), .luaurc alias for Lune types, reviewed by agy — 2026-11-23
@@ -21,6 +22,5 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
-- Before R4: agy checks Roblox rules for paid random items (odds disclosure, regional limits) for the Robux racket boxes
 - serveSpots: an inline table-constructor form once returned z = 0; computing into locals fixed it. agy attributes it to a Lune 0.11.1 VM bug (unconfirmed); watch for the pattern
 - Check that relative string requires (`require("./Rules")`) work inside Roblox Studio, not only in Lune
