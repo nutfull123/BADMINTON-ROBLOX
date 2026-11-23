@@ -33,3 +33,10 @@
 - **Every random racket box (whether bought with Robux or Robux-buyable coins) needs full compliance**: display exact per-racket odds summing to 100% before purchase behind a clear `"Info"`/`"Details"` button, declare Paid Random Items on the Maturity & Compliance Questionnaire, and gate both the UI and server purchase handler behind `PolicyService:GetPolicyInfoForPlayerAsync(player).ArePaidRandomItemsRestricted`.
 - **Plan a direct-purchase fallback for restricted regions**: when `ArePaidRandomItemsRestricted` is `true` (e.g. UK <18, Australia, Brazil <18/unverified, Belgium, Netherlands), hide random boxes and let those players buy rackets directly or earn them without chance, so the experience stays playable in those markets.
 - **Never attach "box" pulls to Robux-back payouts, casino aesthetics, or Roblox Premium-only stat advantages**, and keep purchase descriptions exact so the experience stays eligible for All Ages publishing without moderation risk.
+
+## Lead check (claude, 2026-11-24, against create.roblox.com/docs/production/monetization/paid-random-items)
+
+- Confirmed: exact odds as percentages summing to 100% before purchase (a rounding disclaimer is allowed), and the rule covers random items bought with Robux-bought currency. Free random rewards earned without paying need no odds.
+- The "Info"/"Details" pop-up is required only when the outcomes don't fit in the view; an (i) icon alone is not enough.
+- The page says to use `PolicyService:GetPolicyInfoForPlayerAsync()`. For users where `ArePaidRandomItemsRestricted` is true, creators must apply one of the listed treatments: an unpaid earnable path, a fixed order disclosed beforehand, direct purchase at expected value, hiding the item, blocking with a message, or keeping the user out of that area. It names no penalty and no countries, so the country list and "becomes unavailable" claims above remain [uncertain].
+- For us: coins are never sold for Robux, so coin restringing and coin racket purchases are outside these rules. Only the Robux racket boxes need the odds, the gate and a non-random path.
