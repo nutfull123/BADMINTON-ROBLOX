@@ -107,6 +107,15 @@ export type HitResult = {
 	launch: ShuttleState, -- shuttle state right after contact
 }
 
+-- Racket aid for the human (web src/types.ts AimView): where the racket face is, where the incoming shuttle is
+-- right now, which side the racket is on, and whether it is close enough to hit. Added for the sim port (R1b).
+export type AimView = {
+	racket: Vec3,
+	target: Vec3?,
+	side: "forehand" | "backhand",
+	onTarget: boolean,
+}
+
 -- ---------- career (offline tournaments against bots and earned stat points) ----------
 
 export type TierId = "club" | "regional" | "national" | "masters" -- unlocked in this order
