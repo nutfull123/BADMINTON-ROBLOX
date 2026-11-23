@@ -6,6 +6,8 @@
 ## Waiting on the owner
 
 ## Done
+- [sonnet] R1e-b equipment in the rally (gear on shots, sweet spot and swing, wear per counted hit, broken strings at 0.4, worn shuttle drag and wobble, nextEquipment), 228 tests, reviewed by agy — 2026-11-24
+- [claude] Throwaway Studio demo: real-size court at avatar scale, two bots play 1x15 (src/server/BotDemo.server.luau, replaced in R2) — 2026-11-24
 - [sonnet] R1e equipment and coins in Luau (7 rackets with frame tension limits, 6 strings, wear and snap, bag of three with loaner, shuttle wear, coins and unlocks), 214 tests, reviewed by agy — 2026-11-24
 - [agy] RS1 research: Roblox paid random items and pay-to-win rules, checked by claude on the official page — `.coord/research/roblox-paid-items.md` — 2026-11-24
 - [agy] R1d career core in Luau (CareerTuning, CareerEvents, Career with UTF-8 text checks and the web RNG golden vector), 180 tests, reviewed by Sonnet in 2 rounds, merged 724c5f2 — 2026-11-23
@@ -16,11 +18,11 @@
 - [claude] R0 project scaffold: Rojo project, Lune test runner, AGENTS.md, design and collaboration docs — 2026-11-23
 
 ## Next (R1, the pure Luau port, is complete)
-- R1e-b: hook equipment into Rally, Shots, Physics and Bot (effects on shots, wear per hit, broken-string repulsion, shuttle drag and wobble, new shuttle between points)
 - R2 Studio: court and hall (friend), single-player match against a bot on desktop (docs/design.md)
 - opencode joins the Roblox repo: worktree `/Users/knimf/BADMINTON-ROBLOX-wt/opencode` on branch `agent/opencode`, crew-oc restarted there on `opencode/deepseek-v4.1-flash-free#medium` (owner approved effort medium); its free quota resets at 07:15
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
+- Net kill ignores a broken string (fixed KILL_SPEED); no direct tests yet for the sweetSpot and swing hooks in Sim (xR1e-b JUDGEMENT)
 - serveSpots: an inline table-constructor form once returned z = 0; computing into locals fixed it. agy attributes it to a Lune 0.11.1 VM bug (unconfirmed); watch for the pattern
 - Check that relative string requires (`require("./Rules")`) work inside Roblox Studio, not only in Lune
