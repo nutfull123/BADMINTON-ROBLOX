@@ -1,7 +1,7 @@
 --!strict
--- The "Play vs Bot" pad beside each court and the match remotes. One session per court at a time, a player in at
--- most one: while a player plays, the court's InUse attribute is set (court 1's bot exhibition steps aside) and its
--- pad reads "Court N busy".
+-- The "Play vs Bot" and "Practice with Coach" pads beside each court and the match remotes. One session (a match or
+-- a practice, the same methods) per court at a time, a player in at most one: while a player plays, the court's InUse
+-- attribute is set (court 1's bot exhibition steps aside) and both pads read "Court N busy".
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -11,6 +11,8 @@ local CourtView = require(script.Parent:WaitForChild("CourtView")) :: any
 local MatchSession = require(script.Parent:WaitForChild("MatchSession")) :: any
 local OfficialsView = require(script.Parent:WaitForChild("OfficialsView")) :: any
 local PlayerData = require(script.Parent:WaitForChild("PlayerData")) :: any
+local PracticeSession = require(script.Parent:WaitForChild("PracticeSession")) :: any
+local Venue = require(Shared:WaitForChild("Venue")) :: any
 
 -- Shop.server creates ReplicatedStorage.Remotes (and ProfileChanged) unconditionally and cannot be edited here, so
 -- wait for it instead of making a second folder; make one only if the shop is not in this place.
@@ -40,15 +42,17 @@ end
 local sessions: { [number]: any } = {}
 local byPlayer: { [Player]: any } = {}
 
--- ---------- the pads, one per court ----------
-local function addPad(h: any)
-	local id = h.court.id
+-- ---------- the pads, two per court: "Play vs Bot" and "Practice with Coach" ----------
+type Pad = { setBusy: (busy: boolean) -> () }
+
+-- A glowing pad with a floating label and a ProximityPrompt; `start` is called when a free court is triggered.
+local function makePad(h: any, name: string, position: Vector3, color: Color3, action: string, idleText: string, idleLabel: string, start: (player: Player) -> any, onStarted: () -> ()): Pad
 	local pad = Instance.new("Part")
-	pad.Name = "PlayVsBotPad"
+	pad.Name = name
 	pad.Anchored = true
 	pad.Size = Vector3.new(6, 0.5, 6)
-	pad.Position = h.padPosition
-	pad.Color = Color3.fromRGB(64, 176, 144)
+	pad.Position = position
+	pad.Color = color
 	pad.Material = Enum.Material.Neon
 	pad.Parent = h.folder
 	local label = Instance.new("BillboardGui")
@@ -65,39 +69,61 @@ local function addPad(h: any)
 	text.TextScaled = true
 	text.Parent = label
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "PlayVsBot"
-	prompt.ActionText = `Play vs Bot · {h.court.name}`
+	prompt.Name = name
+	prompt.ActionText = `{action} · {h.court.name}`
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.RequiresLineOfSight = false
 	prompt.MaxActivationDistance = 12
 	prompt.Parent = pad
 
-	local function setBusy(busy: boolean)
-		h.folder:SetAttribute("InUse", busy)
-		prompt.ObjectText = if busy then "Court busy" else "Singles to 15"
-		text.Text = if busy then `{h.court.name} busy` else `Play vs Bot · Court {id}`
-	end
-	setBusy(false)
-
 	prompt.Triggered:Connect(function(player: Player)
-		if sessions[id] ~= nil or byPlayer[player] ~= nil then
+		if sessions[h.court.id] ~= nil or byPlayer[player] ~= nil then
 			return -- busy, or the player is already in a match elsewhere
 		end
-		local profile = PlayerData.get(player)
-		if profile == nil then
-			return
-		end
-		local ok, s = pcall(MatchSession.start, player, profile, h)
+		local ok, s = pcall(start, player)
 		if not ok then
-			warn("MatchSession.start failed: " .. tostring(s))
+			warn(`{name} start failed: {tostring(s)}`)
 			return
 		end
 		if s == nil then
 			return -- no living character
 		end
-		sessions[id], byPlayer[player] = s, s
-		setBusy(true)
+		sessions[h.court.id], byPlayer[player] = s, s
+		onStarted()
 	end)
+	return {
+		setBusy = function(busy: boolean)
+			prompt.ObjectText = if busy then "Court busy" else idleText
+			text.Text = if busy then `{h.court.name} busy` else idleLabel
+		end,
+	}
+end
+
+local function addPads(h: any)
+	local id = h.court.id
+	local pads: { Pad } = {}
+	local function setBusy(busy: boolean)
+		h.folder:SetAttribute("InUse", busy)
+		for _, p in pads do
+			p.setBusy(busy)
+		end
+	end
+	local function started()
+		setBusy(true)
+	end
+	local practice = Venue.SPOTS_M.practicePad
+	local practicePos = Vector3.new(h.court.x + practice.x * Venue.SCALE, 0.35, h.court.z + practice.z * Venue.SCALE)
+	table.insert(pads, makePad(h, "PlayVsBotPad", h.padPosition, Color3.fromRGB(64, 176, 144), "Play vs Bot", "Singles to 15", `Play vs Bot · Court {id}`, function(player: Player): any
+		local profile = PlayerData.get(player)
+		if profile == nil then
+			return nil
+		end
+		return MatchSession.start(player, profile, h)
+	end, started))
+	table.insert(pads, makePad(h, "PracticePad", practicePos, Color3.fromRGB(255, 176, 46), "Practice with Coach", "Eight drills, no score", `Practice with Coach · Court {id}`, function(player: Player): any
+		return PracticeSession.start(player, PlayerData.get(player), h) -- a profile is only needed for the racket
+	end, started))
+	setBusy(false)
 
 	RunService.Heartbeat:Connect(function(dt: number)
 		local s = sessions[id]
@@ -116,7 +142,7 @@ local function addPad(h: any)
 	end)
 end
 for _, h in CourtView.handles do
-	addPad(h)
+	addPads(h)
 	OfficialsView.build(h) -- the umpire, judges and coaches of every court, from the start
 end
 
@@ -140,6 +166,12 @@ request.OnServerInvoke = function(player: Player, req: any)
 	elseif kind == "challenge" then
 		local ok, reason = s.challenge()
 		return { ok = ok, reason = reason }
+	elseif kind == "skip" then
+		if s.skip == nil then
+			return { ok = false, reason = "only in practice" }
+		end
+		s.skip()
+		return { ok = true }
 	elseif kind == "leave" then
 		s.stop("leave")
 		return { ok = true }

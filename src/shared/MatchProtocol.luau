@@ -25,6 +25,20 @@ MatchProtocol.MAX_JUMP_SECONDS = 1.5
 
 export type Phase = "waiting" | "serve" | "rally" | "point" | "ended"
 
+-- Practice with the coach: the current drill as the HUD shows it (Thai instruction and hint, English coach tip).
+export type Drill = {
+	index: number, -- 1-based
+	total: number,
+	title: string,
+	instruction: string,
+	hint: string?,
+	tip: string,
+	successes: number,
+	needed: number,
+	message: string?, -- feedback on the last attempt, for a moment
+	done: boolean, -- all drills finished: the HUD shows the "Practice complete" card
+}
+
 -- What a client needs for the HUD. Positions travel through the replicated parts, not this message.
 export type MatchView = {
 	matchId: string,
@@ -41,6 +55,8 @@ export type MatchView = {
 	caption: string?, -- the umpire's words for this change; sent once, the HUD shows it as a subtitle
 	call: { verdict: "IN" | "OUT", challengeable: boolean }?, -- the official line call of the last point, until the next serve
 	challenges: { near: number, far: number }?, -- challenges left this game
+	mode: ("match" | "practice")?, -- nil means "match"; a practice view has no real score, the HUD shows `drill` instead
+	drill: Drill?, -- practice only
 }
 
 -- landing is in court metres (x across, z along, y = 0); the client places it with Venue.court(court) and Venue.SCALE
@@ -55,8 +71,9 @@ export type MatchResult = {
 }
 
 -- "newShuttle": ask for a new shuttle before the next serve; "leave": forfeit and leave the court; "challenge": ask
--- for a review of the last line call (only within 5 s of a call whose `challengeable` was true).
-export type Request = { kind: "newShuttle" } | { kind: "leave" } | { kind: "challenge" }
+-- for a review of the last line call (only within 5 s of a call whose `challengeable` was true); "skip": practice
+-- only, skip the current drill.
+export type Request = { kind: "newShuttle" } | { kind: "leave" } | { kind: "challenge" } | { kind: "skip" }
 
 local SHOTS: { [string]: true } = {
 	basic = true,

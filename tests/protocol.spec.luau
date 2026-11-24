@@ -72,3 +72,21 @@ T.describe("MatchProtocol remotes", function()
 		T.eq(P.REMOTES.review, "MatchReview")
 	end)
 end)
+
+T.describe("MatchProtocol practice", function()
+	T.it("has a skip request and a practice view (checked by the type analyzer)", function()
+		local req: P.Request = { kind = "skip" }
+		T.eq(req.kind, "skip")
+		local drill: P.Drill = {
+			index = 2, total = 8, title = "Basic", instruction = "ตีพื้นฐาน", hint = nil, tip = "Forehand first",
+			successes = 1, needed = 3, message = nil, done = false,
+		}
+		local view: P.MatchView = {
+			matchId = "x", court = 1, you = { side = "near", slot = 1 }, score = { near = 0, far = 0 }, games = { near = 0, far = 0 },
+			server = "near", phase = "rally", lastPoint = nil, racket = nil, spares = 0, shuttle = 100, caption = nil, call = nil,
+			challenges = nil, mode = "practice", drill = drill,
+		}
+		T.eq(view.mode, "practice")
+		T.eq((view.drill :: P.Drill).total, 8)
+	end)
+end)
