@@ -1,8 +1,10 @@
 --!strict
 -- Match HUD: a compact scoreboard (top left), score and serve, your racket's strings, intact spares, shuttle condition, "New shuttle" and "Leave"
--- buttons, and the result card at the end. Everything shown comes from MatchState / MatchEnded (the server decides).
+-- buttons, the umpire's subtitle, the Challenge button and the result card at the end. Everything shown comes from
+-- MatchState / MatchEnded (the server decides).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
@@ -25,6 +27,9 @@ local C = {
 	bad = Color3.fromRGB(226, 92, 105),
 }
 local BUTTON_H = 44 -- minimum touch target
+local CAPTION_SECONDS = 3 -- the umpire's subtitle fades after this
+local CHALLENGE_SECONDS = 5 -- the Challenge button shows this long after a challengeable call (the server's window)
+local CHALLENGE_KEY = Enum.KeyCode.V
 
 local function make(class: string, props: { [string]: any }, parent: Instance?): any
 	local inst: any = Instance.new(class)
@@ -88,15 +93,25 @@ local mySide = "near"
 
 local function build(): ((view: any) -> ())
 	hud = gui("MatchHudGui", 3)
-	-- the whole HUD scales down on small landscape phones (568 x 320 and up)
+	-- the HUD scales down on small landscape phones (568 x 320 and up): one UIScale per corner container, anchored to its
+	-- own corner, so the top-right buttons stay on the right edge
 	local root = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, hud)
-	local uiScale = make("UIScale", {}, root)
+	local scales: { any } = {}
+	local function corner(props: { [string]: any }): any
+		props.BackgroundTransparency = 1
+		local f = make("Frame", props, root)
+		table.insert(scales, make("UIScale", {}, f))
+		return f
+	end
+	local left = corner({ Size = UDim2.fromOffset(260, 100) })
 	local function fit()
 		local cam = workspace.CurrentCamera
 		local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
-		uiScale.Scale = math.clamp(math.min(vp.X / 720, vp.Y / 400), 0.6, 1)
+		local s = math.clamp(math.min(vp.X / 720, vp.Y / 400), 0.6, 1)
+		for _, u in scales do
+			u.Scale = s
+		end
 	end
-	fit()
 	local cam = workspace.CurrentCamera
 	if cam then
 		local c = cam:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
@@ -106,7 +121,7 @@ local function build(): ((view: any) -> ())
 	end
 
 	-- scoreboard, top left: a small TV box, two rows of serve dot / name / games / score
-	local score = card(root, { Position = UDim2.fromOffset(8, 6), Size = UDim2.fromOffset(190, 52) })
+	local score = card(left, { Position = UDim2.fromOffset(8, 6), Size = UDim2.fromOffset(232, 52) })
 	local function row(y: number, name: string)
 		local dot = make("Frame", { BackgroundColor3 = C.accent, Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(8, y + 9), Visible = false }, score)
 		make("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
@@ -118,22 +133,22 @@ local function build(): ((view: any) -> ())
 		local sc = text(score, {
 			Position = UDim2.fromOffset(142, y), Size = UDim2.fromOffset(40, 26), Font = Enum.Font.GothamBold, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Right,
 		})
-		return dot, g, sc
+		local var = text(score, {
+			Position = UDim2.fromOffset(186, y), Size = UDim2.fromOffset(42, 26), TextSize = 11, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center,
+		})
+		return dot, g, sc, var
 	end
-	local dotYou, gamesYou, yourScore = row(0, player.DisplayName)
-	local dotOpp, gamesOpp, oppScore = row(26, "Bot")
+	local dotYou, gamesYou, yourScore, varYou = row(0, player.DisplayName)
+	local dotOpp, gamesOpp, oppScore, varOpp = row(26, "Bot")
 	make("Frame", { BackgroundColor3 = C.line, BorderSizePixel = 0, Position = UDim2.fromOffset(6, 26), Size = UDim2.new(1, -12, 0, 1) }, score)
 	-- point / serve message and gear, small, under the scoreboard
-	local message = text(root, { Position = UDim2.fromOffset(10, 62), Size = UDim2.fromOffset(240, 16), Font = Enum.Font.GothamMedium, TextSize = 13 })
+	local message = text(left, { Position = UDim2.fromOffset(10, 62), Size = UDim2.fromOffset(240, 16), Font = Enum.Font.GothamMedium, TextSize = 13 })
 	message.TextStrokeTransparency = 0.5
-	local gear = text(root, { Position = UDim2.fromOffset(10, 80), Size = UDim2.fromOffset(240, 14), TextSize = 11, TextColor3 = C.muted })
+	local gear = text(left, { Position = UDim2.fromOffset(10, 80), Size = UDim2.fromOffset(240, 14), TextSize = 11, TextColor3 = C.muted })
 	gear.TextStrokeTransparency = 0.6
 
 	-- buttons, top right, side by side (the shop's coin card is hidden during a match)
-	local right = make("Frame", {
-		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(190, BUTTON_H + 30),
-		BackgroundTransparency = 1,
-	}, root)
+	local right = corner({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(190, BUTTON_H + 30) })
 	local toast = text(right, {
 		Position = UDim2.fromOffset(0, BUTTON_H + 4), Size = UDim2.new(1, 0, 0, 26), TextSize = 12, TextColor3 = C.muted,
 		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.None,
@@ -198,13 +213,51 @@ local function build(): ((view: any) -> ())
 			end
 		end)
 	end)
+	-- bottom centre: the Challenge button, the umpire's subtitle, the desktop hint
+	local bottom = corner({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.fromOffset(560, 124) })
+	local offered, offerToken, challengesLeft = false, 0, 0
+	local challengeBtn: any
+	local function challenge()
+		if challengeBtn.Visible and ask("challenge") then
+			challengeBtn.Visible = false
+		end
+	end
+	challengeBtn = button(bottom, "Challenge", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(200, BUTTON_H), TextSize = 16,
+		BackgroundColor3 = C.accent, TextColor3 = C.onAccent, Visible = false,
+	}, challenge)
+	local subtitle = text(bottom, {
+		Position = UDim2.fromOffset(0, 50), Size = UDim2.new(1, 0, 0, 44), TextSize = 16, Font = Enum.Font.GothamMedium, TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.None,
+		TextStrokeTransparency = 0.4,
+	})
+	local captionToken = 0
+	local function showCaption(msg: string)
+		captionToken += 1
+		local mine = captionToken
+		subtitle.Text, subtitle.TextTransparency, subtitle.TextStrokeTransparency = msg, 0, 0.4
+		task.delay(CAPTION_SECONDS, function()
+			if captionToken == mine and subtitle.Parent ~= nil then
+				TweenService:Create(subtitle, TweenInfo.new(0.4), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+			end
+		end)
+	end
+	local keyConn = UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+		if not processed and input.KeyCode == CHALLENGE_KEY then
+			challenge()
+		end
+	end)
+	hud.Destroying:Connect(function()
+		keyConn:Disconnect()
+	end)
 	if UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled then
-		text(root, {
-			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.fromOffset(420, 16), TextSize = 12,
-			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, Text = "Hold Ctrl to free the mouse for the buttons",
+		text(bottom, {
+			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(520, 16), TextSize = 12,
+			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, Text = "Hold Ctrl to free the mouse for the buttons | V to challenge a line call",
 		})
 	end
 
+	fit() -- every corner container exists now
 	return function(view: any)
 		local side: string = view.you.side
 		local other = if side == "near" then "far" else "near"
@@ -213,6 +266,31 @@ local function build(): ((view: any) -> ())
 		gamesYou.Text, gamesOpp.Text = tostring(gm[side]), tostring(gm[other])
 		dotYou.Visible = view.server == side
 		dotOpp.Visible = view.server == other
+		local ch = view.challenges
+		if type(ch) == "table" then
+			varYou.Text, varOpp.Text = `VAR {ch[side]}`, `VAR {ch[other]}`
+			challengesLeft = ch[side]
+		end
+		if type(view.caption) == "string" then
+			showCaption(view.caption)
+		end
+		local call = view.call
+		if type(call) == "table" and call.challengeable == true and view.phase == "point" then
+			challengeBtn.Text = `Challenge ({challengesLeft})`
+			if not offered then
+				offered, challengeBtn.Visible = true, true
+				offerToken += 1
+				local mine = offerToken
+				task.delay(CHALLENGE_SECONDS - 0.3, function() -- a little early: the server's window must not be over when it is tapped
+					if offerToken == mine and challengeBtn.Parent ~= nil then
+						challengeBtn.Visible = false
+					end
+				end)
+			end
+		else
+			offered, challengeBtn.Visible = false, false
+			offerToken += 1
+		end
 
 		if view.phase == "waiting" then
 			message.Text, message.TextColor3 = "Waiting for the match to start", C.muted

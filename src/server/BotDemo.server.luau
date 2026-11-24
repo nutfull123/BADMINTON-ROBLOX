@@ -10,11 +10,14 @@ local Rally = require(Shared:WaitForChild("Rally")) :: any
 local Sim = require(Shared:WaitForChild("Sim")) :: any
 local Bot = require(Shared:WaitForChild("Bot")) :: any
 local Equipment = require(Shared:WaitForChild("Equipment")) :: any
+local Officials = require(Shared:WaitForChild("Officials")) :: any
 
 local CourtView = require(script.Parent:WaitForChild("CourtView")) :: any
+local OfficialsView = require(script.Parent:WaitForChild("OfficialsView")) :: any
 
 local court = CourtView.handles[1]
 local shuttle = court.shuttle
+local officials = OfficialsView.build(court) -- calls only: the exhibition has no challenges
 
 -- everything the exhibition adds on top of the shared court lives here, so it can step aside for a real match
 local folder = Instance.new("Folder")
@@ -108,12 +111,16 @@ task.spawn(function()
 	while true do
 		waitFree()
 		match = Rules.createMatch(Rules.FORMAT_1X15, "near", false)
+		officials.say(Officials.opening(match))
 		while match.winner == nil and not paused() do
 			show()
 			local r = Rally.startRally(match, players, equipment)
 			local acc, t = 0, 0
 			while not r.result and t < 60 and not paused() do
 				acc += RunService.Heartbeat:Wait()
+				if paused() then
+					break
+				end
 				while acc >= Rally.STEP and not r.result do
 					Rally.stepRally(r, intentsFor(r), Rally.STEP, 0.7)
 					acc -= Rally.STEP
@@ -125,7 +132,13 @@ task.spawn(function()
 				break
 			end
 			local winner = if r.result then r.result.winner else "near"
+			local before = match
+			local floor = OfficialsView.floorCall(r)
 			match = Rules.awardRally(match, winner)
+			if floor then
+				officials.signalNearest(floor.at, floor.truth) -- the true call; no line errors in the exhibition
+			end
+			officials.say(OfficialsView.umpireWords(before, match, winner, if r.result then r.result.reason else "timeout", if floor then floor.truth else nil, { near = "Red", far = "Blue" }))
 			players = r.players
 			equipment = Rally.nextEquipment(r, nil, { near = true, far = true }) or equipment
 			show()

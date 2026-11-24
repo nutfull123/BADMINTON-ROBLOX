@@ -15,12 +15,14 @@ local Assist = require(Shared:WaitForChild("Assist")) :: any
 local Bot = require(Shared:WaitForChild("Bot")) :: any
 local Economy = require(Shared:WaitForChild("Economy")) :: any
 local Equipment = require(Shared:WaitForChild("Equipment")) :: any
+local Officials = require(Shared:WaitForChild("Officials")) :: any
 local EquipmentTuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
 local MatchProtocol = require(Shared:WaitForChild("MatchProtocol")) :: any
 local Rally = require(Shared:WaitForChild("Rally")) :: any
 local Rules = require(Shared:WaitForChild("Rules")) :: any
 local Sim = require(Shared:WaitForChild("Sim")) :: any
 local CourtView = require(script.Parent:WaitForChild("CourtView")) :: any
+local OfficialsView = require(script.Parent:WaitForChild("OfficialsView")) :: any
 local PlayerData = require(script.Parent:WaitForChild("PlayerData")) :: any
 local RacketModel = require(script.Parent:WaitForChild("RacketModel")) :: any
 
@@ -31,6 +33,11 @@ local POINT_DELAY = 1.2 -- s between a point and the next serve
 local END_DELAY = 3.5 -- s the result stays before the player is moved off the court
 local MAX_CATCHUP = 0.1 -- s of simulation per frame at most, so a lag spike cannot freeze the server
 local SERVE_TIMEOUT, RALLY_TIMEOUT = 30, 60 -- s; a serve that never comes loses the point for the server
+local CHALLENGE_WINDOW = 5 -- s after a challengeable line call in which the player may challenge it
+local REVIEW_SECONDS = 3 -- s the server waits while the player watches the review
+local CHALLENGE_RANGE_M = 0.5 -- only a landing this close to a line can be challenged (else every out ball costs a 5 s pause)
+local SIGNAL_IN_RANGE_M = 0.5 -- a line judge signals IN only for a close ball; OUT is always signalled
+local BOT_CHALLENGE_CHANCE = 0.5 -- the bot challenges a wrong call against it this often
 local WALK_ANIMATION = "rbxassetid://507777826" -- the default R15 walk
 local WALK_SPEED_STUDS = 16 -- the default Humanoid walk speed the animation was made for
 
@@ -44,7 +51,25 @@ export type Session = {
 	stop: (reason: string?) -> (),
 	input: (seq: any, raw: any) -> (),
 	newShuttle: () -> (),
+	challenge: () -> (boolean, string?),
 }
+
+-- A line call that can still change: the player may challenge it (windowLeft), or a review is running (reviewLeft).
+type Pending = {
+	call: string, -- the official call: "in" | "out"
+	truth: string, -- what really happened
+	truthPoint: { winner: string, reason: string }, -- the point as the sim judged it
+	at: any, -- landing point, court metres
+	ctx: any,
+	challengeable: boolean, -- the player may challenge now
+	windowLeft: number,
+	reviewSide: string?,
+	reviewLeft: number?,
+}
+
+local function other(s: string): string
+	return if s == "near" then "far" else "near"
+end
 
 local MatchSession = {}
 
@@ -86,10 +111,13 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 	local stateRemote = remotes:WaitForChild(MatchProtocol.REMOTES.state) :: RemoteEvent
 	local endedRemote = remotes:WaitForChild(MatchProtocol.REMOTES.ended) :: RemoteEvent
 	local profileChanged = remotes:WaitForChild("ProfileChanged") :: RemoteEvent
+	local reviewRemote = remotes:WaitForChild(MatchProtocol.REMOTES.review) :: RemoteEvent
+	local officials = OfficialsView.build(court)
 
 	local seed = math.floor(os.clock() * 1e6) % 4294967296
 	Sim.setRandom(seeded(seed))
 	local botRng = seeded(seed + 1)
+	local lineRng = seeded(seed + 2)
 
 	local matchId = HttpService:GenerateGUID(false)
 	local match = Rules.createMatch(Rules.FORMAT_1X15, "near", false)
@@ -117,6 +145,13 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 	local wantsNewShuttle = false
 	local lastPoint: { winner: string, reason: string }? = nil
 	local sentPhase, sentGear = "", ""
+	local challenges = Officials.newChallenges()
+	local pending: Pending? = nil
+	local pointBefore: any = match -- the match state before the last point, to re-score it after a challenge
+	local lastCall: string? = nil
+	local caption: string? = nil -- sent once, with the next view
+	local names = { near = player.DisplayName, far = "Bot" }
+	local finishMatch: () -> () -- defined with the rally loop
 
 	-- ---------- the player's input ----------
 	local intent: any = MatchProtocol.idleIntent()
@@ -245,11 +280,21 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 			racket = if main then { name = EquipmentTuning.RACKETS[main.racket].name, condition = main.condition, broken = main.broken } else nil,
 			spares = spares,
 			shuttle = eq.shuttle.condition,
+			caption = caption,
+			call = if lastCall then { verdict = if lastCall == "in" then "IN" else "OUT", challengeable = pending ~= nil and pending.challengeable } else nil,
+			challenges = { near = challenges.near, far = challenges.far },
 		}
 	end
 
+	local function say(text: string)
+		caption = text
+		officials.say(text)
+	end
+
 	local function currentPhase(): string
-		if match.winner then
+		if pending ~= nil then
+			return "point"
+		elseif match.winner then
 			return "ended"
 		elseif r == nil then
 			return "point"
@@ -273,6 +318,7 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 		if force or phase ~= sentPhase or gear ~= sentGear then
 			sentPhase, sentGear = phase, gear
 			local v = view(phase)
+			caption = nil
 			stateRemote:FireClient(player, v)
 			court.setBoard({
 				names = { near = player.DisplayName, far = "Bot" },
@@ -305,7 +351,7 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 		bot = Bot.createBot("medium", botRng)
 		r = Rally.startRally(match, players, equipment)
 		rallyTime, acc = 0, 0
-		pointTimer = nil
+		pointTimer, lastCall = nil, nil
 		intent = dropEdges(intent) -- a press from the pause must not serve at once
 		edgesPending = false
 		wearRacket()
@@ -329,7 +375,7 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 		end
 	end
 
-	local function finishMatch()
+	function finishMatch()
 		local won = match.winner == "near"
 		local reward = Economy.matchReward(won)
 		saveProfile(reward)
@@ -346,14 +392,67 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 		endTimer = END_DELAY
 	end
 
+	-- the point is final: challenges roll over with a new game, then the next serve or the end of the match
+	local function conclude(delay: number)
+		challenges = Officials.rollover(challenges, pointBefore, match)
+		pending = nil
+		if match.winner then
+			finishMatch()
+		else
+			pointTimer = delay
+			sendView(true)
+		end
+	end
+
+	local function startReview(side: string)
+		local p = pending :: Pending
+		p.reviewSide, p.reviewLeft, p.challengeable = side, REVIEW_SECONDS, false
+		reviewRemote:FireClient(player, { court = court.court.id, review = Officials.reviewView(p.at, p.truth, p.ctx) })
+		sendView(true)
+	end
+
+	local function resolveReview()
+		local p = pending :: Pending
+		local side = p.reviewSide :: string
+		local res = Officials.challenge(challenges, side, p.call, p.truth)
+		challenges = res.state
+		if res.overturned then
+			local tp = p.truthPoint
+			lastPoint = { winner = tp.winner, reason = tp.reason }
+			match = Rules.awardRally(pointBefore, tp.winner)
+			say(`Challenge successful, the shuttle was {p.truth}. {OfficialsView.umpireWords(pointBefore, match, tp.winner, tp.reason, nil, names)}`)
+		else
+			say("Challenge unsuccessful")
+		end
+		conclude(POINT_DELAY)
+	end
+
 	local function endRally()
 		local winner: string, reason: string
+		local floor: any = nil
 		if r.result then
 			winner, reason = r.result.winner, r.result.reason
+			floor = OfficialsView.floorCall(r)
 		else
 			-- a serve that never came loses the point for the server; nothing else can time out in practice
 			winner, reason = if r.stage == "serve" and r.server == "far" then "near" else "far", "timeout"
 		end
+		local truthPoint = { winner = winner, reason = reason }
+		local call: string? = nil
+		local dist = math.huge
+		if floor then
+			-- the line judge's call decides the point; near a line it can be wrong
+			local c: string = Officials.lineCall(floor.at, floor.truth, floor.ctx, lineRng)
+			call, dist = c, Officials.nearestLine(floor.at, floor.ctx)
+			if c ~= floor.truth then
+				winner = if c == "in" then floor.hitter else other(floor.hitter)
+				reason = if c == "in" then "in" elseif floor.ctx.serve then "serve-fault" else "out"
+			end
+			if c == "out" or dist <= SIGNAL_IN_RANGE_M then
+				officials.signalNearest(floor.at, c)
+			end
+		end
+		pointBefore = match
 		lastPoint = { winner = winner, reason = reason }
 		match = Rules.awardRally(match, winner)
 		players = r.players
@@ -362,12 +461,28 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 		equipment = Rally.nextEquipment(r, { near = want, far = false }, { near = false, far = true }) or equipment
 		r = nil
 		saveProfile(nil)
-		if match.winner then
-			finishMatch()
-		else
-			pointTimer = POINT_DELAY
-			sendView(true)
+		lastCall = call
+		say(OfficialsView.umpireWords(pointBefore, match, winner, reason, call, names))
+		pending = nil
+		if floor then
+			local loser = other(winner)
+			local wrong = call ~= floor.truth
+			local playerMay = loser == "near" and challenges.near > 0 and dist <= CHALLENGE_RANGE_M
+			local botMay = loser == "far" and wrong and challenges.far > 0 and botRng() < BOT_CHALLENGE_CHANCE
+			if playerMay or botMay then
+				local p: Pending = {
+					call = call :: string, truth = floor.truth, truthPoint = truthPoint, at = floor.at, ctx = floor.ctx,
+					challengeable = playerMay, windowLeft = CHALLENGE_WINDOW,
+				}
+				pending = p
+				sendView(true)
+				if botMay then
+					startReview("far")
+				end
+				return
+			end
 		end
+		conclude(POINT_DELAY)
 	end
 
 	-- ---------- end of the session ----------
@@ -420,6 +535,14 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 		newShuttle = function()
 			wantsNewShuttle = true
 		end,
+		challenge = function(): (boolean, string?)
+			local p = pending
+			if p == nil or not p.challengeable then
+				return false, "nothing to challenge"
+			end
+			startReview("near")
+			return true, nil
+		end,
 		input = function(seq: any, raw: any)
 			if type(seq) ~= "number" or seq ~= seq or seq <= lastSeq then
 				return
@@ -450,6 +573,19 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 				endTimer -= dt
 				if endTimer <= 0 then
 					return stop("done")
+				end
+			elseif pending then
+				local p: Pending = pending
+				if p.reviewLeft then
+					p.reviewLeft -= dt
+					if p.reviewLeft <= 0 then
+						resolveReview()
+					end
+				else
+					p.windowLeft -= dt
+					if p.windowLeft <= 0 then
+						conclude(0.4) -- the window was the pause
+					end
 				end
 			elseif pointTimer then
 				pointTimer -= dt
@@ -487,6 +623,7 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 		end
 	end))
 
+	say(Officials.opening(match))
 	startRally()
 	draw()
 	return session
