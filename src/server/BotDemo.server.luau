@@ -14,6 +14,7 @@ local Officials = require(Shared:WaitForChild("Officials")) :: any
 
 local CourtView = require(script.Parent:WaitForChild("CourtView")) :: any
 local OfficialsView = require(script.Parent:WaitForChild("OfficialsView")) :: any
+local SnapshotSender = require(script.Parent:WaitForChild("SnapshotSender")) :: any
 
 local court = CourtView.handles[1]
 local shuttle = court.shuttle
@@ -29,6 +30,7 @@ local colors = { near = Color3.fromRGB(220, 70, 60), far = Color3.fromRGB(60, 11
 local actors: { [string]: any } = {}
 for _, side in { "near", "far" } do
 	actors[side] = CourtView.newActor(folder, side, colors[side])
+	SnapshotSender.tagActor(court, actors[side], SnapshotSender.index(side, 1))
 end
 
 local function seeded(seed: number): () -> number
@@ -78,6 +80,10 @@ local function draw(r: any)
 		actors[side].racket.Color = if m and m.broken then Color3.fromRGB(255, 40, 40) else Color3.fromRGB(240, 220, 60)
 	end
 	shuttle.Position = court.v3(r.shuttle.pos)
+	SnapshotSender.publish(court, r.shuttle, {
+		[SnapshotSender.index("near", 1)] = { state = r.players.near[1], userId = 0 },
+		[SnapshotSender.index("far", 1)] = { state = r.players.far[1], userId = 0 },
+	}, r.result ~= nil)
 end
 
 local function intentsFor(r: any): any
@@ -92,6 +98,15 @@ end
 local function paused(): boolean
 	return court.folder:GetAttribute("InUse") == true
 end
+-- the pauses between points and matches keep the snapshots coming (the shuttle lies where it landed)
+local function hold(seconds: number, r: any)
+	local t = 0
+	while t < seconds and not paused() do
+		t += RunService.Heartbeat:Wait()
+		draw(r)
+	end
+end
+
 local function waitFree()
 	if not paused() then
 		return
@@ -108,6 +123,7 @@ local function waitFree()
 end
 
 task.spawn(function()
+	local lastRally: any = nil
 	while true do
 		waitFree()
 		match = Rules.createMatch(Rules.FORMAT_1X15, "near", false)
@@ -142,11 +158,12 @@ task.spawn(function()
 			players = r.players
 			equipment = Rally.nextEquipment(r, nil, { near = true, far = true }) or equipment
 			show()
-			task.wait(1.2)
+			lastRally = r
+			hold(1.2, r)
 		end
 		if paused() then
 			continue
 		end
-		task.wait(4)
+		hold(4, lastRally) -- the inner loop ran at least once, so there is a last rally
 	end
 end)
