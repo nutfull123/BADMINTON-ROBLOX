@@ -1,13 +1,13 @@
 --!strict
 -- The "Play vs Bot" and "Practice with Coach" pads beside each court and the match remotes. One session (a match or
--- a practice, the same methods) per court at a time, a player in at most one: while a player plays, the court's InUse
--- attribute is set (court 1's bot exhibition steps aside) and both pads read "Court N busy".
+-- a practice, the same methods) per court at a time, a player in at most one (Courts): while a court is claimed, its
+-- InUse attribute is set (court 1's bot exhibition steps aside) and both pads read "Court N busy".
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MatchProtocol = require(Shared:WaitForChild("MatchProtocol")) :: any
 local CourtView = require(script.Parent:WaitForChild("CourtView")) :: any
+local Courts = require(script.Parent:WaitForChild("Courts")) :: any
 local MatchSession = require(script.Parent:WaitForChild("MatchSession")) :: any
 local OfficialsView = require(script.Parent:WaitForChild("OfficialsView")) :: any
 local PlayerData = require(script.Parent:WaitForChild("PlayerData")) :: any
@@ -39,15 +39,13 @@ if remotes:FindFirstChild("ProfileChanged") == nil then
 	remote("RemoteEvent", "ProfileChanged")
 end
 
--- one session per court; a player is in at most one (a match may have several, and a player who left it is dropped here)
-local sessions: { [number]: any } = {}
-local byPlayer: { [Player]: any } = {}
+-- the session per court and the player routing live in Courts (other systems start sessions there too)
 
 -- ---------- the pads, two per court: "Play vs Bot" and "Practice with Coach" ----------
 type Pad = { setBusy: (busy: boolean) -> () }
 
 -- A glowing pad with a floating label and a ProximityPrompt; `start` is called when a free court is triggered.
-local function makePad(h: any, name: string, position: Vector3, color: Color3, action: string, idleText: string, idleLabel: string, start: (player: Player) -> any, onStarted: () -> ()): Pad
+local function makePad(h: any, name: string, position: Vector3, color: Color3, action: string, idleText: string, idleLabel: string, start: (player: Player) -> any): Pad
 	local pad = Instance.new("Part")
 	pad.Name = name
 	pad.Anchored = true
@@ -78,7 +76,7 @@ local function makePad(h: any, name: string, position: Vector3, color: Color3, a
 	prompt.Parent = pad
 
 	prompt.Triggered:Connect(function(player: Player)
-		if sessions[h.court.id] ~= nil or byPlayer[player] ~= nil then
+		if Courts.sessionAt(h.court.id) ~= nil or Courts.sessionOf(player) ~= nil then
 			return -- busy, or the player is already in a match elsewhere
 		end
 		local ok, s = pcall(start, player)
@@ -89,8 +87,9 @@ local function makePad(h: any, name: string, position: Vector3, color: Color3, a
 		if s == nil then
 			return -- no living character
 		end
-		sessions[h.court.id], byPlayer[player] = s, s
-		onStarted()
+		if not Courts.claim(h.court.id, s) then
+			pcall(s.stop, "error")
+		end
 	end)
 	return {
 		setBusy = function(busy: boolean)
@@ -104,13 +103,9 @@ local function addPads(h: any)
 	local id = h.court.id
 	local pads: { Pad } = {}
 	local function setBusy(busy: boolean)
-		h.folder:SetAttribute("InUse", busy)
 		for _, p in pads do
 			p.setBusy(busy)
 		end
-	end
-	local function started()
-		setBusy(true)
 	end
 	local practice = Venue.SPOTS_M.practicePad
 	local practicePos = Vector3.new(h.court.x + practice.x * Venue.SCALE, 0.35, h.court.z + practice.z * Venue.SCALE)
@@ -127,30 +122,15 @@ local function addPads(h: any)
 			humans = { { player = player, side = "near", slot = 1 } },
 			rewards = true,
 		})
-	end, started))
+	end))
 	table.insert(pads, makePad(h, "PracticePad", practicePos, Color3.fromRGB(255, 176, 46), "Practice with Coach", "Eight drills, no score", `Practice with Coach · Court {id}`, function(player: Player): any
 		return PracticeSession.start(player, PlayerData.get(player), h) -- a profile is only needed for the racket
-	end, started))
+	end))
 	setBusy(false)
 
-	RunService.Heartbeat:Connect(function(dt: number)
-		local s = sessions[id]
-		if s == nil then
-			return
-		end
-		local stepOk, err = pcall(s.step, dt)
-		if not stepOk then -- never leave the court locked by a bug: end the session, the players keep their coins
-			warn("match step failed: " .. tostring(err))
-			pcall(s.stop, "error")
-		end
-		for p, theirs in byPlayer do
-			if theirs == s and (s.finished or not s.has(p)) then -- the session ended, or this player left it
-				byPlayer[p] = nil
-			end
-		end
-		if s.finished then
-			sessions[id] = nil
-			setBusy(false)
+	Courts.onChanged(function(courtId: number, busy: boolean)
+		if courtId == id then
+			setBusy(busy)
 		end
 	end)
 end
@@ -161,14 +141,14 @@ end
 
 -- ---------- the remotes ----------
 input.OnServerEvent:Connect(function(player: Player, seq: any, raw: any)
-	local s = byPlayer[player]
+	local s = Courts.sessionOf(player)
 	if s ~= nil then
 		s.input(player, seq, raw) -- sanitizes and checks seq itself
 	end
 end)
 
 request.OnServerInvoke = function(player: Player, req: any)
-	local s = byPlayer[player]
+	local s = Courts.sessionOf(player)
 	if s == nil then
 		return { ok = false, reason = "not in a match" }
 	end

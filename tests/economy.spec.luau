@@ -307,3 +307,69 @@ T.describe("profile", function()
 		T.eq(mutate(function(p) p.owned.firstRally = true; p.bag.main.racket = "firstRally"; p.bag.main.tension = "high" end), false) -- 29 lbs > 27
 	end)
 end)
+
+T.describe("career fields of the profile", function()
+	local function ok(f: (p: any) -> ()): boolean
+		local p: any = Economy.newProfile()
+		f(p)
+		return Economy.validProfile(p)
+	end
+	local stats: Types.Stats = { gender = "male", body = "balanced", speed = 5, power = 5, recovery = 5, stamina = 5 }
+	local function char(s: Types.Stats, earned: number): Economy.Character
+		return { name = "A", stats = s, earnedPoints = earned }
+	end
+
+	T.it("a new profile has a fresh career and no character or tournament", function()
+		local p = Economy.newProfile()
+		T.eq(p.career ~= nil and p.career.unlocked, 1)
+		T.eq(p.character == nil, true)
+		T.eq(p.tournament == nil, true)
+	end)
+
+	T.it("a save from before the career is still valid", function()
+		T.eq(ok(function(p) p.career = nil end), true)
+	end)
+
+	T.it("a character is checked against 20 + earned points", function()
+		T.eq(ok(function(p) p.character = char(stats, 0) end), true)
+		local more = table.clone(stats)
+		more.speed = 6
+		T.eq(ok(function(p) p.character = char(more, 0) end), false, "21 over a 20 budget")
+		T.eq(ok(function(p) p.character = char(more, 1) end), true, "21 within 21")
+		T.eq(ok(function(p) p.character = char(more, 21) end), false, "earned above the cap")
+		T.eq(ok(function(p) p.character = char(more, -1) end), false)
+		T.eq(ok(function(p) p.character = { name = "", stats = stats, earnedPoints = 0 } end), false)
+		T.eq(ok(function(p) p.character = { name = string.rep("a", 41), stats = stats, earnedPoints = 0 } end), false)
+		local frac = table.clone(stats)
+		frac.power = 4.5
+		T.eq(ok(function(p) p.character = char(frac, 0) end), false, "whole numbers only")
+		T.eq(ok(function(p) p.character = { name = "A", stats = { gender = "x", body = "tall", speed = 1, power = 1, recovery = 1, stamina = 1 }, earnedPoints = 0 } end), false)
+		T.eq(ok(function(p) p.character = 5 end), false)
+		T.eq(Economy.characterBudget(char(stats, 7.5)), 27.5)
+		T.eq(Economy.characterBudget(char(stats, 99)), 40)
+	end)
+
+	T.it("a tournament needs a character and a tier the career has unlocked", function()
+		local Career = require("../src/shared/Career")
+		local t = Career.createTournament("club", "MS", { name = "A", stats = stats } :: Types.TeamPlayer, 5)
+		local c = char(stats, 0)
+		T.eq(ok(function(p) p.character, p.tournament = c, t end), true)
+		T.eq(ok(function(p) p.tournament = t end), false, "no character")
+		local locked = Career.createTournament("regional", "MS", { name = "A", stats = stats } :: Types.TeamPlayer, 5)
+		T.eq(ok(function(p) p.character, p.tournament = c, locked end), false, "locked tier")
+		T.eq(ok(function(p) p.character, p.tournament, p.career = c, locked, { unlocked = 2, best = {}, current = nil } end), true)
+		T.eq(ok(function(p) p.character, p.tournament = c, { tier = "club" } end), false)
+		T.eq(ok(function(p) p.career = { unlocked = 9, best = {} } end), false)
+	end)
+
+	T.it("shop actions keep the career fields", function()
+		local p = Economy.newProfile()
+		p.character = char(stats, 2)
+		p.career = { unlocked = 3, best = { club = 3 :: number } :: { [Types.TierId]: number }, current = nil }
+		for _, r in { Economy.buy(p, "firstRally"), Economy.equip(p, "starterAttack", "spare1"), Economy.restring(p, "main", "steelcore68", "low") } do
+			T.eq(r.ok, true)
+			T.eq((r.profile.character :: Economy.Character).earnedPoints, 2)
+			T.eq((r.profile.career :: any).unlocked, 3)
+		end
+	end)
+end)

@@ -1,8 +1,11 @@
 --!strict
 -- Coins, rewards, prices and racket unlocks. Coins are a plain number, owned rackets a plain set; every
 -- function returns new values and never mutates its inputs. No saving here (R4).
+local Career = require("./Career")
+local CareerTuning = require("./CareerTuning")
 local Equipment = require("./Equipment")
 local Tuning = require("./EquipmentTuning")
+local Sim = require("./Sim")
 local Types = require("./Types")
 
 type TierId = Types.TierId
@@ -14,8 +17,19 @@ export type Owned = { [string]: boolean }
 export type Placement = "champion" | "finalist" | "out"
 export type RacketPurchase = { ok: boolean, coins: number, owned: Owned, reason: string? }
 export type Slot = "main" | "spare1" | "spare2"
+-- The career character: stats within 20 + earnedPoints (earned in career matches, capped at 20); gender and body never change.
+export type Character = { name: string, stats: Types.Stats, earnedPoints: number }
 -- purchases: recent Robux PurchaseIds already granted (bounded, see RobuxStore), so a repeated receipt never grants twice
-export type Profile = { coins: number, owned: Owned, bag: Equipment.Bag, purchases: { string } }
+-- character / career / tournament: the career (CareerFlow); a save from before it has none of them, newProfile gives career
+export type Profile = {
+	coins: number,
+	owned: Owned,
+	bag: Equipment.Bag,
+	purchases: { string },
+	character: Character?,
+	career: Types.CareerProgress?,
+	tournament: Types.Tournament?, -- the tournament being played; the career's own `current` stays nil
+}
 export type Action = { ok: boolean, reason: string?, profile: Profile }
 export type Restring = { ok: boolean, coins: number, strung: Equipment.Strung, reason: string? }
 
@@ -114,6 +128,7 @@ function Economy.newProfile(): Profile
 		owned = Economy.startingOwned(),
 		bag = { main = fresh("starterAttack"), spare1 = fresh("starterControl"), spare2 = fresh("starterSpeed") },
 		purchases = {},
+		career = Career.newCareer(),
 	}
 end
 
@@ -121,8 +136,15 @@ local function refuse(p: Profile, reason: string): Action
 	return { ok = false, reason = reason, profile = p }
 end
 
+-- a copy of p with some fields replaced (the career fields ride along)
+local function with(p: Profile, coins: number, owned: Owned, bag: Equipment.Bag): Profile
+	local out = table.clone(p)
+	out.coins, out.owned, out.bag = coins, owned, bag
+	return out
+end
+
 local function withBag(p: Profile, bag: Equipment.Bag, coins: number?): Action
-	return { ok = true, reason = nil, profile = { coins = coins or p.coins, owned = p.owned, bag = bag, purchases = p.purchases } }
+	return { ok = true, reason = nil, profile = with(p, coins or p.coins, p.owned, bag) }
 end
 
 function Economy.buy(p: Profile, id: RacketId): Action
@@ -133,7 +155,7 @@ function Economy.buy(p: Profile, id: RacketId): Action
 	if not r.ok then
 		return refuse(p, r.reason or "refused")
 	end
-	return { ok = true, reason = nil, profile = { coins = r.coins, owned = r.owned, bag = p.bag, purchases = p.purchases } }
+	return { ok = true, reason = nil, profile = with(p, r.coins, r.owned, p.bag) }
 end
 
 -- Puts an owned racket in a slot. One already in the bag swaps places and keeps its string; a new one comes
@@ -179,6 +201,37 @@ function Economy.restring(p: Profile, slot: Slot, str: StringId, tension: Tensio
 	local bag: Equipment.Bag = table.clone(p.bag)
 	bag[slot] = r.strung
 	return withBag(p, bag, r.coins)
+end
+
+-- Stat budget of a career character: 20 new points plus what its career earned (cap 20).
+function Economy.characterBudget(c: Character): number
+	return Sim.STAT_BUDGET + math.min(CareerTuning.MAX_EARNED_POINTS, math.max(0, c.earnedPoints))
+end
+
+local function isInt(x: any): boolean
+	return type(x) == "number" and x == x and x % 1 == 0 and x >= 0 and x <= 10
+end
+
+-- A saved or submitted character: a short name, whole-number stats inside the budget, earned points in range.
+function Economy.validCharacter(x: any): boolean
+	if type(x) ~= "table" or type(x.name) ~= "string" or type(x.stats) ~= "table" or type(x.earnedPoints) ~= "number" then
+		return false
+	end
+	local len = utf8.len(x.name)
+	local e = x.earnedPoints
+	if len == nil or len < 1 or len > 40 or not (e >= 0 and e <= CareerTuning.MAX_EARNED_POINTS) then
+		return false
+	end
+	local s = x.stats
+	if type(s.gender) ~= "string" or type(s.body) ~= "string" then
+		return false
+	end
+	for _, k in { "speed", "power", "recovery", "stamina" } do
+		if not isInt(s[k]) then
+			return false
+		end
+	end
+	return Sim.validateStats(s, Economy.characterBudget(x)) == nil
 end
 
 Economy.MAX_PURCHASES = 100 -- the profile keeps only this many recent PurchaseIds
@@ -230,6 +283,23 @@ function Economy.validProfile(x: any): boolean
 			or type(s.broken) ~= "boolean"
 			or s.loaner ~= nil
 		then
+			return false
+		end
+	end
+	-- the career fields: a save from before the career has none of them
+	if x.character ~= nil and not Economy.validCharacter(x.character) then
+		return false
+	end
+	local unlocked = 1
+	if x.career ~= nil then
+		local c = Career.parseCareer(x.career)
+		if c == nil then
+			return false
+		end
+		unlocked = c.unlocked
+	end
+	if x.tournament ~= nil then -- needs a character, and a tier the career has unlocked
+		if x.character == nil or Career.parseCareer({ unlocked = unlocked, best = {}, current = x.tournament }) == nil then
 			return false
 		end
 	end
