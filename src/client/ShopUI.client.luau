@@ -17,6 +17,7 @@ local CareerTuning = require(Shared:WaitForChild("CareerTuning")) :: any
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local shopAction = remotes:WaitForChild("ShopAction") :: RemoteFunction
 local profileChanged = remotes:WaitForChild("ProfileChanged") :: RemoteEvent
+local storeInfo = remotes:WaitForChild("StoreInfo", 10) :: RemoteFunction?
 
 -- ---------- theme: dark, one accent ----------
 local C = {
@@ -206,6 +207,10 @@ local selSlot = "main"
 local selString = "allcourt68"
 local selTension = "medium"
 local refresh: () -> () = function() end
+local buyWithRobux: (string) -> ()
+-- The Robux store as last sent by the server (StoreInfo "get"): nil until it answers.
+-- { restricted, rackets = { [id] = { available, price } }, box = { available, price, odds = { { id, tenths } } }? }
+local store: any = nil
 
 local function slotOf(id: string): string?
 	for _, slot in SLOTS do
@@ -223,6 +228,9 @@ local gui = make("ScreenGui", {
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, player:WaitForChild("PlayerGui"))
 
+local fetching = false
+local needsRefetch = false
+local fetchStore: () -> () = function() end
 local open = false
 local setOpen: (boolean) -> () = function() end
 
@@ -334,6 +342,31 @@ local function act(action: string, args: { [string]: any }, okMessage: string)
 	end)
 end
 
+-- Robux purchases: the server opens Roblox's purchase window (and refuses owned rackets, restricted players
+-- and ids that are not set yet); the grant arrives later through ProfileChanged.
+local storeBusy = false
+buyWithRobux = function(key: string)
+	if storeBusy or storeInfo == nil then
+		return
+	end
+	storeBusy = true
+	task.spawn(function()
+		local ok, res = pcall(function()
+			return (storeInfo :: RemoteFunction):InvokeServer("buy", key)
+		end)
+		storeBusy = false
+		if not ok or type(res) ~= "table" then
+			toast("The shop is not answering, try again", true)
+		elseif not res.ok then
+			toast(cap(tostring(res.reason or "refused")), true)
+		end
+	end)
+end
+
+local function robuxEntry(id: string): any?
+	return if store ~= nil then store.rackets[id] else nil
+end
+
 -- ---------- rackets page ----------
 local function bar(parent: Instance, name: string, v: number, text: string)
 	local row = make("Frame", { BackgroundTransparency = 1 }, parent)
@@ -413,6 +446,106 @@ for i, id in RACKET_ORDER do
 	cards[id] = { btn = btn, state = state }
 end
 
+-- ---------- the Pro Racket Box: a paid random item, so the odds are one clearly labelled Details button away ----------
+-- Hidden for players where Roblox restricts paid random items (they can still buy rackets one by one).
+local BOX_ORDER = #RACKET_ORDER * 2 + 1
+local boxHeader = label(racketList, "Pro Racket Box", 14, C.accent, Enum.Font.GothamBold, { Size = UDim2.new(1, 0, 0, HEADER_H), LayoutOrder = BOX_ORDER, Visible = false })
+local boxCard = make("Frame", { BackgroundColor3 = C.card, Size = UDim2.new(1, 0, 0, CARD_H), LayoutOrder = BOX_ORDER + 1, Visible = false }, racketList)
+corner(boxCard, 10)
+stroke(boxCard, C.line, 1)
+padding(boxCard, PAD)
+local boxInfo = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -270, 1, 0) }, boxCard)
+label(boxInfo, "Pro Racket Box", 17, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, 0, 0, 22) })
+label(boxInfo, "One random national or masters racket you do not own yet.", 13, C.muted, nil, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 16) })
+local boxState = label(boxInfo, "", 13, C.muted, Enum.Font.GothamMedium, {
+	Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 0, 32), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top,
+})
+local boxBtns = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.new(0, 264, 0, BUTTON_H) }, boxCard)
+make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, boxBtns)
+local oddsLayer: any = nil
+local boxDetailsBtn = button(boxBtns, "Details", function()
+	oddsLayer.Visible = true
+end, { Size = UDim2.fromOffset(96, BUTTON_H), LayoutOrder = 1 }) -- before the buy button, always
+local boxBuyBtn = button(boxBtns, "Buy", function()
+	buyWithRobux("box")
+end, { Size = UDim2.fromOffset(162, BUTTON_H), LayoutOrder = 2 })
+setPrimary(boxBuyBtn, true)
+
+-- the odds window: every racket still in the box with its percentage, adding up to exactly 100%
+oddsLayer = make("TextButton", {
+	Text = "", AutoButtonColor = false, BackgroundColor3 = C.dim, BackgroundTransparency = 0.2, Size = UDim2.fromScale(1, 1),
+	Visible = false, ZIndex = 5,
+}, panel)
+oddsLayer.Activated:Connect(function()
+	oddsLayer.Visible = false
+end)
+local oddsBox = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0.9, 0, 0.9, 0), BackgroundColor3 = C.card, Active = true,
+}, oddsLayer)
+make("UISizeConstraint", { MaxSize = Vector2.new(440, 420) }, oddsBox)
+corner(oddsBox, 12)
+stroke(oddsBox, C.line, 1)
+padding(oddsBox, PAD)
+label(oddsBox, "Pro Racket Box: odds", 17, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, -(BUTTON_H + 8), 0, 24) })
+button(oddsBox, "X", function()
+	oddsLayer.Visible = false
+end, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(BUTTON_H, BUTTON_H), TextSize = 18 })
+local oddsList = scroller(oddsBox, { Position = UDim2.fromOffset(0, BUTTON_H + 8), Size = UDim2.new(1, 0, 1, -(BUTTON_H + 8 + 62)) })
+local oddsNote = label(oddsBox, "", 12, C.muted, nil, {
+	AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 56), TextWrapped = true, TextTruncate = Enum.TextTruncate.None,
+	TextYAlignment = Enum.TextYAlignment.Bottom,
+})
+local oddsRows: { any } = {}
+
+local function pct(tenths: number): string
+	return string.format("%.1f%%", tenths / 10)
+end
+
+local function refreshBox()
+	local box = if store ~= nil and not store.restricted then store.box else nil
+	boxHeader.Visible = box ~= nil
+	boxCard.Visible = box ~= nil
+	if box == nil then
+		oddsLayer.Visible = false
+		return
+	end
+	local odds: { any } = box.odds
+	for _, row in oddsRows do
+		row:Destroy()
+	end
+	table.clear(oddsRows)
+	local total = 0
+	for i, o in odds do
+		total += o.tenths
+		local r = Tuning.RACKETS[o.id]
+		local row = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = i }, oddsList)
+		label(row, `{r.name} ({cap(tostring(r.tier))})`, 14, C.text, nil, { Size = UDim2.new(0.7, 0, 1, 0) })
+		label(row, pct(o.tenths), 14, C.accent, Enum.Font.GothamBold, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.28, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Right })
+		table.insert(oddsRows, row)
+	end
+	local totalRow = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = #odds + 1 }, oddsList)
+	label(totalRow, "Total", 14, C.muted, Enum.Font.GothamBold, { Size = UDim2.new(0.7, 0, 1, 0) })
+	label(totalRow, pct(total), 14, C.muted, Enum.Font.GothamBold, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.28, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Right })
+	table.insert(oddsRows, totalRow)
+	oddsNote.Text = "You get one racket from this list. Only rackets you do not own are in it, so the odds change as you collect them. Percentages are rounded to 0.1% so the list adds up to exactly 100%."
+	if #odds == 0 then
+		boxState.Text = "You own them all."
+		boxBuyBtn.inst.Text = "You own them all"
+		setEnabled(boxBuyBtn, false)
+		setEnabled(boxDetailsBtn, false)
+		return
+	end
+	setEnabled(boxDetailsBtn, true)
+	boxState.Text = "Random: tap Details for each racket's exact odds before you buy."
+	if not box.available then
+		boxBuyBtn.inst.Text = "Coming soon"
+		setEnabled(boxBuyBtn, false)
+	else
+		boxBuyBtn.inst.Text = if box.price ~= nil then `Buy for R$ {commas(box.price)}` else "Buy"
+		setEnabled(boxBuyBtn, true)
+	end
+end
+
 -- the detail strip under the list: what is selected, and Buy / Equip
 local footer = make("Frame", {
 	AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 60), BackgroundColor3 = C.card,
@@ -420,13 +553,18 @@ local footer = make("Frame", {
 corner(footer, 10)
 stroke(footer, C.line, 1)
 make("UIPadding", { PaddingLeft = UDim.new(0, PAD), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, footer)
-local footName = label(footer, "", 16, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, -420, 0, 20) })
-local footNote = label(footer, "", 12, C.muted, nil, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, -420, 0, 22) })
-local footBtns = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 408, 1, 0) }, footer)
+local footName = label(footer, "", 16, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, -474, 0, 20) })
+local footNote = label(footer, "", 12, C.muted, nil, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, -474, 0, 22) })
+local footBtns = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 462, 1, 0) }, footer)
 make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 6) }, footBtns)
 local buyBtn = button(footBtns, "Buy", function()
-	act("buy", { racketId = selRacket }, `Bought {Tuning.RACKETS[selRacket].name}`)
-end, { Size = UDim2.fromOffset(96, BUTTON_H) })
+	local r = Tuning.RACKETS[selRacket]
+	if r.robux then
+		buyWithRobux(selRacket)
+	else
+		act("buy", { racketId = selRacket }, `Bought {r.name}`)
+	end
+end, { Size = UDim2.fromOffset(150, BUTTON_H) })
 setPrimary(buyBtn, true)
 local equipBtns: { [string]: Btn } = {}
 for _, slot in SLOTS do
@@ -446,7 +584,9 @@ local function refreshRackets()
 			c.state.Text = "Owned"
 			c.state.TextColor3 = C.text
 		elseif r.robux then
-			c.state.Text = `Win the {unlockTier[id] or "tournament"} or get with Robux (coming soon)`
+			local e = robuxEntry(id)
+			local how = if e ~= nil and e.available then (if e.price ~= nil then `buy for R$ {commas(e.price)}` else "buy with Robux") else "Robux: coming soon"
+			c.state.Text = `Win the {unlockTier[id] or "tournament"} or {how}`
 			c.state.TextColor3 = C.muted
 		else
 			c.state.Text = `Win the {unlockTier[id] or "tournament"} to unlock, or buy for {r.price}`
@@ -461,9 +601,11 @@ local function refreshRackets()
 		buyBtn.inst.Text = "Owned"
 		setEnabled(buyBtn, false)
 	elseif r.robux then
-		footNote.Text = `Win the {unlockTier[selRacket] or "tournament"} or get with Robux (coming soon).`
-		buyBtn.inst.Text = "Robux soon"
-		setEnabled(buyBtn, false)
+		local e = robuxEntry(selRacket)
+		local live = e ~= nil and e.available
+		footNote.Text = if live then `Win the {unlockTier[selRacket] or "tournament"} or buy it with Robux.` else `Win the {unlockTier[selRacket] or "tournament"}. Robux: coming soon.`
+		buyBtn.inst.Text = if not live then "Coming soon" elseif e.price ~= nil then `Buy for R$ {commas(e.price)}` else "Buy with Robux"
+		setEnabled(buyBtn, live)
 	elseif r.price == nil then
 		footNote.Text = "Not for sale."
 		buyBtn.inst.Text = "Buy"
@@ -582,12 +724,17 @@ refresh = function()
 	end
 	coinLabel.Text = `{commas(profile.coins)} coins`
 	refreshRackets()
+	refreshBox()
 	refreshStrings()
 end
 
 local function onCloseKey(_name: string, state: Enum.UserInputState, _input: InputObject): Enum.ContextActionResult
 	if state == Enum.UserInputState.Begin then
-		setOpen(false)
+		if oddsLayer.Visible then
+			oddsLayer.Visible = false -- Escape closes the odds first
+		else
+			setOpen(false)
+		end
 		return Enum.ContextActionResult.Sink
 	end
 	return Enum.ContextActionResult.Pass
@@ -612,7 +759,9 @@ setOpen = function(v: boolean)
 			GuiService.SelectedObject = closeBtn.inst
 		end
 		refresh()
+		fetchStore()
 	else
+		oddsLayer.Visible = false
 		ContextActionService:UnbindAction("CloseShop")
 		GuiService.SelectedObject = nil
 		tweenTo(openScale, { Scale = 0.92 }, 0.12)
@@ -628,8 +777,43 @@ end
 showTab("rackets")
 selectRacket(RACKET_ORDER[1])
 
+fetchStore = function()
+	if storeInfo == nil then
+		return
+	end
+	if fetching then
+		needsRefetch = true -- ask again when this one answers, so the odds never stay stale
+		return
+	end
+	fetching = true
+	needsRefetch = false
+	task.spawn(function()
+		local ok, res = pcall(function()
+			return (storeInfo :: RemoteFunction):InvokeServer("get")
+		end)
+		fetching = false
+		if ok and type(res) == "table" and res.ok and type(res.info) == "table" then
+			store = res.info
+			refresh()
+		end
+		if needsRefetch then
+			fetchStore()
+		end
+	end)
+end
+
+-- a racket that arrives through ProfileChanged and was not owned before came from a purchase (or a tournament)
 profileChanged.OnClientEvent:Connect(function(p: any)
+	local before = profile
 	profile = p
+	if before ~= nil then
+		for id, r in Tuning.RACKETS do
+			if r.robux and p.owned[id] and not before.owned[id] then
+				toast(`You got {r.name}!`, false)
+			end
+		end
+		fetchStore() -- the box odds follow what is owned
+	end
 	refresh()
 end)
 task.spawn(function()
@@ -640,6 +824,7 @@ task.spawn(function()
 		profile = res.profile
 		refresh()
 	end
+	fetchStore()
 end)
 
 -- agy's building: any ProximityPrompt named OpenShop under workspace.RacketShop (it may appear late, so look
