@@ -7,8 +7,12 @@ local Snapshot = {}
 Snapshot.REMOTE = "CourtSnapshot" -- UnreliableRemoteEvent in ReplicatedStorage.Remotes, server -> all clients
 Snapshot.SEND_HZ = 30
 Snapshot.MAX_PLAYERS = 4
+-- CollectionService tags on the server-moved parts a client draws from snapshots (attributes: Court = id;
+-- actors also Index = player index in the snapshot and Kind = "body" | "racket"). Human players are found by userId.
+Snapshot.TAG_SHUTTLE = "SnapShuttle"
+Snapshot.TAG_ACTOR = "SnapActor"
 
-export type Player = { x: number, y: number, z: number, facing: number, rx: number, ry: number, rz: number } -- feet, facing, racket head
+export type Player = { userId: number, x: number, y: number, z: number, facing: number, rx: number, ry: number, rz: number } -- 0 = bot; feet, facing, racket head
 export type Snap = {
 	court: number, -- Venue court id
 	seq: number, -- 0..65535, wraps
@@ -21,7 +25,7 @@ export type Snap = {
 }
 
 local HEADER = 1 + 2 + 8 + 1 + 6 * 4 + 4 + 1 -- court u8, seq u16, t f64, visible u8, 6 x f32, drag f32, count u8
-local PER_PLAYER = 7 * 4
+local PER_PLAYER = 8 + 7 * 4
 
 function Snapshot.size(playerCount: number): number
 	return HEADER + PER_PLAYER * playerCount
@@ -43,6 +47,8 @@ function Snapshot.encode(s: Snap): buffer
 	o += 1
 	for i = 1, n do
 		local p = s.players[i]
+		buffer.writef64(b, o, p.userId)
+		o += 8
 		for _, v in { p.x, p.y, p.z, p.facing, p.rx, p.ry, p.rz } do
 			buffer.writef32(b, o, v)
 			o += 4
@@ -69,12 +75,14 @@ function Snapshot.decode(b: any): Snap?
 	end
 	local players: { Player } = {}
 	for i = 1, n do
+		local userId = buffer.readf64(b, o)
+		o += 8
 		local v: { number } = {}
 		for k = 1, 7 do
 			v[k] = buffer.readf32(b, o)
 			o += 4
 		end
-		players[i] = { x = v[1], y = v[2], z = v[3], facing = v[4], rx = v[5], ry = v[6], rz = v[7] }
+		players[i] = { userId = userId, x = v[1], y = v[2], z = v[3], facing = v[4], rx = v[5], ry = v[6], rz = v[7] }
 	end
 	return {
 		court = buffer.readu8(b, 0),

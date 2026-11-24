@@ -5,7 +5,7 @@ local S = require("../src/shared/Snapshot")
 local function sample(n: number): S.Snap
 	local players: { S.Player } = {}
 	for i = 1, n do
-		table.insert(players, { x = i, y = 0.25, z = -i, facing = 0.5, rx = 0.1, ry = 2, rz = -0.3 })
+		table.insert(players, { userId = if i == 1 then 123456789012 else 0, x = i, y = 0.25, z = -i, facing = 0.5, rx = 0.1, ry = 2, rz = -0.3 })
 	end
 	return { court = 3, seq = 65535, t = 1234.5678, shuttleVisible = true, sx = 1.5, sy = 2.25, sz = -3, vx = 10, vy = -4, vz = 25, drag = 1.15, players = players }
 end
@@ -24,6 +24,8 @@ T.describe("Snapshot", function()
 		T.eq(#d.players, 4)
 		T.near(d.players[4].z, -4, 1e-6)
 		T.near(d.players[2].ry, 2, 1e-6)
+		T.eq(d.players[1].userId, 123456789012)
+		T.eq(d.players[2].userId, 0)
 	end)
 	T.it("rejects garbage and wrong lengths", function()
 		T.eq(S.decode(nil), nil)
