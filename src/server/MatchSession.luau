@@ -537,7 +537,7 @@ function MatchSession.start(player: Player, profile: any, court: any): Session?
 		end,
 		challenge = function(): (boolean, string?)
 			local p = pending
-			if p == nil or not p.challengeable then
+			if session.finished or p == nil or not p.challengeable then
 				return false, "nothing to challenge"
 			end
 			startReview("near")

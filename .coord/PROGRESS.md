@@ -2,11 +2,12 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [sonnet] W1 officials and VAR in matches — src/server/{MatchSession,Match.server,BotDemo.server,CourtView,OfficialsView}.luau, src/client/{MatchHud,Review}.client.luau, MatchProtocol (additive) — started 2026-11-24
 
 ## Waiting on the owner
 
 ## Done
+- [sonnet] W1 officials on every court (umpire calls with captions, line judges whose calls decide points, VAR challenges with a 3 s top-down review, coach figure), per-corner HUD scaling; reviewed by agy; lead fixed two review points (no challenge after the match ends, FOV restore) — 2026-11-24
+- [agy] V3 polish (doorway z-fight, light hangers, sign, stand steps); reviewed by Sonnet — 2026-11-24
 - [sonnet] V1 four courts with a match per court, physical scoreboards, compact HUD; [sonnet] V2 umpire calls, line judges with near-line error, VAR challenges, coach drills (pure); [agy] V3 indoor arena dome; reviewed crosswise — 2026-11-24
 - [sonnet] M1 match server (Play vs Bot pad, authoritative 1x15 vs medium bot, avatar and racket driven by the sim, bag wear saved, coins) and M2 match client (InputMap port with tests, keyboard/mouse/gamepad/touch, match camera, HUD and result card); reviewed together by agy — 2026-11-24
 - [agy] D1 player saves with ProfileStore (session lock, validProfile reset with a log, Studio fallback), PlayerData.onLoaded for the shop; reviewed by Sonnet — 2026-11-24

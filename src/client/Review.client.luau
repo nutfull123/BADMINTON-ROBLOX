@@ -139,7 +139,9 @@ local function run(msg: any)
 		cleanup = nil
 		changed:Disconnect()
 		RunService:UnbindFromRenderStep(STEP_NAME)
-		camera.FieldOfView = savedFov
+		if camera.FieldOfView == FOV then -- the match may have ended (and restored the camera) during the review
+			camera.FieldOfView = savedFov
+		end
 		ring:Destroy()
 		gui:Destroy()
 		if line ~= nil and line.Parent ~= nil and lineColor ~= nil and lineMaterial ~= nil then
