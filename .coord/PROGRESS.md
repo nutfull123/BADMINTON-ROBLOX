@@ -2,13 +2,13 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [agy] K1 ranking and matchmaker (pure) — src/shared/{Ranking,Matchmaker}.luau, tests/{ranking,matchmaker}.spec.luau — started 2026-11-24
 - [sonnet] C1 career mode — src/server/{Courts,Match.server,Career.server}.luau, src/client/CareerUI.client.luau, src/shared/{Economy,CareerFlow}.luau, tests/{economy,careerflow}.spec.luau — started 2026-11-24
 
 ## Waiting on the owner
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [agy] K1 pure ranking (Elo with placement, tiers) and matchmaker (widening gap, parties kept together); reviewed by Sonnet — 2026-11-24
 - [agy] L1 pure court lobby (seats, host, ready, modes, countdown, MatchSession seats); reviewed by opencode — 2026-11-24
 - [sonnet] M3 general match sessions (1-4 humans, doubles, options, leaver replaced by a bot), shared Avatar module, 30 Hz snapshot broadcast; reviewed by agy with the renderer integration — 2026-11-24
 - [agy] O1 smooth client rendering from snapshots (interpolation 100 ms behind, capped extrapolation); reviewed by opencode — 2026-11-24
@@ -42,6 +42,7 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
+- Matchmaker: thin tests (2v2 widening, cap, tie-break, modes never mixed); duo rating must be the party mean (xK1)
 - Practice: ~150 lines of avatar/racket code duplicated from MatchSession (extract a shared module); serve drill has no timeout; practice reseeds the shared RNG (xW2 JUDGEMENT)
 - Venue polish: HUD UIScale pushes the top-right buttons inward on small phones; arena floor and shop plaza z-fight at the doorway; light rails need hangers; canopy hides the arena sign; exhibition one-frame flicker; officials error-rate test uses unseeded random
 - Match: exhibition hides up to 4 s late; avatar stays anchored 3.5 s after the result card; HUD needs a UIScale for 568 px phones; no toast after "New shuttle"; server-moved parts may look choppy (client interpolation if so); welded racket vs sim racketHead may not line up (xM JUDGEMENT)
