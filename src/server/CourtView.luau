@@ -3,9 +3,11 @@
 -- time and shared by the bot exhibition (BotDemo) and the player's matches (MatchSession). Each court is a folder
 -- workspace.Courts.<name>; a handle offsets sim metres to that court's world studs. Metres -> studs with SCALE, so a
 -- default R15 avatar (about 5.2 studs tall) stands as a 1.75 m player on a real-size court. The dome floor is y = 0.
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local Physics = require(Shared:WaitForChild("Physics")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
 
@@ -189,6 +191,8 @@ function CourtView.build(court: Court): Handle
 
 	local shuttle = part(folder, "Shuttle", Vector3.new(0.3, 0.3, 0.3), CFrame.new(), white, Enum.Material.Neon)
 	shuttle.Shape = Enum.PartType.Ball
+	shuttle:SetAttribute("Court", court.id) -- the client renderer draws this shuttle from snapshots
+	CollectionService:AddTag(shuttle, Snapshot.TAG_SHUTTLE)
 	local trail = Instance.new("Trail")
 	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 	a0.Position, a1.Position = Vector3.new(0, 0.1, 0), Vector3.new(0, -0.1, 0)
