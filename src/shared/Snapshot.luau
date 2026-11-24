@@ -1,0 +1,97 @@
+--!strict
+-- Lead contract: the compact court snapshot the server broadcasts so clients can draw the shuttle and the players
+-- smoothly (Roblox replicates part CFrames at about 20 Hz). Positions are in sim metres, court-relative.
+-- Sent over an UnreliableRemoteEvent (payload limit 1000 bytes): one buffer per court per send.
+local Snapshot = {}
+
+Snapshot.REMOTE = "CourtSnapshot" -- UnreliableRemoteEvent in ReplicatedStorage.Remotes, server -> all clients
+Snapshot.SEND_HZ = 30
+Snapshot.MAX_PLAYERS = 4
+
+export type Player = { x: number, y: number, z: number, facing: number, rx: number, ry: number, rz: number } -- feet, facing, racket head
+export type Snap = {
+	court: number, -- Venue court id
+	seq: number, -- 0..65535, wraps
+	t: number, -- server time in seconds (workspace:GetServerTimeNow())
+	shuttleVisible: boolean,
+	sx: number, sy: number, sz: number, -- shuttle position
+	vx: number, vy: number, vz: number, -- shuttle velocity
+	drag: number, -- shuttle drag multiplier (1 = new)
+	players: { Player },
+}
+
+local HEADER = 1 + 2 + 8 + 1 + 6 * 4 + 4 + 1 -- court u8, seq u16, t f64, visible u8, 6 x f32, drag f32, count u8
+local PER_PLAYER = 7 * 4
+
+function Snapshot.size(playerCount: number): number
+	return HEADER + PER_PLAYER * playerCount
+end
+
+function Snapshot.encode(s: Snap): buffer
+	local n = math.min(#s.players, Snapshot.MAX_PLAYERS)
+	local b = buffer.create(Snapshot.size(n))
+	buffer.writeu8(b, 0, s.court)
+	buffer.writeu16(b, 1, s.seq % 65536)
+	buffer.writef64(b, 3, s.t)
+	buffer.writeu8(b, 11, if s.shuttleVisible then 1 else 0)
+	local o = 12
+	for _, v in { s.sx, s.sy, s.sz, s.vx, s.vy, s.vz, s.drag } do
+		buffer.writef32(b, o, v)
+		o += 4
+	end
+	buffer.writeu8(b, o, n)
+	o += 1
+	for i = 1, n do
+		local p = s.players[i]
+		for _, v in { p.x, p.y, p.z, p.facing, p.rx, p.ry, p.rz } do
+			buffer.writef32(b, o, v)
+			o += 4
+		end
+	end
+	return b
+end
+
+-- Untrusted input on the client side too (it only ever comes from the server, but never error on a bad buffer).
+function Snapshot.decode(b: any): Snap?
+	if typeof(b) ~= "buffer" or buffer.len(b) < HEADER then
+		return nil
+	end
+	local o = 12
+	local f: { number } = {}
+	for i = 1, 7 do
+		f[i] = buffer.readf32(b, o)
+		o += 4
+	end
+	local n = buffer.readu8(b, o)
+	o += 1
+	if n > Snapshot.MAX_PLAYERS or buffer.len(b) ~= Snapshot.size(n) then
+		return nil
+	end
+	local players: { Player } = {}
+	for i = 1, n do
+		local v: { number } = {}
+		for k = 1, 7 do
+			v[k] = buffer.readf32(b, o)
+			o += 4
+		end
+		players[i] = { x = v[1], y = v[2], z = v[3], facing = v[4], rx = v[5], ry = v[6], rz = v[7] }
+	end
+	return {
+		court = buffer.readu8(b, 0),
+		seq = buffer.readu16(b, 1),
+		t = buffer.readf64(b, 3),
+		shuttleVisible = buffer.readu8(b, 11) == 1,
+		sx = f[1], sy = f[2], sz = f[3],
+		vx = f[4], vy = f[5], vz = f[6],
+		drag = f[7],
+		players = players,
+	}
+end
+
+-- True when seq a is newer than b, allowing for the u16 wrap.
+function Snapshot.newer(a: number, b: number): boolean
+	local d = (a - b) % 65536
+	return d ~= 0 and d < 32768
+end
+
+return Snapshot
