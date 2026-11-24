@@ -268,3 +268,93 @@ Run in `/Users/knimf/BADMINTON-ROBLOX-wt/agy` (clean tree, head `9f27918`) with 
 - Merge base with main touches none of the O1 files, so a merge is conflict-free.
 
 APPROVE 9f27918
+
+# L1 — agent/agy at 4343ea5 (reviewer: opencode)
+
+Pure court lobby: `src/shared/Lobby.luau` (immutable state machine: seats, host, host-only settings, start
+conditions per mode, 5 s countdown, `MatchOpts` output) and `tests/lobby.spec.luau`. Reviewed against
+`.orchestra/briefs/L1.md` and `src/server/MatchSession.luau`'s `start(opts)`/`Options` validation.
+
+## Standards
+
+- Scope: `git diff --stat main...agent/agy` is exactly the two owned files (`Lobby.luau` +381,
+  `tests/lobby.spec.luau` +267); no server/client/shared file is touched.
+- `--!strict` on line 1 of both files; `Lobby.luau` requires only `./Rules` and `./Types` (both pure), no `game`,
+  `Instance`, service or Roblox type is used, so it runs in Lune unchanged.
+- No input mutation: every action clones (`cloneSeats` 69-75, `cloneSettings` 77-79, `table.clone(state.order)`) and
+  returns a fresh `State`; failures return the input `state` by identity (`fail`, 99-101), which the tests assert
+  (`tests/lobby.spec.luau:24,29,34,93`). `tests/lobby.spec.luau:235-266` walks eight successive states and checks the
+  originals; I could not find a path that mutates a caller's table.
+- No deprecated APIs (nothing Roblox or time-based; `tick` takes `dt` instead of reading a clock), no debug leftovers,
+  no magic numbers beyond the documented `COUNTDOWN_SECONDS`/format table.
+
+Findings:
+- `src/shared/Lobby.luau:149-165` - JUDGEMENT - `matchOpts` returns `format = FORMATS[state.settings.format]`, i.e. the
+  shared `Rules.FORMAT_3X21`-style table by reference: the wiring layer (or a HUD) mutating `opts.format` would corrupt
+  the global tuning constants. A two-field copy (`pointsToWin`, `deuceAt`, `cap`, `gamesToWin`) or `table.clone` keeps
+  the output as pure as the state.
+- `src/shared/Lobby.luau:200-207,227-234,263-270,286-293,342-349,360-377` - JUDGEMENT - the same six-field `State`
+  constructor (`settings = cloneSettings(...)`, `hostId`, `order = table.clone(...)`, `seats`, `countdown`, `started`) is
+  written out in six places; a field added to `State` needs six consistent edits and the `countdown`/`started` defaults
+  are implicit. A `with(state, patch)` helper would remove the duplication.
+- `src/shared/Lobby.luau:320-340` - JUDGEMENT - the mode-change re-seat silently reassigns players whose seat no longer
+  exists to "the first free seat", which can move a player to the *other side* (near 2 -> far 1 when switching
+  2v2 -> 1v1) with no flag or reason; the caller cannot warn the player, and `order` still lists them as if nothing
+  happened. `setSettings` could return the moves (or refuse and ask players to switch themselves).
+- `src/shared/Lobby.luau:13,18,50-51` - JUDGEMENT - `FormatId`/`Mode`/`BotLevel` are string unions but `matchOpts`
+  indexes `FORMATS[state.settings.format]` and returns `format: MatchConfig` without a nil guard; safe today because
+  `create` and `setSettings` are the only producers, but a hand-built `State` (`:: any`) from the wiring layer yields a
+  nil `format` in the opts instead of an error.
+
+## Spec
+
+- **Seats and joining (OK):** canonical order near 1, far 1, near 2, far 2 (`makeSeats`, 57-67); `join` with an explicit
+  seat rejects unknown/taken seats and a duplicate user (`167-193`), auto-seat takes the first free one, and 1v1 lobbies
+  have no slot-2 seat at all so slot 2 is rejected there (tested `tests/lobby.spec.luau:31-44`). `switchSeat` rejects an
+  occupied/same seat, moves the player and clears readiness (`238-272`, tested 47-67).
+- **Host (OK):** first joiner becomes host (`202`), non-host leave keeps the host, host leave passes to `order[1]`, last
+  leave clears it (`211-236`, tested 71-94); only the host can change settings (`306-308`, tested 101-104).
+- **Settings (OK):** mode/format/bot level validated against the `Rules` formats (`309-318`), 2v2 -> 1v1 refused while
+  more players than seats remain (`315-318`, tested 118-120), re-seat into surviving seats otherwise (tested 122-126).
+- **Start conditions (OK):** `canStart` requires every seated human ready plus exactly 1+1 for 1v1, 2+2 for 2v2 and at
+  least one human per side for `2v2_bots` (`122-147`, tested 131-183); `started` short-circuits, and no action that adds
+  or clears ready can reach `canStart` without passing through `setReady`, so the countdown cannot start invisibly.
+- **Countdown (OK):** 5 s (`42`), armed only by the ready toggle that first satisfies `canStart` (`286-298`), cancelled by
+  unready, leave, join, switch and settings change (`205,232,268,347`), decremented by `tick` and launched at zero with
+  `started = true` (`353-379`); tested end to end (185-232).
+- **Opts output (brief-compliant):** `join`/`tick` never produce more than one seat per distinct user and never more than
+  `maxPlayers` (`315-318`), so `humans` is unique and 1-4; in 1v1 the only seat is slot 1, so "slot 2 only in doubles"
+  holds. `doubles = mode ~= "1v1"` (`53-55,160`) and `format` is a real `Rules` format, `botLevel` a valid level, all
+  matching `MatchSession.start`'s expectations (`MatchSession.luau:139-155,170`).
+- **Mergeability:** merge base `104eada`; main since then touches none of these paths, so this branch merges cleanly.
+
+Findings:
+- `src/shared/Lobby.luau:32-38` vs `src/server/MatchSession.luau:44-54,151` - JUDGEMENT - the seat shape is
+  `{ userId, side, slot }` as the brief specifies, but `start(opts)` consumes `{ player: Player, side, slot }` and keys
+  `seenPlayer` by `spec.player` and builds the actors folder from `opts.humans[1].player.Name`; the wiring task must map
+  userId -> Player (and reject a player who left between lobby and launch) - that conversion is outside this task and
+  untested here, worth an explicit integration test when the courts are wired.
+- `src/shared/Lobby.luau:342-349` - JUDGEMENT - any settings change, even format-only, clears every `ready` and cancels
+  a running countdown; a host fixing a typo in the format silently un-readies all four players. Documented in the comment,
+  but the brief only asks for unready/leave to cancel.
+- `src/shared/Lobby.luau:320-340` - JUDGEMENT - the silent side swap on 2v2 -> 1v1 described in Standards: a near-side
+  pair can be split across the net without either player acting, which the spec's "switch seat" only ever does on request.
+- `tests/lobby.spec.luau:47-67,96-127` - JUDGEMENT - the "invalid action returns the same state plus a reason" rule is
+  asserted for duplicate/taken/full/not-in-lobby, but not for an unknown seat ref (e.g. `{ side = "near", slot = 9 }`),
+  `matchOpts` before `canStart` (nil), or `tick` on an idle/started state (no-op); those branches are currently only
+  reached by code review, and a regression there would not fail a test.
+- `src/shared/Lobby.luau:233` - JUDGEMENT - `leave` copies `started = state.started`, so a leave after launch returns a
+  started lobby with one fewer seat and a possible host handover, but nothing in the result tells the caller the live
+  match must drop that player; harmless for the pure model (the courts own the live session), worth documenting when it
+  is wired.
+
+## Checks
+
+Run in `/Users/knimf/BADMINTON-ROBLOX-wt/agy` (clean tree, head `4343ea5`) with `~/.local/bin` on `PATH`:
+- `lune run tests/run`: `Tests: 335 passed, 0 failed`
+- `luau-lsp analyze src/shared tests`: exit 0, no errors (only the usual "no definitions file" Roblox-platform warning)
+- `rojo build -o /tmp/xl1.rbxl`: built OK (`/tmp/xl1.rbxl` deleted)
+- `git status --short` after the checks: clean
+- Merge base with main touches none of the two files, so a merge is conflict-free.
+
+APPROVE 4343ea5
