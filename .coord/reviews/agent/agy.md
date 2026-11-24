@@ -151,3 +151,120 @@ APPROVE 1e8dd5c
 - The design bullets (same-server play first, client interpolation, MemoryStore queues, room codes with TTL, ProfileStore + OrderedDataStore ranking) are adopted as the plan.
 
 APPROVE 9eb8c15
+
+# O1 — agent/agy at 9f27918 (reviewer: opencode)
+
+Client-side smooth rendering from court snapshots: `CourtRender.client.luau` (tagged-part/human overrides on
+`RenderStepped`) and `Interp.luau` (pure buffer, interpolation, bounded extrapolation), tested by `tests/interp.spec.luau`.
+Checked against `.orchestra/briefs/O1.md`, the `src/shared/Snapshot.luau` contract (not judged) and
+`src/server/CourtView.luau`'s `v3`/`yawFor` conversion.
+
+## Standards
+
+- Scope: `git diff --stat main...agent/agy` touches exactly the three owned files (`src/client/CourtRender.client.luau` +132,
+  `src/shared/Interp.luau` +235, `tests/interp.spec.luau` +157); `Snapshot.luau`, server files and other worktrees are untouched.
+- `--!strict` on line 1 of all three files. `Interp.luau` is pure Luau (requires only `./Physics` and `./Snapshot`; `math`/`table`
+  only, no `game`/`Instance`/services), and `CourtRender` is a `.client.luau` LocalScript under the Rojo client mapping.
+- No deprecated APIs: `CollectionService:GetTagged/GetInstanceAddedSignal/GetInstanceRemovedSignal`,
+  `RunService.RenderStepped`, `workspace:GetServerTimeNow`, `UnreliableRemoteEvent` (`IsA`), `table.create/clear/insert/remove`,
+  `players:GetPlayerByUserId`. `Physics.stepShuttle(state, dt)` takes a `drag` field and does not mutate its input
+  (`Physics.luau:42-72`, verified), so extrapolating from a buffered snapshot every frame is safe.
+- No debug leftovers, no dead code; the tuning numbers are named module constants with comments.
+
+Findings:
+- `src/client/CourtRender.client.luau:10-13` - JUDGEMENT - every shared module, including the `Snapshot` contract and `Interp`,
+  is required with `:: any`, so the renderer's use of `Pose`/`Player` fields and of the contract's constants is unchecked
+  while `Interp.luau` exports real types - a mismatched field (`p.rz` for `p.ry`), a renamed contract field or a changed
+  attribute name only fails at runtime, in a file that is all contract plumbing.
+- `src/client/CourtRender.client.luau:16` - JUDGEMENT - `BOT_HALF_HEIGHT = 0.875 * SCALE` re-derives the actor body offset
+  that `CourtView.drawActor` owns (`CourtView.luau:236`); `CourtView` is server-only so it cannot be required here, but the
+  number now lives in two files and a body-size change there silently floats or sinks every bot body.
+- `src/client/CourtRender.client.luau:22-38` - JUDGEMENT - `trackTag`'s Added/Removed connections live for the client's
+  lifetime and entries are only dropped on `Destroy`; a part reparented out of the DataModel (`Parent == nil`) is skipped by
+  `applyPose` but stays strongly referenced in the set. Bounded by the tagged part count, so it does not leak in practice, but
+  an `AncestryChanged`/weak-table trim would make the sets exact.
+- `src/client/CourtRender.client.luau:18` + `49-97` - JUDGEMENT - the comment claims "zero per-frame allocations", but
+  `Interp.sample` allocates a `Pose` plus a `players` table (and `copyPlayer` tables for held/extrapolated players) every frame
+  per court, and `applyPose` reads up to two attributes per tagged part per court. Bounded churn with no growing table is not a
+  leak, but the comment is wrong and a per-court part index plus one reused pose table would make it true.
+- `src/shared/Interp.luau:68,76-80` - JUDGEMENT - the "server clock jumped back (e.g. session reset): start fresh" branch is
+  unreachable for the realistic reset: a new session's lower `seq` is rejected at line 68 before line 76 is reached, and even
+  when it runs it keeps `lastSeq`, so the buffer and the ordering state disagree afterwards. See the Spec finding for the
+  integration consequence; the recovery should be one `reset(buf)` that clears `snaps` *and* `lastSeq`.
+- `src/shared/Interp.luau:97-116,168-196,215-235` - JUDGEMENT - the eight-field player table is spelled out four times
+  (`copyPlayer`, interpolation, extrapolation), so a field added to `Snapshot.Player` needs four edits and a missed one is a
+  silent nil; a `copyPlayer`/`lerpPlayer`/`extrapPlayer` trio would centralise it.
+
+## Spec
+
+Verified (all HARD items clean):
+
+- **Ordering:** `Interp.push` (`Interp.luau:67-91`) drops nil/older/duplicate snapshots per court via `Snapshot.newer`, which
+  implements the u16 half-range wrap; the test covers 65534 -> 0 and duplicates (`tests/interp.spec.luau:35-45`). Buffers are
+  sorted by `t`, trimmed to `MAX_BUFFER = 16` keeping the newest (`Interp.luau:82-89`, tested 51-61).
+- **Render delay:** `renderT = serverNow - RENDER_DELAY` with `RENDER_DELAY = 0.10`, `serverNow` from
+  `workspace:GetServerTimeNow()` (`CourtRender.client.luau:100`, `Interp.luau:128`); `Snapshot.t` is documented as that same
+  clock, so the 100 ms lag is real rather than assumed.
+- **Interpolation:** between the pair around `renderT`, linear for shuttle/feet/racket and shortest-arc for facing
+  (`Interp.luau:154-196`, `angleDelta` at 40-46); holds the oldest snapshot for `renderT` before the buffer start
+  (141-152); both tested at a known midpoint and shortest-arc wrap (`interp.spec.luau:74-105`).
+- **Extrapolation:** past the newest snapshot the shuttle is stepped with `Physics.stepShuttle` including `drag`
+  (`Interp.luau:119-131`), clamped to `MAX_SHUTTLE_EXTRAP = 0.15`; players move linearly with `dt/span` clamped to
+  `MAX_PLAYER_EXTRAP = 0.10` (`Interp.luau:204-232`). The tests compare the 100 ms result against a direct
+  `Physics.stepShuttle` call with the same drag and check the 0.40 s request is capped at 0.15 s, and the 0.30 s player request
+  at 0.10 s (`interp.spec.luau:110-150`) - they fail if drag is dropped or a cap changes.
+- **Part and human mapping:** shuttle and actor parts come from `CollectionService` tags and `Court`/`Index`/`Kind` attributes
+  exactly as the contract defines (`CourtRender.client.luau:22-41,52-80`); actor body uses the same `0.875 * SCALE` offset as
+  `CourtView.drawActor`, the racket uses the racket-head snapshot fields; humans are resolved by `userId` to
+  `HumanoidRootPart` with `HipHeight + Size.Y/2` and the same yaw as the server (`82-96`). Geometry is the CourtView
+  conversion, `(court.x + x*SCALE, y*SCALE, court.z + z*SCALE)` (`45-47` vs `CourtView.luau:104-106`).
+- **Facing inference is sound:** `Interp.yawFor` infers near/far from `z >= 0` because the sim clamps every player to its own
+  half (`Sim.luau:391-395`, `"stay inside own half"`), so the sign never flips; the formulas match `CourtView.yawFor`
+  (`-facing` near, `pi + facing` far) and are tested (`interp.spec.luau:152-156`).
+- **Stale stop:** `Interp.isStale` stops the override after `STALE_AFTER = 0.5` s without an accepted snapshot or with an empty
+  buffer (`Interp.luau:93-95`, tested at 0.4 s fresh / 0.51 s stale); the frame loop then simply stops calling `applyPose`
+  (`CourtRender.client.luau:102-110`).
+- **Missing remote/court:** the remote is awaited asynchronously with `WaitForChild` (no timeout, no error) and ignored unless it
+  is an `UnreliableRemoteEvent`; `Snapshot.decode` nil is dropped; a snapshot for an unknown court is buffered but
+  `Venue.court(courtId) == nil` skips it; missing `Humanoid`/`HumanoidRootPart`/dead humanoids are guarded
+  (`CourtRender.client.luau:85-89,114-131`). No code path can throw on the render thread.
+- **No growing allocations:** buffers are bounded (`MAX_BUFFER` per court, keyed by a u8 court id), the tag sets are bounded by
+  the tagged instances, and no per-frame table is stored; the per-frame tables are transient (see the comment finding).
+- **Tests bite:** removing the `Snapshot.newer` check breaks the wrap test, trimming the wrong end breaks the MAX_BUFFER test,
+  a wrong delay or pair breaks the midpoint test, dropping drag or a cap breaks the extrapolation tests, and flipping the yaw
+  breaks the yaw test.
+
+Findings:
+- `src/shared/Interp.luau:67-70` (with `CourtRender.client.luau:130`) - JUDGEMENT - per-court `lastSeq` never resets: if the
+  parallel server restarts its per-court sequence with each session (a plausible M3 implementation - a counter created with the
+  session), `Snapshot.newer`'s half-range rule rejects the new session's low seq against the old high one and the court's
+  snapshots are dropped until the sequence passes the old value (~18 min at 30 Hz), after which the buffer is stale and the
+  renderer stops overriding that court (parts fall back to jittery 20 Hz replication). Contract-compliant as written, but M3
+  and O1 must agree that `seq` is monotonic per court for the whole server lifetime, or the client should reset a court's
+  buffer when `t` jumps forward by more than ~2 s; flag this at merge time.
+- `src/client/CourtRender.client.luau:53-60` - JUDGEMENT - `shuttleVisible` only skips writing: when a snapshot says the shuttle
+  is hidden the part freezes at its last CFrame instead of being hidden/parked, so a dead shuttle can look stuck on court after
+  a point. The contract exposes the flag; setting `Transparency`/`LocalTransparencyModifier` (or parking the part) would honour it.
+- `src/shared/Interp.luau:160-167` - JUDGEMENT - when visibility differs across the pair, the whole interval uses the newer
+  snapshot's flag and its un-lerped position, so the shuttle appears/disappears at the start of the interval and pops to the
+  newer position instead of moving. One send interval (~33 ms), cosmetic.
+- `src/client/CourtRender.client.luau:82-96` - JUDGEMENT - the human override includes the local player and keeps running for up
+  to `STALE_AFTER` (0.5 s) after the last snapshot, so the `PivotTo` done by `MatchSession.stop` / practice stop (and any other
+  teleport or respawn) can be pulled back to a stale court position for up to half a second. The timing is exactly what the
+  brief asks for, but skipping the local player (whose avatar is client-owned anyway) or dropping a court's buffer on
+  `MatchEnded` would remove the end-of-match snap.
+- `src/client/CourtRender.client.luau:114-119` - JUDGEMENT - if `CourtSnapshot` exists but is not an `UnreliableRemoteEvent` (or
+  another producer creates it with the wrong class), the task returns and smooth rendering silently never starts; a one-time
+  `warn` would make that configuration error visible. (No error is thrown, so the "missing remote" requirement is met.)
+
+## Checks
+
+Run in `/Users/knimf/BADMINTON-ROBLOX-wt/agy` (clean tree, head `9f27918`) with `~/.local/bin` on `PATH`:
+- `lune run tests/run`: `Tests: 322 passed, 0 failed`
+- `luau-lsp analyze src/shared tests`: exit 0, 0 errors
+- `rojo sourcemap -o sourcemap.json && luau-lsp analyze --platform=roblox --definitions=$HOME/.local/share/luau-lsp/globalTypes.d.luau --sourcemap=sourcemap.json --ignore='**/vendor/**' src/server src/client src/first`: exit 0, 0 errors (`sourcemap.json` deleted)
+- `rojo build -o /tmp/xo1.rbxl`: built OK (`/tmp/xo1.rbxl` deleted)
+- `git status --short` after the checks: clean
+- Merge base with main touches none of the O1 files, so a merge is conflict-free.
+
+APPROVE 9f27918
