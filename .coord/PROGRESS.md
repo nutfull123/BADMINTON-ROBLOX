@@ -2,12 +2,13 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [sonnet] W2 practice with the coach — src/server/{PracticeSession,Match.server}.luau, src/client/MatchHud.client.luau, MatchProtocol (additive), tests/protocol.spec.luau — started 2026-11-24
 
 ## Waiting on the owner
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [sonnet] W2 practice with the coach (pad per court, eight drills from the web tutorial, Thai instructions, coach tips, skip/leave); reviewed by opencode — 2026-11-24
+- [claude] Snapshot lead contract (compact court snapshot for smooth rendering) with tests — 2026-11-24
 - [sonnet] R4a Robux store: direct buy for the six national/masters rackets, Pro Racket Box (odds shown first, unowned only, hidden for restricted players), ProcessReceipt under pcall with PurchaseId de-dup; reviewed by agy in 2 rounds. Goes live when the owner fills src/server/RobuxProducts.luau — 2026-11-24
 - [agy] RS3 online research (.coord/research/roblox-online.md) — 2026-11-24
 - [sonnet] W1 officials on every court (umpire calls with captions, line judges whose calls decide points, VAR challenges with a 3 s top-down review, coach figure), per-corner HUD scaling; reviewed by agy; lead fixed two review points (no challenge after the match ends, FOV restore) — 2026-11-24
@@ -36,6 +37,7 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
+- Practice: ~150 lines of avatar/racket code duplicated from MatchSession (extract a shared module); serve drill has no timeout; practice reseeds the shared RNG (xW2 JUDGEMENT)
 - Venue polish: HUD UIScale pushes the top-right buttons inward on small phones; arena floor and shop plaza z-fight at the doorway; light rails need hangers; canopy hides the arena sign; exhibition one-frame flicker; officials error-rate test uses unseeded random
 - Match: exhibition hides up to 4 s late; avatar stays anchored 3.5 s after the result card; HUD needs a UIScale for 568 px phones; no toast after "New shuttle"; server-moved parts may look choppy (client interpolation if so); welded racket vs sim racketHead may not line up (xM JUDGEMENT)
 - PlayerData: a leaving player gets a harmless "ended on another server" kick from OnSessionEnd; guard on sessions[player] (xD1 JUDGEMENT)
