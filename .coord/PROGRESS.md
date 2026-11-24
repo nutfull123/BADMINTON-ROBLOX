@@ -2,6 +2,8 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [sonnet] C1 career mode — src/server/{Courts,Match.server,Career.server}.luau, src/client/CareerUI.client.luau, src/shared/{Economy,CareerFlow}.luau, tests/{economy,careerflow}.spec.luau — started 2026-11-24
+- [agy] L1 pure court lobby — src/shared/Lobby.luau, tests/lobby.spec.luau — started 2026-11-24
 
 ## Waiting on the owner
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
