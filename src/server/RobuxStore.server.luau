@@ -37,7 +37,11 @@ end
 -- ---------- receipts ----------
 -- Roblox calls this again until it gets PurchaseGranted, and may call it twice for one purchase: the PurchaseId
 -- kept in the profile makes the grant happen once. There is no yield between reading and writing the profile.
-MarketplaceService.ProcessReceipt = function(info: { [string]: any })
+local function process(info: { [string]: any }): Enum.ProductPurchaseDecision
+	if type(info) ~= "table" or type(info.ProductId) ~= "number" or type(info.PlayerId) ~= "number" or info.PurchaseId == nil then
+		warn("RobuxStore: malformed receipt")
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
 	local item = itemOf(info.ProductId)
 	if item == nil then
 		warn(`RobuxStore: unknown product {tostring(info.ProductId)}`)
@@ -61,6 +65,17 @@ MarketplaceService.ProcessReceipt = function(info: { [string]: any })
 		profileChanged:FireClient(player, g.profile)
 	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+-- Never throws: any error is logged and the receipt stays pending, so Roblox asks again. An error after
+-- PlayerData.set is safe too: the retry finds the PurchaseId and only answers PurchaseGranted.
+MarketplaceService.ProcessReceipt = function(info: { [string]: any })
+	local ok, decision = pcall(process, info)
+	if not ok then
+		warn(`RobuxStore: receipt failed: {tostring(decision)}`)
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	return decision
 end
 
 -- ---------- what the shop shows ----------
@@ -100,18 +115,23 @@ local function restricted(player: Player): boolean
 	return r
 end
 
-local function info(player: Player, profile: any)
+-- Everything that can yield (policy, prices) comes first; the profile is read after, so it is never stale.
+local function info(player: Player, r: boolean): any?
 	local rackets: { [string]: any } = {}
 	for _, id in RobuxStore.racketIds() do
 		local pid = Products.racket[id] or 0
 		rackets[id] = { available = pid > 0, price = priceOf(pid) }
 	end
-	local r = restricted(player)
+	local boxPrice = if r then nil else priceOf(Products.box)
+	local profile = PlayerData.get(player)
+	if profile == nil then
+		return nil
+	end
 	return {
 		restricted = r,
 		rackets = rackets,
 		-- a restricted player gets no box and no odds; the others get the odds over what they do not own
-		box = if r then nil else { available = Products.box > 0, price = priceOf(Products.box), odds = RobuxStore.odds(profile.owned) },
+		box = if r then nil else { available = Products.box > 0, price = boxPrice, odds = RobuxStore.odds(profile.owned) },
 	}
 end
 
@@ -119,12 +139,13 @@ local lastBuy: { [Player]: number } = {}
 -- "get": the store info. "buy" (key = a racket id, or "box"): the server opens the purchase window itself, so a
 -- restricted player or an owned racket never reaches a payment prompt.
 storeInfo.OnServerInvoke = function(player: Player, action: any, key: any)
-	local profile = PlayerData.get(player)
-	if profile == nil then
+	if PlayerData.get(player) == nil then
 		return { ok = false, reason = "loading" }
 	end
+	local isRestricted = restricted(player) -- may yield
 	if action == "get" then
-		return { ok = true, info = info(player, profile) }
+		local i = info(player, isRestricted)
+		return if i ~= nil then { ok = true, info = i } else { ok = false, reason = "loading" }
 	elseif action ~= "buy" or type(key) ~= "string" then
 		return { ok = false, reason = "bad request" }
 	end
@@ -133,9 +154,13 @@ storeInfo.OnServerInvoke = function(player: Player, action: any, key: any)
 		return { ok = false, reason = "too fast, try again" }
 	end
 	lastBuy[player] = now
+	local profile = PlayerData.get(player) -- read after the yield, and nothing yields below
+	if profile == nil then
+		return { ok = false, reason = "loading" }
+	end
 	local id = 0
 	if key == "box" then
-		if restricted(player) then
+		if isRestricted then
 			return { ok = false, reason = "not available" }
 		end
 		if #RobuxStore.odds(profile.owned) == 0 then

@@ -229,6 +229,7 @@ local gui = make("ScreenGui", {
 }, player:WaitForChild("PlayerGui"))
 
 local fetching = false
+local needsRefetch = false
 local fetchStore: () -> () = function() end
 local open = false
 local setOpen: (boolean) -> () = function() end
@@ -777,10 +778,15 @@ showTab("rackets")
 selectRacket(RACKET_ORDER[1])
 
 fetchStore = function()
-	if fetching or storeInfo == nil then
+	if storeInfo == nil then
+		return
+	end
+	if fetching then
+		needsRefetch = true -- ask again when this one answers, so the odds never stay stale
 		return
 	end
 	fetching = true
+	needsRefetch = false
 	task.spawn(function()
 		local ok, res = pcall(function()
 			return (storeInfo :: RemoteFunction):InvokeServer("get")
@@ -789,6 +795,9 @@ fetchStore = function()
 		if ok and type(res) == "table" and res.ok and type(res.info) == "table" then
 			store = res.info
 			refresh()
+		end
+		if needsRefetch then
+			fetchStore()
 		end
 	end)
 end
