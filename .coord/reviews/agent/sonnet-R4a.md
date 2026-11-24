@@ -31,3 +31,13 @@ All run in `/Users/knimf/BADMINTON-ROBLOX-wt/sonnet-R4a` at `0720a79`:
 - `rojo build -o /tmp/xr4a.rbxl`: OK (output deleted)
 
 CHANGES
+
+## Round 2 (bf74609)
+
+- `ProcessReceipt` (`src/server/RobuxStore.server.luau:40-79`): wrapped in `pcall(process, info)`, validates `info` table and `ProductId`/`PlayerId`/`PurchaseId` fields, logs and returns `Enum.ProductPurchaseDecision.NotProcessedYet` on any error or malformed receipt. A retry after a partial failure past `PlayerData.set` hits `g.duplicate == true` and returns `PurchaseGranted` without double-granting.
+- `StoreInfo` (`src/server/RobuxStore.server.luau:119-165`): all yielding calls (`restricted(player)`, `priceOf(...)`) run before `PlayerData.get(player)` in both `"get"` and `"buy"`, replying `{ ok = false, reason = "loading" }` if the profile is absent after yielding.
+- `ShopUI.client.luau:232, 780-802`: `needsRefetch` re-runs `fetchStore()` when a second request arrives during an in-flight fetch (cleared before `InvokeServer`, so no loop).
+- No new issues found.
+- Checks in `/Users/knimf/BADMINTON-ROBLOX-wt/sonnet-R4a` at `bf74609`: `lune run tests/run` 310 passed / 0 failed, Roblox `luau-lsp analyze` 0 errors, `rojo build` OK (outputs and `sourcemap.json` deleted).
+
+APPROVE bf74609
