@@ -2,13 +2,14 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [agy] K1 ranking and matchmaker (pure) — src/shared/{Ranking,Matchmaker}.luau, tests/{ranking,matchmaker}.spec.luau — started 2026-11-24
 - [sonnet] C1 career mode — src/server/{Courts,Match.server,Career.server}.luau, src/client/CareerUI.client.luau, src/shared/{Economy,CareerFlow}.luau, tests/{economy,careerflow}.spec.luau — started 2026-11-24
-- [agy] L1 pure court lobby — src/shared/Lobby.luau, tests/lobby.spec.luau — started 2026-11-24
 
 ## Waiting on the owner
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [agy] L1 pure court lobby (seats, host, ready, modes, countdown, MatchSession seats); reviewed by opencode — 2026-11-24
 - [sonnet] M3 general match sessions (1-4 humans, doubles, options, leaver replaced by a bot), shared Avatar module, 30 Hz snapshot broadcast; reviewed by agy with the renderer integration — 2026-11-24
 - [agy] O1 smooth client rendering from snapshots (interpolation 100 ms behind, capped extrapolation); reviewed by opencode — 2026-11-24
 - [sonnet] W2 practice with the coach (pad per court, eight drills from the web tutorial, Thai instructions, coach tips, skip/leave); reviewed by opencode — 2026-11-24
