@@ -2,13 +2,13 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [sonnet] M3 general sessions + snapshot sender — src/server/{MatchSession,PracticeSession,Match.server,BotDemo.server,CourtView,Avatar,SnapshotSender}.luau, MatchProtocol (additive) — started 2026-11-24
-- [agy] O1 client renderer — src/client/CourtRender.client.luau (+ src/shared/Interp.luau, tests/interp.spec.luau) — started 2026-11-24
 
 ## Waiting on the owner
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [sonnet] M3 general match sessions (1-4 humans, doubles, options, leaver replaced by a bot), shared Avatar module, 30 Hz snapshot broadcast; reviewed by agy with the renderer integration — 2026-11-24
+- [agy] O1 smooth client rendering from snapshots (interpolation 100 ms behind, capped extrapolation); reviewed by opencode — 2026-11-24
 - [sonnet] W2 practice with the coach (pad per court, eight drills from the web tutorial, Thai instructions, coach tips, skip/leave); reviewed by opencode — 2026-11-24
 - [claude] Snapshot lead contract (compact court snapshot for smooth rendering) with tests — 2026-11-24
 - [sonnet] R4a Robux store: direct buy for the six national/masters rackets, Pro Racket Box (odds shown first, unowned only, hidden for restricted players), ProcessReceipt under pcall with PurchaseId de-dup; reviewed by agy in 2 rounds. Goes live when the owner fills src/server/RobuxProducts.luau — 2026-11-24

@@ -103,6 +103,9 @@ local function hold(seconds: number, r: any)
 	local t = 0
 	while t < seconds and not paused() do
 		t += RunService.Heartbeat:Wait()
+		if paused() then
+			break
+		end
 		draw(r)
 	end
 end
