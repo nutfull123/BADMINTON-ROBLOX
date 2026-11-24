@@ -2,6 +2,8 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [sonnet] M3 general sessions + snapshot sender — src/server/{MatchSession,PracticeSession,Match.server,BotDemo.server,CourtView,Avatar,SnapshotSender}.luau, MatchProtocol (additive) — started 2026-11-24
+- [agy] O1 client renderer — src/client/CourtRender.client.luau (+ src/shared/Interp.luau, tests/interp.spec.luau) — started 2026-11-24
 
 ## Waiting on the owner
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
