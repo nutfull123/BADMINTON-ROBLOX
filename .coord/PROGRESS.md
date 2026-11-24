@@ -2,12 +2,14 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [sonnet] R4a Robux store — src/shared/{RobuxStore,Economy}.luau, tests/{robuxstore,economy}.spec.luau, src/server/{RobuxProducts,RobuxStore.server}.luau, src/client/ShopUI.client.luau — started 2026-11-24
 - [sonnet] W2 practice with the coach — src/server/{PracticeSession,Match.server}.luau, src/client/MatchHud.client.luau, MatchProtocol (additive), tests/protocol.spec.luau — started 2026-11-24
 
 ## Waiting on the owner
+- Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [sonnet] R4a Robux store: direct buy for the six national/masters rackets, Pro Racket Box (odds shown first, unowned only, hidden for restricted players), ProcessReceipt under pcall with PurchaseId de-dup; reviewed by agy in 2 rounds. Goes live when the owner fills src/server/RobuxProducts.luau — 2026-11-24
+- [agy] RS3 online research (.coord/research/roblox-online.md) — 2026-11-24
 - [sonnet] W1 officials on every court (umpire calls with captions, line judges whose calls decide points, VAR challenges with a 3 s top-down review, coach figure), per-corner HUD scaling; reviewed by agy; lead fixed two review points (no challenge after the match ends, FOV restore) — 2026-11-24
 - [agy] V3 polish (doorway z-fight, light hangers, sign, stand steps); reviewed by Sonnet — 2026-11-24
 - [sonnet] V1 four courts with a match per court, physical scoreboards, compact HUD; [sonnet] V2 umpire calls, line judges with near-line error, VAR challenges, coach drills (pure); [agy] V3 indoor arena dome; reviewed crosswise — 2026-11-24
