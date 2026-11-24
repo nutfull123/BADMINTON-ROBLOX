@@ -22,6 +22,7 @@ MatchProtocol.REMOTES = table.freeze({
 MatchProtocol.INPUT_HZ = 60 -- client send rate
 MatchProtocol.MAX_CHARGE_SECONDS = 3
 MatchProtocol.MAX_JUMP_SECONDS = 1.5
+MatchProtocol.IDLE_AFTER = 0.5 -- s without input before a player's intent is the idle one
 
 export type Phase = "waiting" | "serve" | "rally" | "point" | "ended"
 
@@ -57,6 +58,9 @@ export type MatchView = {
 	challenges: { near: number, far: number }?, -- challenges left this game
 	mode: ("match" | "practice")?, -- nil means "match"; a practice view has no real score, the HUD shows `drill` instead
 	drill: Drill?, -- practice only
+	doubles: boolean?, -- nil means singles
+	partner: string?, -- doubles: your partner's name
+	opponents: { string }?, -- the other side's names (one in singles, two in doubles)
 }
 
 -- landing is in court metres (x across, z along, y = 0); the client places it with Venue.court(court) and Venue.SCALE
@@ -174,6 +178,62 @@ function MatchProtocol.idleIntent(): Intent
 		jumpRelease = false,
 		dive = false,
 		netShot = false,
+	}
+end
+
+local function dropEdges(i: Intent): Intent
+	local c = table.clone(i)
+	c.release, c.basicSwing, c.jumpRelease, c.dive, c.netShot = nil, nil, false, false, false
+	return c
+end
+
+local function hasEdges(i: Intent): boolean
+	return i.release ~= nil or i.basicSwing ~= nil or i.jumpRelease or i.dive or i.netShot
+end
+
+export type InputQueue = {
+	feed: (seq: any, raw: any) -> (), -- untrusted client message: stale seq or a bad shape is ignored
+	get: (first: boolean) -> Intent, -- the intent for one simulation step; `first` of this frame's steps consumes the edge presses
+	clear: () -> (), -- drop pending edge presses (a press from a pause must not act at once)
+}
+
+-- One player's input between frames and simulation steps. Edge presses (release, basic swing, jump release, dive, net
+-- shot) act in the first step after they arrive and are not repeated; a held intent goes stale after IDLE_AFTER.
+function MatchProtocol.newInputQueue(clock: (() -> number)?): InputQueue
+	local now = clock or os.clock
+	local intent: Intent = MatchProtocol.idleIntent()
+	local edgesPending = false
+	local lastSeq, lastInput = -math.huge, now()
+	return {
+		feed = function(seq: any, raw: any)
+			if type(seq) ~= "number" or seq ~= seq or seq <= lastSeq then
+				return
+			end
+			local new = MatchProtocol.sanitizeIntent(raw)
+			if new == nil then
+				return
+			end
+			lastSeq, lastInput = seq, now()
+			if edgesPending then -- keep presses that arrived since the last simulation step
+				new.release = new.release or intent.release
+				new.basicSwing = new.basicSwing or intent.basicSwing
+				new.jumpRelease = new.jumpRelease or intent.jumpRelease
+				new.dive = new.dive or intent.dive
+				new.netShot = new.netShot or intent.netShot
+			end
+			intent, edgesPending = new, hasEdges(new)
+		end,
+		get = function(first: boolean): Intent
+			local cur = if now() - lastInput > MatchProtocol.IDLE_AFTER then MatchProtocol.idleIntent() else intent
+			if first then
+				intent, edgesPending = dropEdges(intent), false
+				return cur
+			end
+			return dropEdges(cur)
+		end,
+		clear = function()
+			intent, edgesPending = dropEdges(intent), false
+		end,
 	}
 end
 

@@ -12,6 +12,7 @@ local MatchSession = require(script.Parent:WaitForChild("MatchSession")) :: any
 local OfficialsView = require(script.Parent:WaitForChild("OfficialsView")) :: any
 local PlayerData = require(script.Parent:WaitForChild("PlayerData")) :: any
 local PracticeSession = require(script.Parent:WaitForChild("PracticeSession")) :: any
+local Rules = require(Shared:WaitForChild("Rules")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
 
 -- Shop.server creates ReplicatedStorage.Remotes (and ProfileChanged) unconditionally and cannot be edited here, so
@@ -38,7 +39,7 @@ if remotes:FindFirstChild("ProfileChanged") == nil then
 	remote("RemoteEvent", "ProfileChanged")
 end
 
--- one session per court; a player is in at most one
+-- one session per court; a player is in at most one (a match may have several, and a player who left it is dropped here)
 local sessions: { [number]: any } = {}
 local byPlayer: { [Player]: any } = {}
 
@@ -118,7 +119,14 @@ local function addPads(h: any)
 		if profile == nil then
 			return nil
 		end
-		return MatchSession.start(player, profile, h)
+		return MatchSession.start({
+			court = h,
+			format = Rules.FORMAT_1X15,
+			doubles = false,
+			botLevel = "medium",
+			humans = { { player = player, side = "near", slot = 1 } },
+			rewards = true,
+		})
 	end, started))
 	table.insert(pads, makePad(h, "PracticePad", practicePos, Color3.fromRGB(255, 176, 46), "Practice with Coach", "Eight drills, no score", `Practice with Coach · Court {id}`, function(player: Player): any
 		return PracticeSession.start(player, PlayerData.get(player), h) -- a profile is only needed for the racket
@@ -131,12 +139,17 @@ local function addPads(h: any)
 			return
 		end
 		local stepOk, err = pcall(s.step, dt)
-		if not stepOk then -- never leave the court locked by a bug: end the session, the player keeps their coins
+		if not stepOk then -- never leave the court locked by a bug: end the session, the players keep their coins
 			warn("match step failed: " .. tostring(err))
 			pcall(s.stop, "error")
 		end
+		for p, theirs in byPlayer do
+			if theirs == s and (s.finished or not s.has(p)) then -- the session ended, or this player left it
+				byPlayer[p] = nil
+			end
+		end
 		if s.finished then
-			sessions[id], byPlayer[s.player] = nil, nil
+			sessions[id] = nil
 			setBusy(false)
 		end
 	end)
@@ -150,7 +163,7 @@ end
 input.OnServerEvent:Connect(function(player: Player, seq: any, raw: any)
 	local s = byPlayer[player]
 	if s ~= nil then
-		s.input(seq, raw) -- sanitizes and checks seq itself
+		s.input(player, seq, raw) -- sanitizes and checks seq itself
 	end
 end)
 
@@ -161,19 +174,19 @@ request.OnServerInvoke = function(player: Player, req: any)
 	end
 	local kind = if type(req) == "table" then req.kind else nil
 	if kind == "newShuttle" then
-		s.newShuttle()
+		s.newShuttle(player)
 		return { ok = true }
 	elseif kind == "challenge" then
-		local ok, reason = s.challenge()
+		local ok, reason = s.challenge(player)
 		return { ok = ok, reason = reason }
 	elseif kind == "skip" then
 		if s.skip == nil then
 			return { ok = false, reason = "only in practice" }
 		end
-		s.skip()
+		s.skip(player)
 		return { ok = true }
 	elseif kind == "leave" then
-		s.stop("leave")
+		s.leave(player)
 		return { ok = true }
 	end
 	return { ok = false, reason = "bad request" }

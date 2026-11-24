@@ -90,3 +90,58 @@ T.describe("MatchProtocol practice", function()
 		T.eq((view.drill :: P.Drill).total, 8)
 	end)
 end)
+
+T.describe("MatchProtocol.newInputQueue", function()
+	local function press(shot: string?): { [string]: any }
+		local i = good()
+		i.release = shot
+		return i
+	end
+
+	T.it("gives a press to the first step only", function()
+		local now = 0
+		local q = P.newInputQueue(function()
+			return now
+		end)
+		q.feed(1, press("smash"))
+		T.eq(q.get(true).release, "smash")
+		T.eq(q.get(true).release, nil) -- consumed
+		T.eq(q.get(true).move.x, 0.5) -- the held part stays
+		q.feed(2, press("drop"))
+		T.eq(q.get(false).release, nil) -- a later step of the same frame never repeats it
+		T.eq(q.get(true).release, "drop")
+	end)
+
+	T.it("keeps a press that arrived before the last step consumed it", function()
+		local q = P.newInputQueue(function()
+			return 0
+		end)
+		q.feed(1, press("smash"))
+		q.feed(2, press(nil))
+		T.eq(q.get(true).release, "smash")
+	end)
+
+	T.it("ignores old sequence numbers and bad shapes", function()
+		local q = P.newInputQueue(function()
+			return 0
+		end)
+		q.feed(5, press("smash"))
+		q.feed(4, press("drop"))
+		q.feed(6, "junk")
+		q.feed("7", press("clear"))
+		T.eq(q.get(true).release, "smash")
+	end)
+
+	T.it("goes idle when the input is stale, and clear drops pending presses", function()
+		local now = 0
+		local q = P.newInputQueue(function()
+			return now
+		end)
+		q.feed(1, press("smash"))
+		q.clear()
+		T.eq(q.get(true).release, nil)
+		T.eq(q.get(true).move.x, 0.5)
+		now = P.IDLE_AFTER + 0.01
+		T.eq(q.get(true).move.x, 0)
+	end)
+end)
