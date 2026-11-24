@@ -83,7 +83,7 @@ T.describe("odds", function()
 		for _, id: RacketId in IDS do
 			owned[id] = true
 		end
-		owned.ironCrest = nil
+		(owned :: any).ironCrest = nil
 		local list = RobuxStore.odds(owned)
 		T.eq(#list, 1)
 		T.eq(list[1].tenths, 1000)
