@@ -358,3 +358,22 @@ Run in `/Users/knimf/BADMINTON-ROBLOX-wt/agy` (clean tree, head `4343ea5`) with 
 - Merge base with main touches none of the two files, so a merge is conflict-free.
 
 APPROVE 4343ea5
+
+# K1 — agent/agy at aaf6023 (reviewer: Sonnet)
+
+## Standards
+- Only the four owned files changed; `--!strict`; no Roblox globals; inputs not mutated (Ranking returns copies, Matchmaker builds new tables). No HARD issue.
+- JUDGEMENT: the Matchmaker tests skip several rules. There is no 2v2 widening test, no cap-at-600 test inside `pick`, no tie-break test, and no test that a 1v1 entry and a 2v2 entry never match. The double-booking test only asserts "no user twice", so it passes even if nothing matched. The determinism test never changes the input order.
+- JUDGEMENT: a duo's rating is taken as `entry.rating` (the caller must send the party mean). This is undocumented.
+
+## Spec
+- Hand-computed: 1000 v 1000 in placement gives +20/-20 (K 40, expected 0.5), matches the test. A veteran team mean of 1100 v 1100 gives 1200 -> 1210 and 1000 -> 1010 (+10 each), also matches. Underdog 900 v 1300 with K 20: expected 0.0909, so +18.18 rounds to +18. A favorite win gives +2, so the upset test (18 > 2) is sound. Floor: 105 loses 20 -> 85, clamped to 100. Rounding is correct. Tiers 900/1100/1300/1500 and `validRating` (NaN, non-integer, wins > games, below floor) are correct.
+- Matchmaker 2v2 pick by hand: duo 1100 v solos 1080 and 1120 (mean 1100) gives gap 0 and the duo stays on one side. Correct. Closest-gap 1v1 (1000 with 1020, not 1090) is correct. Widening by the longer waiter (180 gap, allowed 150 at 15 s and 200 at 20 s) is correct. The cap and step values are right in `allowedGap`.
+- Would the tests fail if the rule broke? K placement: yes. Floor: yes. Team mean: yes. Tiers: yes. validRating: yes. allowedGap widening and cap: yes. 1v1 closest gap: yes. 1v1 widening: yes. Parties together: yes. 2v2 pick: only the count and the gap are checked, so a wrong side split (other than the duo) would not be caught. No double booking: weak, as above. Determinism: weak.
+
+## Checks
+- `lune run tests/run`: 348 passed, 0 failed.
+- `luau-lsp analyze src/shared tests`: 0 errors (only the platform and definitions warning).
+- `rojo build -o /tmp/xk1.rbxl`: OK, file deleted.
+
+APPROVE aaf6023
