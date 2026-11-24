@@ -16,7 +16,7 @@ local Courts = {}
 
 local function notify(courtId: number, busy: boolean, session: any)
 	for _, cb in listeners do
-		local ok, err = pcall(cb, courtId, busy, session)
+		local ok, err = (pcall :: any)(cb, courtId, busy, session)
 		if not ok then
 			warn(`Courts listener failed: {tostring(err)}`)
 		end
@@ -53,7 +53,7 @@ end
 -- Takes the court for `session`; `players` are routed to it (default: session.player). False when the court is busy
 -- or a player is already in a session; nothing changes then.
 function Courts.claim(courtId: number, session: any, players: { Player }?): boolean
-	local who = players or { session.player :: Player }
+	local who: { Player } = players or { session.player :: Player }
 	if CourtView.handles[courtId] == nil or sessions[courtId] ~= nil then
 		return false
 	end
