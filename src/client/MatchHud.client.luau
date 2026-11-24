@@ -91,10 +91,32 @@ local matchId = ""
 local endedId = ""
 local mySide = "near"
 
-local function build(): ((view: any) -> ())
+-- A request to the server; `say` shows a refusal. One at a time.
+local busy = false
+local function request(kind: string, say: (msg: string) -> ()): boolean
+	if busy then
+		return false
+	end
+	busy = true
+	local ok, res = pcall(function()
+		return requestRemote:InvokeServer({ kind = kind })
+	end)
+	busy = false
+	if not ok or type(res) ~= "table" then
+		say("No answer from the server")
+		return false
+	end
+	if res.ok ~= true then
+		say(if type(res.reason) == "string" then res.reason else "Not now")
+		return false
+	end
+	return true
+end
+
+-- The HUD's ScreenGui. It scales down on small landscape phones (568 x 320 and up): one UIScale per corner container,
+-- anchored to its own corner, so the top-right buttons stay on the right edge. Call fit() once every corner exists.
+local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 	hud = gui("MatchHudGui", 3)
-	-- the HUD scales down on small landscape phones (568 x 320 and up): one UIScale per corner container, anchored to its
-	-- own corner, so the top-right buttons stay on the right edge
 	local root = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, hud)
 	local scales: { any } = {}
 	local function corner(props: { [string]: any }): any
@@ -103,7 +125,6 @@ local function build(): ((view: any) -> ())
 		table.insert(scales, make("UIScale", {}, f))
 		return f
 	end
-	local left = corner({ Size = UDim2.fromOffset(260, 100) })
 	local function fit()
 		local cam = workspace.CurrentCamera
 		local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
@@ -119,6 +140,12 @@ local function build(): ((view: any) -> ())
 			c:Disconnect()
 		end)
 	end
+	return root, corner, fit
+end
+
+local function build(): ((view: any) -> ())
+	local _, corner, fit = scaffold()
+	local left = corner({ Size = UDim2.fromOffset(260, 100) })
 
 	-- scoreboard, top left: a small TV box, two rows of serve dot / name / games / score
 	local score = card(left, { Position = UDim2.fromOffset(8, 6), Size = UDim2.fromOffset(232, 52) })
@@ -162,25 +189,8 @@ local function build(): ((view: any) -> ())
 			end
 		end)
 	end
-	local busy = false
 	local function ask(kind: string): boolean
-		if busy then
-			return false
-		end
-		busy = true
-		local ok, res = pcall(function()
-			return requestRemote:InvokeServer({ kind = kind })
-		end)
-		busy = false
-		if not ok or type(res) ~= "table" then
-			say("No answer from the server")
-			return false
-		end
-		if res.ok ~= true then
-			say(if type(res.reason) == "string" then res.reason else "Not now")
-			return false
-		end
-		return true
+		return request(kind, say)
 	end
 
 	local canShuttle = false
@@ -324,6 +334,83 @@ local function build(): ((view: any) -> ())
 	end
 end
 
+-- ---------- the practice HUD: the drill, the coach's tip, successes, feedback, Skip and Leave ----------
+local practiceMode = false
+
+local function buildPractice(): ((view: any) -> ())
+	local root, corner, fit = scaffold()
+	local left = corner({ Size = UDim2.fromOffset(340, 10) })
+	local panel = card(left, { Position = UDim2.fromOffset(8, 6), Size = UDim2.fromOffset(324, 0), AutomaticSize = Enum.AutomaticSize.Y })
+	make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, panel)
+	make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, panel)
+	local order = 0
+	local function line(props: { [string]: any }): any
+		order += 1
+		props.LayoutOrder, props.Size, props.AutomaticSize = order, UDim2.new(1, 0, 0, 0), Enum.AutomaticSize.Y
+		props.TextWrapped, props.TextTruncate = true, Enum.TextTruncate.None
+		return text(panel, props)
+	end
+	local head = line({ Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = C.accent })
+	local instruction = line({ TextSize = 14 })
+	local hint = line({ TextSize = 13, TextColor3 = C.accent })
+	local tip = line({ TextSize = 12, TextColor3 = C.muted })
+	local progress = line({ Font = Enum.Font.GothamBold, TextSize = 14 })
+	local feedback = line({ Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = C.accent })
+
+	local right = corner({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(190, BUTTON_H + 30) })
+	local toast = text(right, {
+		Position = UDim2.fromOffset(0, BUTTON_H + 4), Size = UDim2.new(1, 0, 0, 26), TextSize = 12, TextColor3 = C.muted,
+		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.None,
+	})
+	local function say(msg: string)
+		toast.Text = msg
+		task.delay(3, function()
+			if toast.Parent ~= nil and toast.Text == msg then
+				toast.Text = ""
+			end
+		end)
+	end
+	local skip = button(right, "Skip drill", { Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(104, BUTTON_H), TextSize = 13 }, function()
+		request("skip", say)
+	end)
+	button(right, "Leave", { Position = UDim2.fromOffset(110, 0), Size = UDim2.fromOffset(80, BUTTON_H), TextSize = 13 }, function()
+		request("leave", say) -- nothing is lost by leaving practice, so no "Sure?"
+	end)
+
+	-- the end card, centred, over the court
+	local done = card(root, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(280, 150), Visible = false })
+	done.BackgroundTransparency = 0
+	make("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 14) }, done)
+	text(done, { Size = UDim2.new(1, 0, 0, 36), Text = "Practice complete", Font = Enum.Font.GothamBold, TextSize = 24, TextColor3 = C.accent, TextXAlignment = Enum.TextXAlignment.Center })
+	text(done, { Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 0, 20), Text = "All drills done. Nice work!", TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center })
+	button(done, "Leave the court", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), BackgroundColor3 = C.accent, TextColor3 = C.onAccent }, function()
+		request("leave", say)
+	end)
+	if UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled then
+		text(root, {
+			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.fromOffset(520, 16), TextSize = 12,
+			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, Text = "Hold Ctrl to free the mouse for the buttons",
+		})
+	end
+
+	fit()
+	return function(view: any)
+		local d = view.drill
+		if type(d) ~= "table" then
+			return
+		end
+		head.Text = `Drill {d.index}/{d.total} - {d.title}`
+		instruction.Text = d.instruction
+		hint.Text, hint.Visible = d.hint or "", d.hint ~= nil
+		tip.Text = `Coach: {d.tip}`
+		progress.Text = `Successes {d.successes}/{d.needed}`
+		feedback.Text, feedback.Visible = d.message or "", d.message ~= nil
+		done.Visible = d.done == true
+		skip.BackgroundColor3 = if d.done then C.disabled else C.card
+		skip.TextColor3 = if d.done then C.muted else C.text
+	end
+end
+
 local function stop()
 	if hud ~= nil then
 		hud:Destroy() -- takes every button connection with it
@@ -341,7 +428,8 @@ stateRemote.OnClientEvent:Connect(function(view: any)
 	end
 	mySide = if view.you.side == "far" then "far" else "near"
 	if render == nil then
-		render = build()
+		practiceMode = view.mode == "practice"
+		render = if practiceMode then buildPractice() else build()
 	end
 	local draw = render
 	if draw ~= nil then
@@ -356,6 +444,10 @@ endedRemote.OnClientEvent:Connect(function(result: any)
 		return
 	end
 	endedId, matchId = result.matchId, ""
+	if practiceMode then
+		practiceMode = false -- practice has no result card
+		return
+	end
 	local g = gui("MatchResultGui", 6)
 	local dim = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 8, 12), BackgroundTransparency = 0.45, Active = true }, g)
 	local panel = card(dim, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(320, 250) })
