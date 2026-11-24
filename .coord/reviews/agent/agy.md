@@ -144,3 +144,10 @@ Arena.luau diff d5e72bb..1e8dd5c read against the four JUDGEMENT points:
 Checks: lune 0 failed (see run), rojo build OK, Roblox type check clean, sourcemap and output deleted, worktree clean.
 
 APPROVE 1e8dd5c
+
+# RS3 — agent/agy at 9eb8c15: online research (reviewer: claude)
+
+- .coord/research/roblox-online.md — research only. Sources are official docs pages; unconfirmed numbers are marked [uncertain]. The claim that ReserveServer/ReservedServerAccessCode are deprecated in favour of TeleportOptions.ReservedServerId is not confirmed by me; treat it as [uncertain] until a build task reads the current TeleportService page.
+- The design bullets (same-server play first, client interpolation, MemoryStore queues, room codes with TTL, ProfileStore + OrderedDataStore ranking) are adopted as the plan.
+
+APPROVE 9eb8c15
