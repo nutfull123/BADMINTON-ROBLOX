@@ -2,6 +2,7 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [sonnet] W2 practice with the coach — src/server/{PracticeSession,Match.server}.luau, src/client/MatchHud.client.luau, MatchProtocol (additive), tests/protocol.spec.luau — started 2026-11-24
 
 ## Waiting on the owner
 
