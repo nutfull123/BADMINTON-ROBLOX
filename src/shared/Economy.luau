@@ -14,7 +14,8 @@ export type Owned = { [string]: boolean }
 export type Placement = "champion" | "finalist" | "out"
 export type RacketPurchase = { ok: boolean, coins: number, owned: Owned, reason: string? }
 export type Slot = "main" | "spare1" | "spare2"
-export type Profile = { coins: number, owned: Owned, bag: Equipment.Bag }
+-- purchases: recent Robux PurchaseIds already granted (bounded, see RobuxStore), so a repeated receipt never grants twice
+export type Profile = { coins: number, owned: Owned, bag: Equipment.Bag, purchases: { string } }
 export type Action = { ok: boolean, reason: string?, profile: Profile }
 export type Restring = { ok: boolean, coins: number, strung: Equipment.Strung, reason: string? }
 
@@ -64,7 +65,7 @@ function Economy.buyRacket(coins: number, owned: Owned, id: RacketId): RacketPur
 	local price = Economy.racketPrice(id)
 	local r = Tuning.RACKETS[id]
 	local reason: string? = if owned[id] then "already owned"
-		elseif r.robux then "win its tournament or get it with Robux (coming soon)"
+		elseif r.robux then "win its tournament or get it with Robux"
 		elseif price == nil or r.premium then "not for sale"
 		elseif coins < price then "not enough coins"
 		else nil
@@ -112,6 +113,7 @@ function Economy.newProfile(): Profile
 		coins = Tuning.STARTING_COINS,
 		owned = Economy.startingOwned(),
 		bag = { main = fresh("starterAttack"), spare1 = fresh("starterControl"), spare2 = fresh("starterSpeed") },
+		purchases = {},
 	}
 end
 
@@ -120,7 +122,7 @@ local function refuse(p: Profile, reason: string): Action
 end
 
 local function withBag(p: Profile, bag: Equipment.Bag, coins: number?): Action
-	return { ok = true, reason = nil, profile = { coins = coins or p.coins, owned = p.owned, bag = bag } }
+	return { ok = true, reason = nil, profile = { coins = coins or p.coins, owned = p.owned, bag = bag, purchases = p.purchases } }
 end
 
 function Economy.buy(p: Profile, id: RacketId): Action
@@ -131,7 +133,7 @@ function Economy.buy(p: Profile, id: RacketId): Action
 	if not r.ok then
 		return refuse(p, r.reason or "refused")
 	end
-	return { ok = true, reason = nil, profile = { coins = r.coins, owned = r.owned, bag = p.bag } }
+	return { ok = true, reason = nil, profile = { coins = r.coins, owned = r.owned, bag = p.bag, purchases = p.purchases } }
 end
 
 -- Puts an owned racket in a slot. One already in the bag swaps places and keeps its string; a new one comes
@@ -179,6 +181,8 @@ function Economy.restring(p: Profile, slot: Slot, str: StringId, tension: Tensio
 	return withBag(p, bag, r.coins)
 end
 
+Economy.MAX_PURCHASES = 100 -- the profile keeps only this many recent PurchaseIds
+
 local function isCount(x: any): boolean
 	return type(x) == "number" and x == x and x >= 0 and x % 1 == 0 and x < 2 ^ 53
 end
@@ -188,6 +192,23 @@ end
 function Economy.validProfile(x: any): boolean
 	if type(x) ~= "table" or not isCount(x.coins) or type(x.owned) ~= "table" or type(x.bag) ~= "table" then
 		return false
+	end
+	-- a save from before the Robux store has no list yet (ProfileStore fills it in); when present it is a short list of strings
+	local pur = x.purchases
+	if pur ~= nil then
+		if type(pur) ~= "table" or #pur > Economy.MAX_PURCHASES then
+			return false
+		end
+		local n = 0
+		for k, v in pur do
+			n += 1
+			if type(k) ~= "number" or type(v) ~= "string" or #v > 64 then
+				return false
+			end
+		end
+		if n ~= #pur then
+			return false
+		end
 	end
 	for id, v in x.owned do
 		if type(id) ~= "string" or Tuning.RACKETS[id] == nil or id == Tuning.LOANER.racket or v ~= true then

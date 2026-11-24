@@ -234,7 +234,7 @@ T.describe("profile", function()
 		T.eq(Economy.equip(p, "courtline", "bogus" :: any).ok, false)
 		local noSpare = table.clone(p.bag)
 		noSpare.spare2 = nil
-		T.eq(Economy.restring({ coins = p.coins, owned = p.owned, bag = noSpare }, "spare2", "allcourt68", "medium").reason, "empty slot")
+		T.eq(Economy.restring({ coins = p.coins, owned = p.owned, bag = noSpare, purchases = {} }, "spare2", "allcourt68", "medium").reason, "empty slot")
 		T.eq(Economy.restring(p, "bogus" :: any, "allcourt68", "medium").ok, false)
 		local r = Economy.restring(p, "main", "steelcore68", "low")
 		T.eq(r.ok, true)
@@ -247,6 +247,34 @@ T.describe("profile", function()
 		local over = Economy.restring(g, "main", "allcourt68", "high")
 		T.eq(over.ok, false)
 		T.eq(over.profile.coins, g.coins)
+	end)
+
+	T.it("validProfile accepts and bounds purchases; actions keep them", function()
+		T.eq(#Economy.newProfile().purchases, 0)
+		local function with(v: any): boolean
+			local p: any = Economy.newProfile()
+			p.purchases = v
+			return Economy.validProfile(p)
+		end
+		T.eq(with({ "a", "b" }), true)
+		T.eq(with(nil), true) -- an older save without the list
+		T.eq(with("x"), false)
+		T.eq(with({ 5 }), false)
+		T.eq(with({ a = "x" }), false)
+		T.eq(with({ [1] = "a", [3] = "c" }), false)
+		T.eq(with({ string.rep("x", 65) }), false)
+		local full: { string } = {}
+		for i = 1, Economy.MAX_PURCHASES do
+			table.insert(full, tostring(i))
+		end
+		T.eq(with(full), true)
+		table.insert(full, "one more")
+		T.eq(with(full), false)
+		local p = Economy.newProfile()
+		p.purchases = { "r1" }
+		T.eq(Economy.buy(p, "firstRally").profile.purchases[1], "r1")
+		T.eq(Economy.equip(p, "starterAttack", "spare1").profile.purchases[1], "r1")
+		T.eq(Economy.restring(p, "main", "steelcore68", "low").profile.purchases[1], "r1")
 	end)
 
 	T.it("validProfile accepts good shapes and rejects bad ones", function()
