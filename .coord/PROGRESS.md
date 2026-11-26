@@ -2,6 +2,8 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [sonnet] L2 court lobby — src/server/{CourtLobby.server,Match.server}.luau, src/client/LobbyUI.client.luau, src/shared/Lobby.luau + tests/lobby.spec.luau if needed — started 2026-11-27
+- [sonnet] K2 ranked/matchmaking/rooms — new src/server/{Ranked.server,ReservedMatch.server,Rooms}.luau, src/client/RankedUI.client.luau, src/shared/{Economy,OnlineFlow}.luau + tests — started 2026-11-27
 
 ## Waiting on the owner
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
