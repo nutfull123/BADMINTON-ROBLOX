@@ -2,13 +2,13 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [sonnet] L2 court lobby — src/server/{CourtLobby.server,Match.server}.luau, src/client/LobbyUI.client.luau, src/shared/Lobby.luau + tests/lobby.spec.luau if needed — started 2026-11-27
-- [sonnet] K2 ranked/matchmaking/rooms — new src/server/{Ranked.server,ReservedMatch.server,Rooms}.luau, src/client/RankedUI.client.luau, src/shared/{Economy,OnlineFlow}.luau + tests — started 2026-11-27
 
 ## Waiting on the owner
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [sonnet] L2 court lobby on every court (seats, 1v1/2v2/with bots, host settings, ready, countdown, solo vs bot); reviewed by opencode — 2026-11-27
+- [sonnet] K2 ranked queue (MemoryStore + single coordinator + MessagingService), reserved-server matches via TeleportOptions.ReservedServerId, room codes, leaderboards, ratings in saves; reviewed by agy. Needs a published game to test — 2026-11-27
 - [sonnet] C1 career mode (character card, tier tournaments with bracket, career matches on free courts via Courts.luau, points, coins, racket unlocks); reviewed by agy (opencode ran out of quota) — 2026-11-27
 - [claude] Studio play-test via the Studio MCP: fixed match input waiting forever for a missing PlayerModule (no input reached the server) and the shop staying open over a match — 2026-11-27
 - [agy] K1 pure ranking (Elo with placement, tiers) and matchmaker (widening gap, parties kept together); reviewed by Sonnet — 2026-11-24
@@ -45,6 +45,8 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
+- Lobby: a nearby player can keep re-triggering the pad and restart the countdown (griefing); start the session after claiming the court; one shared remotes bootstrap (xL2)
+- Ranked: record quitters before stop(); keep sending strangers home for the life of a ranked server; guard stale queue re-writes (xK2)
 - Career: leaving a career match should count as a forfeit; MatchResultGui and the career card both show after a career match; wrap MatchSession.start in pcall in Career.server; full game scores (xC1)
 - Studio play-test notes: shop "Max lbs" drawn as a red effect bar; disabled "Owned" button text invisible; the Play/Practice pads are very large and touch a line judge
 - Matchmaker: thin tests (2v2 widening, cap, tie-break, modes never mixed); duo rating must be the party mean (xK1)
