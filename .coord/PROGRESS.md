@@ -2,7 +2,7 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [agy] M4 mesh rackets/shuttle in game + H1 review fixes — src/server/{RacketModel,CourtView,Rigs,MeshCache}.luau, src/client/RankedUI.client.luau — started 2026-11-27
+- [agy] M4 mesh rackets/shuttle in game + H1 review fixes (done at bb0e2d9; review xM4 by opencode stopped by the owner, resume it) — src/server/{RacketModel,CourtView,Rigs,MeshCache}.luau, src/client/RankedUI.client.luau — started 2026-11-27
 
 ## Waiting on the owner
 - Play-test build/badminton-preview.rbxl (main with R15 characters); next build adds the AI rackets and shuttle (M4)
