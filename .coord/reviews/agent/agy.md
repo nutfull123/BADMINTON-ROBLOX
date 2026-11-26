@@ -377,3 +377,36 @@ APPROVE 4343ea5
 - `rojo build -o /tmp/xk1.rbxl`: OK, file deleted.
 
 APPROVE aaf6023
+
+# H1 — agent/agy at 4e19afa (reviewer: opencode)
+
+## Standards
+- Only the three owned files changed (`git diff --stat main...agent/agy`: `CourtView.luau` +41/-16, `OfficialsView.luau` +40/-16, new `Rigs.luau` 323; 3 files, +388/-16). No session, avatar, client, test or other file touched. `--!strict` in all three. No asset uploads and no free models: the only asset id is the default R15 walk `rbxassetid://507777826`, the one `Avatar.luau` already plays.
+- JUDGEMENT `src/server/Rigs.luau:93` - `Players:CreateHumanoidModelFromDescription` is marked **deprecated** in the Roblox docs ("superseded by CreateHumanoidModelFromDescriptionAsync()"). Not HARD: the H1 brief names this exact function, and the Async variant takes the same arguments inside the pcall (it also stops blocking the caller). The lead should either switch to the Async call and update the brief, or knowingly accept the deprecation.
+- JUDGEMENT `src/server/Rigs.luau:11` with `src/server/CourtView.luau:261` - the feet only stay on the floor while three magic numbers agree: `RIG_HEIGHT_SCALE = 0.87`, `0.875 * SCALE` in `drawActor`, and `BOT_HALF_HEIGHT = 0.875 * SCALE` in `src/client/CourtRender.client.luau` (a file H1 may not touch). Derive the rig scale from one target height so a later height change cannot float or sink the bots.
+- JUDGEMENT - `WALK_ANIMATION` / `WALK_SPEED_STUDS` now exist in three places (`Avatar.luau:13-14`, `CourtView.luau:231`, `Rigs.luau:10`); one shared constants module would keep them honest.
+- JUDGEMENT - small smells: `Rigs.createBot`'s `heightScale` parameter (`Rigs.luau:164`) is never passed by any caller; `export type Role` (`Rigs.luau:32`) is unused; `Figure.joints` is `any?` (`OfficialsView.luau:33`) where `Rigs.JointSet?` would type-check; the `OfficialsView` header still says "built from plain parts (no Humanoid)" (`OfficialsView.luau:2`) and is now false.
+- No HARD standards issue.
+
+## Spec
+- API: every public function keeps its name and signature - `CourtView.part/build/newActor/yawFor/drawActor/handles` and `OfficialsView.build/floorCall/umpireWords` are unchanged; `Actor` only gains optional fields (`model`, `walkTrack`). The callers (`MatchSession.luau:200,289`, `PracticeSession.luau:105,134`, `BotDemo.server.luau:32,78`, `Match.server.luau:132`) type-check unchanged.
+- Body and tagging: `newActor` returns `body = rig.root` (the HumanoidRootPart); `SnapshotSender.tagActor` still writes Court/Index/Kind="body" on it, and `drawActor` still moves it to `h.v3(p.pos) + 0.875*SCALE` (`CourtView.luau:261`), the same offset the client uses, so server and renderer agree. The HRP is the only anchored part, every part gets `CanCollide = false` (`Rigs.luau:114-119`), and name/health display are off (`Rigs.luau:121-124`).
+- Racket: welded to `RightHand` with `WeldConstraint`s at the same `inHand` CFrame as `Avatar.wear` (`Rigs.luau:133-160`). The invisible proxy part keeps `SnapshotSender.tagActor` and BotDemo's `racket.Color` write working without the client's per-frame racket CFrame fighting the weld. JUDGEMENT: the proxy is a stray invisible 0.2-stud part at the world origin (`CourtView.luau:239`), and the exhibition loses the "racket turns red when the string snaps" cue plus the bot's real racket model - the welded one is always `courtline`.
+- Fallback: the create call is inside a pcall and a half-built model is destroyed (`Rigs.luau:92-101, 104-110`); `createBot`/`createSeated` return nil and `CourtView.newActor` / `OfficialsView.figure` fall back to exactly the old block body+racket / block figure. JUDGEMENT: nothing requires CourtView or OfficialsView, so the fallback (the path Lune would take) is only reachable in Studio and is untested.
+- Officials: built at the Venue spots (`Venue.at` via `world()`, unchanged), seated by Motor6D C0 hip/knee angles (`Rigs.luau:283-297`), with rest/in/out poses (`Rigs.luau:206-252`); `signal()` re-poses under a token, so a newer call cancels the old 1.5 s timer and the judge always returns to rest (`OfficialsView.luau:150-160`).
+- Walk animation: same id and speed constant as `Avatar.luau`, loaded on the rig's Animator (created if absent), guarded by `IsPlaying`, faded out over 0.15 s, played server-side like `Avatar.draw` so it replicates.
+- Lifecycle and cost: Rigs creates no connections; the rig, its welded racket and its Animation sit under the actors folder and go with `actors:Destroy()` in `MatchSession.stop` (`MatchSession.luau:622`) and `PracticeSession.stop` (`PracticeSession.luau:362`), while BotDemo keeps its folder across pauses on purpose. `drawActor` allocates nothing per frame beyond the CFrames it already made. 4 courts x 9 officials = 36 rigs (~16 parts each) at `Match.server` startup, plus up to 4 bots per court with a ~20-part racket each - sensible.
+- JUDGEMENT `src/server/Rigs.luau:11` - height. The comment says "~5.2 studs tall"; the arithmetic says ~4.5. A default R15 puts the HRP centre `0.5 * HRP.Size.Y + HipHeight` = 3.0 studs above the feet (Roblox Humanoid docs) and this repo treats a default R15 as 5.2 studs (Venue.luau:6), so HeightScale 0.87 gives an HRP centre at 2.61 (feet flush with the shared 0.875*SCALE offset - good) but a total height of ~4.5 studs: ~1.52 m against the old 5.2-stud block body and a 1.75 m human avatar. To keep 1.75 m, use HeightScale 1.0 and lower the HRP ~0.4 studs inside the rig (RootJoint C0) so it still sits at 0.875*SCALE; otherwise accept visibly shorter bots. Please confirm in Studio, including that HeightScale scales HipHeight with the body (if it does not, the feet sink ~0.27 studs).
+- JUDGEMENT `src/server/Rigs.luau:283-297` - the seated pose puts the hips at `seatY + 0.65 - ~0.87` (about `seatY - 0.22`) and then drops 0.87-scaled shins (~1.74 studs) straight down from the knees, so the six line judges and the coach (seat 0.45 m ~ 1.34 studs) end with their feet ~0.6 studs under the floor and their torso bottom ~0.2 studs into the seat; only the umpire's high chair clears the floor. Bend the knees less, raise the hips, or add a footrest, and check in Studio.
+- JUDGEMENT `src/server/Rigs.luau:206-252` - "out" is a +/-90 deg rotation about each shoulder's local Z and the hips/knees are +/-85 deg about local X; whether that reads as arms straight sideways (not forward) and thighs forward (not backward) is only verifiable in Studio. The "in" pose staying close to a hanging arm is right.
+- No HARD spec issue.
+
+## Checks
+Run in `/Users/knimf/BADMINTON-ROBLOX-wt/agy` (clean tree, head `4e19afa`) with `~/.local/bin` on `PATH`; `git merge main` first in `/Users/knimf/BADMINTON-ROBLOX-wt/opencode` (already up to date at `62bbed4`):
+- `lune run tests/run`: `Tests: 386 passed, 0 failed`
+- Roblox type check (`rojo sourcemap` + `luau-lsp analyze --platform=roblox --definitions=... src/server src/client src/first`): exit 0, 0 diagnostics; `sourcemap.json` deleted
+- `luau-lsp analyze src/shared tests`: exit 0 (only the usual platform/definitions warning)
+- `rojo build -o /tmp/xh1.rbxl`: built OK; file deleted
+- `git status --short` in the agy worktree after the checks: clean
+
+APPROVE 4e19afa
