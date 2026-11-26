@@ -845,3 +845,12 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 		racketList.CanvasPosition = Vector2.new(0, yOf[id] or 0)
 	end
 end)
+
+-- a match or practice on a court closes the shop (the player walked onto a pad with the shop still open)
+task.spawn(function()
+	local MatchProtocol = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchProtocol")) :: any
+	local state = remotes:WaitForChild(MatchProtocol.REMOTES.state) :: RemoteEvent
+	state.OnClientEvent:Connect(function()
+		setOpen(false)
+	end)
+end)

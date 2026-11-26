@@ -168,10 +168,14 @@ local padRacketWas = false
 local controlsApi: any = nil
 
 local function setDefaultControls(on: boolean)
+	-- some places run without the default PlayerModule: never block the match on it (the avatar is anchored anyway)
+	local found = player:WaitForChild("PlayerScripts"):FindFirstChild("PlayerModule")
+	if controlsApi == nil and found == nil then
+		return
+	end
 	local ok, err = pcall(function()
 		if controlsApi == nil then
-			local module = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: ModuleScript) :: any
-			controlsApi = module:GetControls()
+			controlsApi = (require(found :: ModuleScript) :: any):GetControls()
 		end
 		if on then
 			controlsApi:Enable()
