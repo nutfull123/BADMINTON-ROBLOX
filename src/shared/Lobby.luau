@@ -146,10 +146,7 @@ function Lobby.canStart(state: State): boolean
 	return nearCount >= 1 and farCount >= 1
 end
 
-function Lobby.matchOpts(state: State): MatchOpts?
-	if not state.started and not Lobby.canStart(state) then
-		return nil
-	end
+local function buildOpts(state: State): MatchOpts
 	local humans: { HumanSeat } = {}
 	for _, s in state.seats do
 		if s.userId ~= nil then
@@ -162,6 +159,22 @@ function Lobby.matchOpts(state: State): MatchOpts?
 		botLevel = state.settings.botLevel,
 		humans = humans,
 	}
+end
+
+function Lobby.matchOpts(state: State): MatchOpts?
+	if not state.started and not Lobby.canStart(state) then
+		return nil
+	end
+	return buildOpts(state)
+end
+
+-- "Play vs bot" for a lone player: no ready check, every other seat is a bot. nil unless `userId` is the only person
+-- in the lobby. 2v2 / 2v2_bots both give a doubles match (the partner and the opponents are bots), 1v1 gives singles.
+function Lobby.soloOpts(state: State, userId: number): MatchOpts?
+	if state.started or #state.order ~= 1 or findUserSeat(state.seats, userId) == nil then
+		return nil
+	end
+	return buildOpts(state)
 end
 
 function Lobby.join(state: State, userId: number, seat: SeatRef?): ActionResult
