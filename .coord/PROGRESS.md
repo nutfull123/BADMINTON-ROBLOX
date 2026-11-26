@@ -2,11 +2,15 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [agy] M4 mesh rackets/shuttle in game + H1 review fixes — src/server/{RacketModel,CourtView,Rigs,MeshCache}.luau, src/client/RankedUI.client.luau — started 2026-11-27
 
 ## Waiting on the owner
+- Play-test build/badminton-preview.rbxl (main with R15 characters); next build adds the AI rackets and shuttle (M4)
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [agy] H1 R15 characters for bots, officials, coach (block fallback); reviewed by opencode — 2026-11-27
+- [claude] AI-generated racket (4 roles) and shuttle models via Studio MCP, ids in src/server/MeshAssets.luau; career panel closes on match start — 2026-11-27
 - [sonnet] L2 court lobby on every court (seats, 1v1/2v2/with bots, host settings, ready, countdown, solo vs bot); reviewed by opencode — 2026-11-27
 - [sonnet] K2 ranked queue (MemoryStore + single coordinator + MessagingService), reserved-server matches via TeleportOptions.ReservedServerId, room codes, leaderboards, ratings in saves; reviewed by agy. Needs a published game to test — 2026-11-27
 - [sonnet] C1 career mode (character card, tier tournaments with bracket, career matches on free courts via Courts.luau, points, coins, racket unlocks); reviewed by agy (opencode ran out of quota) — 2026-11-27
