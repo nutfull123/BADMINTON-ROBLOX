@@ -31,14 +31,15 @@
 2. **Git และ GitHub CLI (`gh`) + Rokit**:
    - **บน Windows**:
      1. ลง [Git for Windows](https://git-scm.com/download/win) (กด Next ไปเรื่อย ๆ จนเสร็จ — จะได้ **Git Bash** มาด้วย)
-     2. เปิด **PowerShell** แล้วรัน 2 คำสั่งนี้เพื่อลง `gh` และ `Rokit`:
+     2. เปิด **PowerShell** แล้วรัน 3 คำสั่งนี้เพื่อลง `gh`, `Python 3.12` (สำหรับระบบแบ่งงาน Claude), และ `Rokit`:
         ```powershell
         winget install --id GitHub.cli
+        winget install --id Python.Python.3.12
         irm https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | iex
         ```
      3. **ปิด PowerShell และ VS Code ทั้งหมด แล้วเปิด VS Code ใหม่ 1 ครั้ง**
      4. ใน VS Code กด `Ctrl+Shift+P` → พิมพ์ `Terminal: Select Default Profile` → เลือก **`Git Bash`** *(สำคัญ เพื่อให้ hook ทำงานได้)*
-   - **บน Mac**: ลง Git (`git --version`), `brew install gh`, และ [Rokit](https://github.com/rojo-rbx/rokit) แล้วปิดเปิด VS Code ใหม่ 1 ครั้ง
+   - **บน Mac**: ลง Git (`git --version`), `brew install gh`, Python 3 (`python3 --version`), และ [Rokit](https://github.com/rojo-rbx/rokit) แล้วปิดเปิด VS Code ใหม่ 1 ครั้ง
 3. **ตั้งค่า Git, ล็อกอิน GitHub และลงเครื่องมือ Luau 3 ตัว** (เปิด Terminal ใน VS Code ด้วย `Ctrl + ~`):
    ```bash
    git config --global user.name "ชื่อเล่นหรือชื่อ GitHub"
@@ -64,6 +65,7 @@
    git config core.hooksPath .githooks
    ```
    เช็คความพร้อมด้วยการรัน `.githooks/pre-push` (ต้องขึ้น `All checks passed.`) แล้วเปิดโฟลเดอร์ `BADMINTON-ROBLOX` ใน VS Code ได้เลย
+   > **ไม่ต้องลงสกิลหรือ agent เพิ่มเอง**: เมื่อ clone โปรเจกต์นี้มาแล้ว ใน `.claude/` มี Claude 3 โมเดล (`researcher` Haiku, `builder` Sonnet, `reviewer` Opus) และสกิลบังคับ 6 ตัว (`orchestrate`, `prompt-master`, `verification-before-completion`, `systematic-debugging`, `test-driven-development`, `ponytail`) ติดตั้งให้พร้อมใช้ในโปรเจกต์ทันที
 
 ---
 
@@ -88,6 +90,7 @@
 
 เวลาจะแก้โค้ด เพื่อนแค่เปิดโฟลเดอร์โปรเจกต์ใน VS Code แล้วสั่ง Claude ตรง ๆ โดยระบุขอบเขตให้ชัด เช่น:
 > *"ช่วยแก้ระบบคะแนนดิวซ์ให้หน่อย ทำเฉพาะส่วนระบบคะแนนใน Rules.luau ไม่ต้องแตะ HUD นะ"*
+> *(ถ้าเป็นงานหลายขั้นตอนหรือแก้หลายไฟล์ พิมพ์ `/orchestrate <งานที่ต้องการ>` ได้เลย — Claude จะแบ่งงานให้ `Haiku` ค้นคว้า, `Sonnet` เขียนโค้ด, `Opus` รีวิว พร้อมสรุปเป็นภาษาไทยให้เพื่อนกดอนุมัติก่อนรันจริง)*
 
 **สิ่งที่ระบบจะทำให้เองอัตโนมัติ (เพื่อนไม่ต้องกดเอง):**
 1. **ถามย้ำคีย์เวิร์ด & ขอบเขตก่อนลงมือ (ไม่เดาเอง)**: ถ้าเพื่อนพิมพ์สั่งแบบกว้าง ๆ (เช่น *"แก้ระบบคะแนนหน่อย"*) Claude จะยังไม่แก้โค้ดทันที แต่จะถามสั้น ๆ เพื่อล็อก **คีย์เวิร์ดเป้าหมาย** (เช่น กติกาใน `Rules.luau` หรือป้ายคะแนนบนจอ `MatchHud.client.luau`), **สิ่งที่ให้เปลี่ยน/ไม่ให้แตะ**, และ **รายชื่อไฟล์ที่จะแก้** ให้ยืนยันก่อนทุกครั้ง

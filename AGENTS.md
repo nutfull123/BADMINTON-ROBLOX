@@ -70,6 +70,13 @@ When a human prompts an AI directly in VS Code to change code (`src/`, `tests/`,
 2. **Auto-branch before editing**: If currently on `main`, NEVER edit code on `main` (blocked by `.claude/hooks/guard-main.sh`). Run `git fetch origin && git pull --ff-only origin main` (when working tree is clean) and create a new branch `friend/<short-topic>` (for friend) or `owner/<short-topic>` (for owner). If unsure which prefix to use on a new machine, check `git config user.name` or ask once.
 3. **Check overlap & obey declared scope**: Before editing, check `.coord/PROGRESS.md` and open PRs (`gh pr list --state open --json number,title,headRefName,files` if `gh` is installed). Warn immediately if any file in the confirmed scope overlaps an open PR or active claim. Never edit files outside the confirmed scope without asking first.
 4. **Auto-open PR for live board tracking**: After the first commit (or once ready), push (`git push -u origin HEAD`) and open a Draft PR (`gh pr create --draft`) using `.github/PULL_REQUEST_TEMPLATE.md` with the exact `<!-- scope-files:start -->` ... `<!-- scope-files:end -->` file list filled in so `.github/workflows/pr-board-and-scope.yml` automatically updates the live task board and checks scope/overlap. When the user says they are done, run all checks, push, and mark the PR ready (`gh pr ready`).
+5. **Claude multi-model orchestration (for machines without `opencode`/`agy`)**: On the friend's machine (or any machine running Claude Code alone), split multi-part work using the bundled `/orchestrate` skill (`.claude/skills/orchestrate`) with the project's `.claude/agents/` (`researcher` Haiku · xhigh, `builder` Sonnet · high, `reviewer` Opus · medium) rather than `opencode` or `agy`.
+6. **Mandatory project skills (bundled in `.claude/skills/`)**: Always use these project skills when they apply:
+   - `orchestrate` + `prompt-master`: break multi-step work into a model-tiered task graph, write briefs + plain-Thai summaries, get user approval before dispatching workers.
+   - `ponytail`: keep every change minimal, direct, and strictly inside the confirmed scope (no unrequested refactors or bloat).
+   - `systematic-debugging`: diagnose root causes with evidence before editing code when fixing bugs or errors.
+   - `test-driven-development`: write/update Lune tests alongside `src/shared/` changes.
+   - `verification-before-completion`: never claim work is done or passing until running the required checks (`lune run tests/run`, `luau-lsp analyze`, `rojo build`) and verifying 0 errors.
 
 Every task sent to a worker ends with: "When finished, print exactly `DONE <commit-hash> <one-line
 summary>` (or `BLOCKED <reason>`)." When a model runs out of quota, print `BLOCKED quota <model>` and

@@ -18,6 +18,27 @@
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-main.sh"
           }
         ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run-orch-hook.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run-orch-hook.sh",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }
