@@ -58,6 +58,19 @@ module, as in the web version.
 3. Commit small and often on your own branch; never push `main` yourself (claude merges).
 4. Secrets: none are needed; never put cookies, API keys or passwords in the repo or a prompt.
 
+## Human AI sessions (owner & friend in VS Code)
+
+When a human prompts an AI directly in VS Code to change code (`src/`, `tests/`, `default.project.json`):
+
+1. **Clarify intent & keywords first (never guess)**: Whenever a prompt is broad, vague, or missing exact scope/keywords (e.g. "แก้ระบบคะแนนหน่อย", "ปรับร้านค้า", "แก้ UI"), **do NOT guess or edit code yet**. Ask short, clear clarifying questions first to pin down:
+   - **Exact target / keywords**: which subsystem they mean (e.g. scoring rules in `Rules.luau` vs 2D HUD `MatchHud.client.luau` vs 3D board `CourtView.luau`; refer to the Scope Map in `docs/friend-setup.md`).
+   - **Exact behavior & out-of-scope**: what specifically should change (values, rules, UI text/layout) and what must stay untouched.
+   - **Confirmed file list**: show the exact files you plan to touch and wait for confirmation before editing.
+   Skip asking only if the user already stated the exact behavior, keywords, and files unambiguously.
+2. **Auto-branch before editing**: If currently on `main`, NEVER edit code on `main` (blocked by `.claude/hooks/guard-main.sh`). Run `git fetch origin && git pull --ff-only origin main` (when working tree is clean) and create a new branch `friend/<short-topic>` (for friend) or `owner/<short-topic>` (for owner). If unsure which prefix to use on a new machine, check `git config user.name` or ask once.
+3. **Check overlap & obey declared scope**: Before editing, check `.coord/PROGRESS.md` and open PRs (`gh pr list --state open --json number,title,headRefName,files` if `gh` is installed). Warn immediately if any file in the confirmed scope overlaps an open PR or active claim. Never edit files outside the confirmed scope without asking first.
+4. **Auto-open PR for live board tracking**: After the first commit (or once ready), push (`git push -u origin HEAD`) and open a Draft PR (`gh pr create --draft`) using `.github/PULL_REQUEST_TEMPLATE.md` with the exact `<!-- scope-files:start -->` ... `<!-- scope-files:end -->` file list filled in so `.github/workflows/pr-board-and-scope.yml` automatically updates the live task board and checks scope/overlap. When the user says they are done, run all checks, push, and mark the PR ready (`gh pr ready`).
+
 Every task sent to a worker ends with: "When finished, print exactly `DONE <commit-hash> <one-line
 summary>` (or `BLOCKED <reason>`)." When a model runs out of quota, print `BLOCKED quota <model>` and
 stop; claude asks the owner before switching models.

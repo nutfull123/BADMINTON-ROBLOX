@@ -1,0 +1,383 @@
+name: PR Board & Scope Check
+
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - synchronize
+      - reopened
+      - ready_for_review
+      - converted_to_draft
+      - closed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-board-and-scope
+  cancel-in-progress: false
+
+jobs:
+  board-and-scope:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PR scope/overlaps and update Live Task Board
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const BOARD_LABEL = 'task-board';
+            const BOARD_TITLE = '📋 Live Task Board — งานที่กำลังทำอยู่';
+            const BOT_MARKER = '<!-- pr-scope-bot -->';
+
+            function expandBraces(pattern) {
+              const m = pattern.match(/^([^{]*)\{([^}]+)\}(.*)$/);
+              if (!m) return [pattern];
+              const [, prefix, inner, suffix] = m;
+              const results = [];
+              for (const part of inner.split(',')) {
+                const trimmed = part.trim();
+                if (!trimmed) continue;
+                for (const rest of expandBraces(`${prefix}${trimmed}${suffix}`)) {
+                  results.push(rest);
+                }
+              }
+              return results;
+            }
+
+            function parseDeclaredScope(body) {
+              if (!body) return [];
+              const m = body.match(/<!--\s*scope-files:start\s*-->([\s\S]*?)<!--\s*scope-files:end\s*-->/i);
+              if (!m) return [];
+              const lines = m[1].split(/\r?\n/);
+              const paths = [];
+              for (const raw of lines) {
+                const line = raw.replace(/<!--[\s\S]*?-->/g, '').trim();
+                if (!line) continue;
+                const item = line.replace(/^[-*]\s*/, '').trim();
+                if (!item || item.includes('...')) continue;
+                const backtickMatch = item.match(/`([^`]+)`/);
+                const candidate = (backtickMatch ? backtickMatch[1] : item.split(/\s+/)[0]).trim();
+                if (!candidate || candidate.includes('...')) continue;
+                for (const expanded of expandBraces(candidate.replace(/^\.\//, ''))) {
+                  if (!paths.includes(expanded)) paths.push(expanded);
+                }
+              }
+              return paths;
+            }
+
+            function matchesScope(filePath, scopeEntries) {
+              return scopeEntries.some((entry) => {
+                if (entry.endsWith('/*')) {
+                  const dir = entry.slice(0, -1);
+                  return filePath.startsWith(dir);
+                }
+                if (entry.endsWith('/')) {
+                  return filePath.startsWith(entry);
+                }
+                return filePath === entry;
+              });
+            }
+
+            function parseProgressClaims(mdText) {
+              if (!mdText) return [];
+              const lines = mdText.split(/\r?\n/);
+              let inProgress = false;
+              const claims = [];
+              for (const raw of lines) {
+                const line = raw.trim();
+                if (/^##\s+In progress\b/i.test(line)) {
+                  inProgress = true;
+                  continue;
+                }
+                if (inProgress && /^##\s+/.test(line)) {
+                  break;
+                }
+                if (!inProgress || !line.startsWith('-')) continue;
+                if (/^<!--/.test(line)) continue;
+                const parts = line.split(/\s+—\s+/);
+                const files = [];
+                if (parts.length >= 2) {
+                  const filesPart = parts[1].trim();
+                  const tokens = filesPart.split(/,\s+(?![^{}]*\})/);
+                  for (const tok of tokens) {
+                    const clean = tok.replace(/`/g, '').trim();
+                    if (!clean || !clean.includes('/')) continue;
+                    for (const expanded of expandBraces(clean)) {
+                      if (!files.includes(expanded)) files.push(expanded);
+                    }
+                  }
+                }
+                claims.push({ line: line.replace(/^-\s*/, ''), files });
+              }
+              return claims;
+            }
+
+            async function getProgressClaims() {
+              try {
+                const res = await github.rest.repos.getContent({
+                  owner,
+                  repo,
+                  path: '.coord/PROGRESS.md',
+                  ref: 'main',
+                });
+                const content = Buffer.from(res.data.content, 'base64').toString('utf8');
+                return parseProgressClaims(content);
+              } catch (err) {
+                core.info(`Could not read .coord/PROGRESS.md from main: ${err.message}`);
+                return [];
+              }
+            }
+
+            async function getPrFiles(prNumber) {
+              const files = await github.paginate(github.rest.pulls.listFiles, {
+                owner,
+                repo,
+                pull_number: prNumber,
+                per_page: 100,
+              });
+              return files.map((f) => f.filename);
+            }
+
+            const openPrs = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+
+            const filesByPr = new Map();
+            for (const pr of openPrs) {
+              filesByPr.set(pr.number, await getPrFiles(pr.number));
+            }
+
+            const progressClaims = await getProgressClaims();
+
+            // 1. PR Scope & Overlap sticky comment
+            const currentPr = context.payload.pull_request;
+            if (currentPr && currentPr.state === 'open') {
+              const changedFiles = filesByPr.get(currentPr.number) || (await getPrFiles(currentPr.number));
+              const scopeEntries = parseDeclaredScope(currentPr.body || '');
+
+              const lines = [
+                BOT_MARKER,
+                '### 🤖 Scope & Overlap Report',
+                '',
+              ];
+
+              if (scopeEntries.length === 0) {
+                lines.push('ℹ️ **ยังไม่ได้ระบุรายการไฟล์ขอบเขต** ในช่อง `<!-- scope-files:start --> ... <!-- scope-files:end -->` (แนะนำให้ใส่ path ไฟล์ที่ขอแก้เพื่อให้บอทตรวจอัตโนมัติ)');
+              } else {
+                const outOfScope = changedFiles.filter((f) => !matchesScope(f, scopeEntries));
+                if (outOfScope.length === 0) {
+                  lines.push(`✅ **Scope OK**: ไฟล์ที่แก้ทั้ง ${changedFiles.length} ไฟล์ อยู่ในขอบเขตที่ประกาศไว้`);
+                } else {
+                  lines.push(`⚠️ **พบไฟล์นอกขอบเขตที่ประกาศไว้ (${outOfScope.length} ไฟล์)**:`);
+                  for (const f of outOfScope) {
+                    lines.push(`- \`${f}\``);
+                  }
+                }
+              }
+
+              lines.push('');
+
+              const prOverlaps = [];
+              for (const other of openPrs) {
+                if (other.number === currentPr.number) continue;
+                const otherFiles = filesByPr.get(other.number) || [];
+                const shared = changedFiles.filter((f) => otherFiles.includes(f));
+                if (shared.length > 0) {
+                  prOverlaps.push({ pr: other, shared });
+                }
+              }
+
+              const claimOverlaps = [];
+              for (const claim of progressClaims) {
+                const shared = changedFiles.filter((f) => claim.files.includes(f));
+                if (shared.length > 0) {
+                  claimOverlaps.push({ claim, shared });
+                }
+              }
+
+              if (prOverlaps.length === 0 && claimOverlaps.length === 0) {
+                lines.push('✅ **No Overlaps**: ยังไม่มีไฟล์ชนกับ PR อื่นที่เปิดอยู่หรือรายการจองใน `.coord/PROGRESS.md`');
+              } else {
+                lines.push('⚠️ **พบไฟล์ซ้ำ / ชนกับงานอื่น (ควรคุยกันก่อน merge)**:');
+                for (const item of prOverlaps) {
+                  const fileList = item.shared.map((f) => `\`${f}\``).join(', ');
+                  lines.push(`- PR #${item.pr.number} (**${item.pr.title}**, \`${item.pr.head.ref}\` by @${item.pr.user.login}): ${fileList}`);
+                }
+                for (const item of claimOverlaps) {
+                  const fileList = item.shared.map((f) => `\`${f}\``).join(', ');
+                  lines.push(`- `.concat('`PROGRESS.md` claim (', item.claim.line, '): ', fileList));
+                }
+              }
+
+              lines.push('');
+              lines.push('<details>');
+              lines.push(`<summary>ไฟล์ที่แก้ใน PR นี้ (${changedFiles.length} ไฟล์)</summary>`);
+              lines.push('');
+              for (const f of changedFiles) {
+                lines.push(`- \`${f}\``);
+              }
+              lines.push('');
+              lines.push('</details>');
+
+              const commentBody = lines.join('\n');
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: currentPr.number,
+                per_page: 100,
+              });
+              const existing = comments.find((c) => c.body && c.body.includes(BOT_MARKER));
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: existing.id,
+                  body: commentBody,
+                });
+              } else {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: currentPr.number,
+                  body: commentBody,
+                });
+              }
+            }
+
+            // 2. Auto-updated Live Task Board Issue
+            const draftPrs = openPrs.filter((p) => p.draft);
+            const readyPrs = openPrs.filter((p) => !p.draft);
+
+            function formatPrTable(prs) {
+              if (prs.length === 0) return '_ไม่มีรายการในขณะนี้_';
+              const rows = [
+                '| PR | คนทำ | Branch | ไฟล์ที่แตะ | อัปเดตล่าสุด (UTC) |',
+                '|---|---|---|---|---|',
+              ];
+              for (const pr of prs) {
+                const files = filesByPr.get(pr.number) || [];
+                const preview = files.slice(0, 6).map((f) => `\`${f}\``).join(', ');
+                const extra = files.length > 6 ? ` (+${files.length - 6})` : '';
+                const filesText = files.length > 0 ? `${preview}${extra}` : '_ยังไม่มีไฟล์_';
+                const updated = pr.updated_at.slice(0, 16).replace('T', ' ');
+                const safeTitle = pr.title.replace(/\|/g, '\\|');
+                rows.push(`| [#${pr.number} ${safeTitle}](${pr.html_url}) | @${pr.user.login} | \`${pr.head.ref}\` | ${filesText} | ${updated} |`);
+              }
+              return rows.join('\n');
+            }
+
+            // Compute file overlaps across all open PRs
+            const fileToPrs = new Map();
+            for (const pr of openPrs) {
+              for (const f of filesByPr.get(pr.number) || []) {
+                if (!fileToPrs.has(f)) fileToPrs.set(f, []);
+                fileToPrs.get(f).push(pr);
+              }
+            }
+            const overlapLines = [];
+            for (const [file, prs] of [...fileToPrs.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+              if (prs.length > 1) {
+                const refs = prs.map((p) => `[#${p.number}](${p.html_url}) (\`${p.head.ref}\`)`).join(', ');
+                overlapLines.push(`- \`${file}\` → ${refs}`);
+              }
+            }
+
+            const closedPrs = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: 'closed',
+              sort: 'updated',
+              direction: 'desc',
+              per_page: 25,
+            });
+            const mergedPrs = closedPrs.data.filter((p) => p.merged_at).slice(0, 10);
+
+            const boardSections = [
+              `อัปเดตอัตโนมัติทุกครั้งที่เปิด/แก้/ปิด PR (ล่าสุด: \`${new Date().toISOString().slice(0, 19).replace('T', ' ')} UTC\`)`,
+              '',
+              '## 🚧 กำลังทำ (Draft PRs)',
+              formatPrTable(draftPrs),
+              '',
+              '## 👀 รอตรวจ / คุยกัน (Ready PRs)',
+              formatPrTable(readyPrs),
+              '',
+              '## ⚠️ ไฟล์ที่มีมากกว่า 1 PR แตะพร้อมกัน (Overlaps)',
+              overlapLines.length > 0 ? overlapLines.join('\n') : '_ไม่มีไฟล์ชนกันใน PR ที่เปิดอยู่_',
+              '',
+              '## 📌 ไฟล์ที่จองใน .coord/PROGRESS.md',
+              progressClaims.length > 0
+                ? progressClaims.map((c) => `- ${c.line}`).join('\n')
+                : '_ไม่มีรายการในหมวด In progress_',
+              '',
+              '## ✅ เพิ่งรวมล่าสุด (Recently Merged)',
+              mergedPrs.length > 0
+                ? mergedPrs
+                    .map((p) => `- [#${p.number} ${p.title}](${p.html_url}) — @${p.user.login} (\`${p.merged_at.slice(0, 16).replace('T', ' ')} UTC\`)`)
+                    .join('\n')
+                : '_ยังไม่มี PR ที่ merge_',
+              '',
+              '---',
+              '_หมายเหตุ: ปักหมุด (Pin) Issue นี้ไว้บนหน้า Issues เพื่อให้ทุกคนเปิดดูสถานะทีมได้ 24 ชม. อัปเดตโดย `.github/workflows/pr-board-and-scope.yml`_',
+            ];
+            const boardBody = boardSections.join('\n');
+
+            try {
+              await github.rest.issues.getLabel({ owner, repo, name: BOARD_LABEL });
+            } catch {
+              try {
+                await github.rest.issues.createLabel({
+                  owner,
+                  repo,
+                  name: BOARD_LABEL,
+                  color: '0e8a16',
+                  description: 'Auto-updated live task board issue',
+                });
+              } catch (err) {
+                core.info(`Label creation skipped: ${err.message}`);
+              }
+            }
+
+            const existingIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              labels: BOARD_LABEL,
+              per_page: 20,
+            });
+            let boardIssue = existingIssues.find((i) => !i.pull_request);
+
+            if (!boardIssue) {
+              const allOpenIssues = await github.paginate(github.rest.issues.listForRepo, {
+                owner,
+                repo,
+                state: 'open',
+                per_page: 50,
+              });
+              boardIssue = allOpenIssues.find((i) => !i.pull_request && i.title === BOARD_TITLE);
+            }
+
+            if (boardIssue) {
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: boardIssue.number,
+                title: BOARD_TITLE,
+                body: boardBody,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner,
+                repo,
+                title: BOARD_TITLE,
+                body: boardBody,
+                labels: [BOARD_LABEL],
+              });
+            }

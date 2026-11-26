@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Ensure tools are found when pushing from VS Code Source Control on macOS
+export PATH="$HOME/.local/bin:$HOME/.rokit/bin:$HOME/.aftman/bin:$HOME/.foreman/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+# Skip checks if the push is only deleting remote refs
+if [ ! -t 0 ]; then
+	saw_line=0
+	has_update=0
+	zero="0000000000000000000000000000000000000000"
+	while read -r _local_ref local_sha _remote_ref _remote_sha; do
+		[ -z "${local_sha:-}" ] && continue
+		saw_line=1
+		if [ "$local_sha" != "$zero" ]; then
+			has_update=1
+			break
+		fi
+	done
+	if [ "$saw_line" -eq 1 ] && [ "$has_update" -eq 0 ]; then
+		exit 0
+	fi
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+
+for cmd in lune luau-lsp rojo; do
+	if ! command -v "$cmd" >/dev/null 2>&1; then
+		echo "[pre-push] ERROR: '$cmd' not found in PATH ($PATH)" >&2
+		echo "[pre-push] Install '$cmd' or update PATH before pushing (see AGENTS.md)." >&2
+		exit 1
+	fi
+done
+
+DEFS="${LUAU_LSP_DEFS:-$HOME/.local/share/luau-lsp/globalTypes.d.luau}"
+if [ ! -f "$DEFS" ]; then
+	echo "[pre-push] ERROR: Roblox global types not found at $DEFS" >&2
+	echo "[pre-push] Download scripts/globalTypes.d.luau from JohnnyMorganz/luau-lsp (see AGENTS.md)." >&2
+	exit 1
+fi
+
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/badminton-prepush.XXXXXX")"
+cleanup() {
+	rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT
+
+echo "[pre-push] 1/4 Running Lune tests..."
+lune run tests/run
+
+echo "[pre-push] 2/4 Analyzing pure Luau (src/shared, tests)..."
+luau-lsp analyze src/shared tests
+
+echo "[pre-push] 3/4 Generating sourcemap and analyzing Roblox scripts (src/server, src/client, src/first)..."
+rojo sourcemap -o sourcemap.json
+luau-lsp analyze --platform=roblox --definitions="$DEFS" --sourcemap=sourcemap.json --ignore='**/vendor/**' src/server src/client src/first
+
+echo "[pre-push] 4/4 Building Rojo place..."
+rojo build -o "$TMP_DIR/check.rbxl"
+
+echo "[pre-push] All checks passed."

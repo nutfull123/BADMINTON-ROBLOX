@@ -1,0 +1,105 @@
+# คู่มือเริ่มต้นทำงานร่วมกัน — BADMINTON-ROBLOX (ฉบับอัตโนมัติ)
+
+## ภาพรวม 3 บรรทัด
+1. **GitHub** เก็บโค้ดกลางเปิด 24 ชม. (แม้เครื่องเจ้าของปิด เพื่อนก็ดึงโค้ดและส่งงานได้ตลอด)
+2. **Roblox Studio (Team Create)** เก็บฉาก โมเดล และ UI เปิด 24 ชม. (เข้าทำพร้อมกันได้)
+3. **Claude Code + Hooks + GitHub Action** ใน repo นี้จะ **บังคับแตก branch อัตโนมัติ, เช็คไฟล์ชน, และอัปเดตตารางงานให้เอง** เวลาเพื่อนสั่งงาน AI ใน VS Code
+
+---
+
+## ส่วนที่ 1: เจ้าของโปรเจกต์ตั้งค่าครั้งเดียว
+
+1. **เพิ่มเพื่อนเข้า GitHub**: ไปที่ Repo → `Settings` → `Collaborators` → `Add people` ใส่บัญชี GitHub เพื่อน
+2. **เปิดห้อง Team Create บน Roblox**:
+   - สร้าง **Roblox Group** (100 Robux) → เชิญเพื่อนเข้า Group และตั้งยศเป็น **Admin**
+   - ใน Roblox Studio → `File → Publish to Roblox As...` (เลือก Creator เป็น Group) → เปิด **Team Create**
+3. **ปักหมุดตารางงานอัตโนมัติ (Live Task Board)**:
+   - เมื่อมี PR แรกเปิดขึ้น ระบบจะสร้าง Issue ชื่อ **`📋 Live Task Board — งานที่กำลังทำอยู่`** อัตโนมัติในแท็บ **Issues**
+   - กด **Pin issue** ไว้บนหน้า Issues เพื่อให้ทุกคนเห็นตรงกัน 24 ชม.
+   - *(ตัวเสริม)* ถ้าอยากได้บอร์ดแบบคอลัมน์ลากการ์ดด้วย: เปิดแท็บ **Projects** → `New project` → `Board` แล้วเปิด built-in workflow (`Item added to project` / `Pull request merged` / `Auto-add`) เพื่อผูกกับ repo นี้
+
+---
+
+## ส่วนที่ 2: เพื่อนติดตั้งครั้งเดียว (ถ้าแก้โค้ดด้วย VS Code + Claude)
+
+> ถ้าเพื่อนทำแค่ฉาก/โมเดล/UI ใน Studio อย่างเดียว ลงแค่ **Roblox Studio** + เปิด **2FA** + กดเข้า **Group** ก็เริ่มทำใน Team Create ได้เลย
+
+1. **VS Code + Claude Code**: ติดตั้ง [VS Code](https://code.visualstudio.com/) และลง Extension:
+   - `Claude Code` (ตัวที่เพื่อนใช้สั่งงาน AI)
+   - `Luau Language Server` (JohnnyMorganz)
+   - `Rojo - Roblox Studio Sync`
+2. **Git และ GitHub CLI (`gh`)**:
+   - ลง [Git](https://git-scm.com/downloads) และตั้งชื่อ/อีเมล:
+     ```bash
+     git config --global user.name "ชื่อเล่นหรือชื่อ GitHub"
+     git config --global user.email "อีเมลGitHub@example.com"
+     ```
+   - ลง [GitHub CLI (`gh`)](https://cli.github.com/) แล้วล็อกอินครั้งเดียว (เพื่อให้ Claude เช็ค/เปิด PR ให้อัตโนมัติ):
+     ```bash
+     gh auth login
+     ```
+3. **เครื่องมือ Roblox/Luau 3 ตัว (ผ่าน Rokit)**:
+   - ติดตั้ง [Rokit](https://github.com/rojo-rbx/rokit) แล้วรันใน Terminal:
+     ```bash
+     rokit add rojo-rbx/rojo@7.7.1 --global
+     rokit add lune-org/lune@0.11.1 --global
+     rokit add JohnnyMorganz/luau-lsp@1.70.1 --global
+     ```
+   - นำไฟล์ `globalTypes.d.luau` (จากเครื่องเจ้าของ หรือ repo `JohnnyMorganz/luau-lsp` โฟลเดอร์ `scripts/globalTypes.d.luau`) มาวางที่ `~/.local/share/luau-lsp/globalTypes.d.luau`
+4. **Clone โปรเจกต์ & เปิดระบบป้องกันอัตโนมัติ (ทำครั้งเดียวในโฟลเดอร์โปรเจกต์)**:
+   ```bash
+   git clone https://github.com/nutfull123/BADMINTON-ROBLOX.git
+   cd BADMINTON-ROBLOX
+   lune setup
+   rojo plugin install
+   git config core.hooksPath .githooks
+   ```
+
+---
+
+## ส่วนที่ 3: แผนที่โซนไฟล์ (Scope Map)
+
+ใช้บอก AI ให้ชัดว่าอยากให้แตะเฉพาะส่วนไหน เพื่อไม่ให้ลามไปชนงานคนอื่น:
+
+| ระบบ / ฟีเจอร์ | ไฟล์ในขอบเขต |
+|---|---|
+| **ระบบคะแนน / กติกา BWF** | `src/shared/Rules.luau`, `tests/rules.spec.luau` |
+| **หน้าตาป้ายคะแนนบนจอ (HUD)** | `src/client/MatchHud.client.luau`, `src/client/Hud.client.luau` |
+| **ป้ายคะแนน 3D ในสนาม** | `src/server/CourtView.luau` |
+| **การตี / ฟิสิกส์ลูกขนไก่ / บอท** | `src/shared/{Physics,Sim,Shots,Footwork,Assist,Bot,Rally}.luau` |
+| **ปุ่มบังคับ / มุมกล้อง** | `src/shared/InputMap.luau`, `src/client/{MatchInput,MatchCamera}.client.luau` |
+| **ร้านค้า / ไม้แบด / เอ็น** | `src/shared/{Equipment,EquipmentTuning,Economy}.luau`, `src/server/Shop.server.luau`, `src/client/ShopUI.client.luau` |
+| **กรรมการ / VAR / โค้ชฝึกซ้อม** | `src/shared/{Officials,Drills}.luau`, `src/server/{OfficialsView,PracticeSession}.luau`, `src/client/Review.client.luau` |
+| **สนาม / อาคาร / โมเดลไม้** | `src/shared/Venue.luau`, `src/server/{Arena,World.server,RacketModel}.luau` |
+
+---
+
+## ส่วนที่ 4: วิธีทำงานประจำวัน (เพื่อนแค่สั่ง Claude ตรง ๆ)
+
+เวลาจะแก้โค้ด เพื่อนแค่เปิดโฟลเดอร์โปรเจกต์ใน VS Code แล้วสั่ง Claude ตรง ๆ โดยระบุขอบเขตให้ชัด เช่น:
+> *"ช่วยแก้ระบบคะแนนดิวซ์ให้หน่อย ทำเฉพาะส่วนระบบคะแนนใน Rules.luau ไม่ต้องแตะ HUD นะ"*
+
+**สิ่งที่ระบบจะทำให้เองอัตโนมัติ (เพื่อนไม่ต้องกดเอง):**
+1. **ถามย้ำคีย์เวิร์ด & ขอบเขตก่อนลงมือ (ไม่เดาเอง)**: ถ้าเพื่อนพิมพ์สั่งแบบกว้าง ๆ (เช่น *"แก้ระบบคะแนนหน่อย"*) Claude จะยังไม่แก้โค้ดทันที แต่จะถามสั้น ๆ เพื่อล็อก **คีย์เวิร์ดเป้าหมาย** (เช่น กติกาใน `Rules.luau` หรือป้ายคะแนนบนจอ `MatchHud.client.luau`), **สิ่งที่ให้เปลี่ยน/ไม่ให้แตะ**, และ **รายชื่อไฟล์ที่จะแก้** ให้ยืนยันก่อนทุกครั้ง
+2. **กันแก้ทับ `main` + แตก Branch ให้เอง**: ถ้าเผลออยู่บน `main` hook `.claude/hooks/guard-main.sh` จะบล็อกไม่ให้แก้ไฟล์โค้ด จนกว่า AI จะดึง `main` ล่าสุดแล้วแตก branch `friend/<ชื่องาน>` ให้เรียบร้อย
+3. **เช็คงานชน + ประกาศขอบเขต**: AI จะเช็ค PR ที่เปิดอยู่และ `.coord/PROGRESS.md` ก่อน แล้วแจ้งรายชื่อไฟล์ที่จะแก้ให้ยืนยัน
+4. **เปิด Draft PR + อัปเดตตารางงานอัตโนมัติ**: เมื่อเริ่มส่ง commit แรก AI จะเปิด Draft PR พร้อมกรอก `<!-- scope-files -->` → GitHub Action จะอัปเดตบอร์ด **`📋 Live Task Board — งานที่กำลังทำอยู่`** ให้ทันที และคอมเมนต์เช็คว่ามีไฟล์หลุดขอบเขตหรือชน PR อื่นไหม
+5. **ทดลองเล่นบนเครื่องตัวเอง (ไม่ชน Team Create หลัก)**:
+   ```bash
+   rojo build -o local-test.rbxl
+   ```
+   ดับเบิลคลิกไฟล์ `local-test.rbxl` เปิดเล่นใน Studio ได้เลย (ไฟล์ `.rbxl` ถูก ignore ไว้ไม่ขึ้น GitHub)
+6. **เช็คคุณภาพก่อนส่งขึ้น GitHub**: ทุกครั้งที่ push ตัว hook `.githooks/pre-push` จะรัน `lune run tests/run`, `luau-lsp analyze`, และ `rojo build` ให้อัตโนมัติ
+7. **ส่งงานพร้อมตรวจ**: บอก Claude ว่า *"เสร็จแล้ว ส่งงานให้ตรวจหน่อย"* → AI จะ push และเปลี่ยน PR เป็น Ready for review → ตารางงานย้ายไปช่อง **รอตรวจ/คุยกัน** อัตโนมัติ
+
+---
+
+## ส่วนที่ 5: กฎเหล็ก 4 ข้อ & เวลามีเหตุการณ์พิเศษ
+
+1. **ห้ามแก้โค้ดของ Rojo (`First/Shared/Server/Client`) ใน Studio ตรง ๆ** — แก้ผ่าน VS Code/Git เท่านั้น
+2. **ห้ามแก้บน `main` ตรง ๆ** — แยก branch เสมอ (`friend/...` หรือ `owner/...`)
+3. **เทสต์ branch ส่วนตัวในไฟล์ `.rbxl` โลคอลเสมอ** — ให้เจ้าของเป็นคนซิงก์จาก `main` เข้าห้อง Team Create หลักหลัง merge แล้วเท่านั้น
+4. **ห้าม `Force Push`** — ถ้างานชนกัน (Conflict) หรือแก้ไฟล์เดียวกัน:
+   - ไม่ต้องลบงานใคร ให้ push branch ตัวเองขึ้น PR ไว้ทั้งคู่
+   - บอทบน PR จะขึ้นเตือนชื่อไฟล์ที่ชนกันทันที แล้วค่อยเอา PR ทั้งสองมาเทียบ/คุยกันก่อน merge
+   - ถ้ายังไม่เสร็จแต่ต้องปิดคอม: บอก Claude *"ช่วย commit + push เก็บไว้ก่อน"* แล้วปิดเครื่องได้เลย พรุ่งนี้มาทำต่อบน branch เดิมได้ทันที
