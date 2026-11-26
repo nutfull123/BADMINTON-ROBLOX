@@ -91,13 +91,17 @@ T.describe("OnlineFlow tickets", function()
 	end)
 
 	T.it("a room ticket has no seats and is never ranked", function()
-		T.truthy(OnlineFlow.validTicket(OnlineFlow.roomTicket("r", "2v2", 5)))
-		local t: any = OnlineFlow.roomTicket("r", "2v2", 5)
+		T.truthy(OnlineFlow.validTicket(OnlineFlow.roomTicket("r", "2v2", 5, "ABC23K")))
+		local t: any = OnlineFlow.roomTicket("r", "2v2", 5, "ABC23K")
 		t.ranked = true
 		T.eq(OnlineFlow.validTicket(t), nil)
-		t = OnlineFlow.roomTicket("r", "2v2", 5)
+		t = OnlineFlow.roomTicket("r", "2v2", 5, "ABC23K")
 		t.seats = { { userId = 1, side = "near", slot = 1 } }
 		T.eq(OnlineFlow.validTicket(t), nil)
+		t = OnlineFlow.roomTicket("r", "2v2", 5, "ABC23K")
+		T.eq((OnlineFlow.validTicket(t) :: OnlineFlow.Ticket).code, "ABC23K")
+		t.code = "nope"
+		T.eq(OnlineFlow.validTicket(t), nil, "a room needs a well-formed code")
 	end)
 
 	T.it("roomSeats puts the host near 1 and fills far 1, near 2, far 2", function()

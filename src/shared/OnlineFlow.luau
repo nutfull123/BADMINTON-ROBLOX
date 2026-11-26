@@ -12,7 +12,8 @@ type Mode = Ranking.Mode
 export type Seat = Matchmaker.Seat
 -- kind "match": a queue match, `seats` is the full roster and the server waits for exactly those players.
 -- kind "room": a private room, `seats` is empty; players arrive with the room code and the host starts the match.
-export type Ticket = { id: string, kind: "match" | "room", mode: Mode, ranked: boolean, host: number, seats: { Seat } }
+-- `code` is the room code of a room (shown in its lobby).
+export type Ticket = { id: string, kind: "match" | "room", mode: Mode, ranked: boolean, host: number, seats: { Seat }, code: string? }
 export type Room = { reservedServerId: string, mode: Mode, host: number }
 
 local OnlineFlow = {}
@@ -97,8 +98,8 @@ function OnlineFlow.ticketFromMatch(id: string, m: Matchmaker.Match): Ticket
 	return { id = id, kind = "match", mode = m.mode, ranked = true, host = m.seats[1].userId, seats = seats }
 end
 
-function OnlineFlow.roomTicket(id: string, mode: Mode, host: number): Ticket
-	return { id = id, kind = "room", mode = mode, ranked = false, host = host, seats = {} }
+function OnlineFlow.roomTicket(id: string, mode: Mode, host: number, code: string): Ticket
+	return { id = id, kind = "room", mode = mode, ranked = false, host = host, seats = {}, code = code }
 end
 
 -- Checks a ticket read from the MemoryStore: known shape, a full roster for a match, unique players and seats.
@@ -114,7 +115,11 @@ function OnlineFlow.validTicket(x: any): Ticket?
 		if x.ranked or next(x.seats) ~= nil then
 			return nil
 		end
-		return { id = x.id, kind = "room", mode = mode, ranked = false, host = x.host, seats = {} }
+		local code = OnlineFlow.normalizeCode(x.code)
+		if code == nil then
+			return nil
+		end
+		return { id = x.id, kind = "room", mode = mode, ranked = false, host = x.host, seats = {}, code = code }
 	end
 	if x.kind ~= "match" or #x.seats ~= OnlineFlow.maxPlayers(mode) then
 		return nil
