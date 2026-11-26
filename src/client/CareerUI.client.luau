@@ -711,3 +711,12 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 	end
 	setOpen(true)
 end)
+
+-- a match or practice starting closes the career panel (it reopens with the result after a career match)
+task.spawn(function()
+	local MatchProtocol = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchProtocol")) :: any
+	local state = remotes:WaitForChild(MatchProtocol.REMOTES.state) :: RemoteEvent
+	state.OnClientEvent:Connect(function()
+		setOpen(false)
+	end)
+end)
