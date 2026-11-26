@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Officials = require(Shared:WaitForChild("Officials")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
 local CourtView = require(script.Parent:WaitForChild("CourtView")) :: any
+local Rigs = require(script.Parent:WaitForChild("Rigs")) :: any
 
 local SCALE = Venue.SCALE
 local BUBBLE_SECONDS = 2.5
@@ -29,18 +30,26 @@ export type Officials = {
 }
 
 type Arm = { part: Part, side: number }
-type Figure = { head: Part, arms: { Arm }, base: CFrame }
+type Figure = { head: BasePart, arms: { Arm }?, base: CFrame?, joints: any? }
 
 local ARM_LEN = 0.5 * SCALE
 
--- Local frame of a figure: faces -Z, right hand +X. Arm poses rotate about the shoulder.
+-- Local frame of a fallback block figure: faces -Z, right hand +X. Arm poses rotate about the shoulder.
 local function armCF(f: Figure, a: Arm, rot: CFrame): CFrame
-	local shoulder = f.base * CFrame.new(a.side * 0.3 * SCALE, 0.62 * SCALE, 0)
+	local shoulder = (f.base :: CFrame) * CFrame.new(a.side * 0.3 * SCALE, 0.62 * SCALE, 0)
 	return shoulder * rot * CFrame.new(0, -ARM_LEN / 2, 0)
 end
 
 local function pose(f: Figure, kind: "rest" | "in" | "out")
-	for _, a in f.arms do
+	if f.joints ~= nil then
+		Rigs.poseArms(f.joints, kind)
+		return
+	end
+	local arms = f.arms
+	if arms == nil then
+		return
+	end
+	for _, a in arms do
 		local rot: CFrame
 		if kind == "out" then
 			rot = CFrame.Angles(0, 0, a.side * math.pi / 2)
@@ -53,8 +62,12 @@ local function pose(f: Figure, kind: "rest" | "in" | "out")
 	end
 end
 
--- A seated figure whose seat is `seatY` studs above the floor at (x, z) studs, looking at the court centre.
-local function figure(folder: Instance, name: string, x: number, z: number, seatY: number, lookX: number, lookZ: number): Figure
+-- A seated R15 figure (falling back to blocks if Rigs.createSeated fails) whose seat is `seatY` studs above the floor.
+local function figure(folder: Instance, name: string, role: "official" | "coach", x: number, z: number, seatY: number, lookX: number, lookZ: number, seedOffset: number): Figure
+	local rig = Rigs.createSeated(folder, name, role, x, z, seatY, lookX, lookZ, seedOffset)
+	if rig ~= nil then
+		return { head = rig.head, joints = rig.joints }
+	end
 	local yaw = math.atan2(-(lookX - x), -(lookZ - z))
 	local base = CFrame.new(x, seatY, z) * CFrame.Angles(0, yaw, 0)
 	local function block(n: string, size: Vector3, offset: Vector3, color: Color3): Part
@@ -109,19 +122,20 @@ function OfficialsView.build(court: any): Officials
 		return p.x, p.z
 	end
 	local cx, cz = court.court.x, court.court.z
-	local function seat(name: string, spot: { x: number, z: number }, seatM: number, withFigure: boolean): Figure?
+	local courtSeed = court.court.id * 13
+	local function seat(name: string, role: "official" | "coach", spot: { x: number, z: number }, seatM: number, withFigure: boolean, idx: number): Figure?
 		local x, z = world(spot)
 		chair(folder, name .. "Chair", x, z, seatM * SCALE, cx, cz)
-		return if withFigure then figure(folder, name, x, z, seatM * SCALE, cx, cz) else nil
+		return if withFigure then figure(folder, name, role, x, z, seatM * SCALE, cx, cz, courtSeed + idx) else nil
 	end
 
-	local umpire = seat("Umpire", spots.umpireChair, UMPIRE_SEAT_M, true) :: Figure
-	seat("ServiceJudge", spots.serviceJudge, JUDGE_SEAT_M, true)
-	seat("CoachNear", spots.coachNear, JUDGE_SEAT_M, true)
-	seat("CoachFar", spots.coachFar, JUDGE_SEAT_M, false)
+	local umpire = seat("Umpire", "official", spots.umpireChair, UMPIRE_SEAT_M, true, 1) :: Figure
+	seat("ServiceJudge", "official", spots.serviceJudge, JUDGE_SEAT_M, true, 2)
+	seat("CoachNear", "coach", spots.coachNear, JUDGE_SEAT_M, true, 3)
+	seat("CoachFar", "coach", spots.coachFar, JUDGE_SEAT_M, false, 4)
 	local judges: { Figure } = {}
 	for i, spot in spots.lineJudges do
-		table.insert(judges, seat(`LineJudge{i}`, spot, JUDGE_SEAT_M, true) :: Figure)
+		table.insert(judges, seat(`LineJudge{i}`, "official", spot, JUDGE_SEAT_M, true, 4 + i) :: Figure)
 	end
 
 	local bubble = Instance.new("BillboardGui")
