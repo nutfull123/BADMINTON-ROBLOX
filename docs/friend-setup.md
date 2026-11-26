@@ -24,36 +24,46 @@
 
 > ถ้าเพื่อนทำแค่ฉาก/โมเดล/UI ใน Studio อย่างเดียว ลงแค่ **Roblox Studio** + เปิด **2FA** + กดเข้า **Group** ก็เริ่มทำใน Team Create ได้เลย
 
-1. **VS Code + Claude Code**: ติดตั้ง [VS Code](https://code.visualstudio.com/) และลง Extension:
+1. **VS Code + Extensions 3 ตัว**: ติดตั้ง [VS Code](https://code.visualstudio.com/) และลง Extension (`Ctrl+Shift+X` / Mac: `Cmd+Shift+X`):
    - `Claude Code` (ตัวที่เพื่อนใช้สั่งงาน AI)
    - `Luau Language Server` (JohnnyMorganz)
    - `Rojo - Roblox Studio Sync`
-2. **Git และ GitHub CLI (`gh`)**:
-   - ลง [Git](https://git-scm.com/downloads) และตั้งชื่อ/อีเมล:
-     ```bash
-     git config --global user.name "ชื่อเล่นหรือชื่อ GitHub"
-     git config --global user.email "อีเมลGitHub@example.com"
-     ```
-   - ลง [GitHub CLI (`gh`)](https://cli.github.com/) แล้วล็อกอินครั้งเดียว (เพื่อให้ Claude เช็ค/เปิด PR ให้อัตโนมัติ):
-     ```bash
-     gh auth login
-     ```
-3. **เครื่องมือ Roblox/Luau 3 ตัว (ผ่าน Rokit)**:
-   - ติดตั้ง [Rokit](https://github.com/rojo-rbx/rokit) แล้วรันใน Terminal:
-     ```bash
-     rokit add rojo-rbx/rojo@7.7.1 --global
-     rokit add lune-org/lune@0.11.1 --global
-     rokit add JohnnyMorganz/luau-lsp@1.70.1 --global
-     ```
-   - นำไฟล์ `globalTypes.d.luau` (จากเครื่องเจ้าของ หรือ repo `JohnnyMorganz/luau-lsp` โฟลเดอร์ `scripts/globalTypes.d.luau`) มาวางที่ `~/.local/share/luau-lsp/globalTypes.d.luau`
-4. **Clone โปรเจกต์ & เปิดระบบป้องกันอัตโนมัติ (ทำครั้งเดียวในโฟลเดอร์โปรเจกต์)**:
+2. **Git และ GitHub CLI (`gh`) + Rokit**:
+   - **บน Windows**:
+     1. ลง [Git for Windows](https://git-scm.com/download/win) (กด Next ไปเรื่อย ๆ จนเสร็จ — จะได้ **Git Bash** มาด้วย)
+     2. เปิด **PowerShell** แล้วรัน 2 คำสั่งนี้เพื่อลง `gh` และ `Rokit`:
+        ```powershell
+        winget install --id GitHub.cli
+        irm https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | iex
+        ```
+     3. **ปิด PowerShell และ VS Code ทั้งหมด แล้วเปิด VS Code ใหม่ 1 ครั้ง**
+     4. ใน VS Code กด `Ctrl+Shift+P` → พิมพ์ `Terminal: Select Default Profile` → เลือก **`Git Bash`** *(สำคัญ เพื่อให้ hook ทำงานได้)*
+   - **บน Mac**: ลง Git (`git --version`), `brew install gh`, และ [Rokit](https://github.com/rojo-rbx/rokit) แล้วปิดเปิด VS Code ใหม่ 1 ครั้ง
+3. **ตั้งค่า Git, ล็อกอิน GitHub และลงเครื่องมือ Luau 3 ตัว** (เปิด Terminal ใน VS Code ด้วย `Ctrl + ~`):
    ```bash
+   git config --global user.name "ชื่อเล่นหรือชื่อ GitHub"
+   git config --global user.email "อีเมลGitHub@example.com"
+   gh auth login
+   rokit add rojo-rbx/rojo@7.7.1 --global
+   rokit add lune-org/lune@0.11.1 --global
+   rokit add JohnnyMorganz/luau-lsp@1.70.1 --global
+   ```
+   *(ตอน `gh auth login` เลือก `GitHub.com` → `HTTPS` → `Yes` → `Login with a web browser`)*
+4. **วางไฟล์ `globalTypes.d.luau`** (นำไฟล์จากเครื่องเจ้าของ หรือ repo `JohnnyMorganz/luau-lsp` โฟลเดอร์ `scripts/globalTypes.d.luau` ใส่ไว้ใน `Downloads` แล้วรัน):
+   ```bash
+   mkdir -p "$HOME/.local/share/luau-lsp"
+   mv "$HOME/Downloads/globalTypes.d.luau" "$HOME/.local/share/luau-lsp/globalTypes.d.luau"
+   ```
+5. **Clone โปรเจกต์ & เปิดระบบป้องกันอัตโนมัติ (ทำครั้งเดียวในโฟลเดอร์โปรเจกต์)**:
+   ```bash
+   cd "$HOME/Documents"
    git clone https://github.com/nutfull123/BADMINTON-ROBLOX.git
    cd BADMINTON-ROBLOX
    lune setup
    rojo plugin install
    git config core.hooksPath .githooks
    ```
+   เช็คความพร้อมด้วยการรัน `.githooks/pre-push` (ต้องขึ้น `All checks passed.`) แล้วเปิดโฟลเดอร์ `BADMINTON-ROBLOX` ใน VS Code ได้เลย
 
 ---
 

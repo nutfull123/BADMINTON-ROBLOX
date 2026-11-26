@@ -39,6 +39,14 @@ if [ ! -f "$DEFS" ]; then
 	exit 1
 fi
 
+to_native_path() {
+	if command -v cygpath >/dev/null 2>&1; then
+		cygpath -w "$1"
+	else
+		printf '%s' "$1"
+	fi
+}
+
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/badminton-prepush.XXXXXX")"
 cleanup() {
 	rm -rf "$TMP_DIR"
@@ -53,9 +61,9 @@ luau-lsp analyze src/shared tests
 
 echo "[pre-push] 3/4 Generating sourcemap and analyzing Roblox scripts (src/server, src/client, src/first)..."
 rojo sourcemap -o sourcemap.json
-luau-lsp analyze --platform=roblox --definitions="$DEFS" --sourcemap=sourcemap.json --ignore='**/vendor/**' src/server src/client src/first
+luau-lsp analyze --platform=roblox --definitions="$(to_native_path "$DEFS")" --sourcemap=sourcemap.json --ignore='**/vendor/**' src/server src/client src/first
 
 echo "[pre-push] 4/4 Building Rojo place..."
-rojo build -o "$TMP_DIR/check.rbxl"
+rojo build -o "$(to_native_path "$TMP_DIR/check.rbxl")"
 
 echo "[pre-push] All checks passed."
