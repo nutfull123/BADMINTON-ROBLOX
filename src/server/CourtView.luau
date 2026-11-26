@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local Physics = require(Shared:WaitForChild("Physics")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
+local Rigs = require(script.Parent:WaitForChild("Rigs")) :: any
 
 local SCALE = Venue.SCALE
 local COURT = Physics.COURT
@@ -220,10 +221,30 @@ for _, c in Venue.COURTS do
 end
 CourtView.handles = handles
 
-export type Actor = { body: Part, racket: Part }
+export type Actor = {
+	body: Part,
+	racket: Part,
+	model: Model?,
+	walkTrack: AnimationTrack?,
+}
 
--- A block player and a racket part, for the bot (the human wears their own avatar).
+local WALK_SPEED_STUDS = 16 -- default Humanoid walk speed the R15 walk animation was authored for
+
+-- An R15 bot character (with RacketModel welded to RightHand) and a racket part, falling back to blocks if unavailable.
 function CourtView.newActor(parent: Instance, name: string, color: Color3): Actor
+	local rig = Rigs.createBot(parent, name, color)
+	if rig ~= nil then
+		-- Invisible proxy part keeps SnapshotSender.tagActor and BotDemo's racket.Color contract intact while the real
+		-- RacketModel stays welded to the rig's RightHand.
+		local proxy = part(parent, name .. "Racket", Vector3.new(0.2, 0.2, 0.2), CFrame.new(), Color3.fromRGB(240, 220, 60))
+		proxy.Transparency = 1
+		return {
+			body = rig.root,
+			racket = proxy,
+			model = rig.model,
+			walkTrack = rig.walkTrack,
+		}
+	end
 	return {
 		body = part(parent, name .. "Player", Vector3.new(0.5, 1.75, 0.3) * SCALE, CFrame.new(), color),
 		racket = part(parent, name .. "Racket", Vector3.new(0.25, 0.05, 0.3) * SCALE, CFrame.new(), Color3.fromRGB(240, 220, 60), Enum.Material.Neon),
@@ -238,7 +259,21 @@ end
 
 function CourtView.drawActor(h: Handle, actor: Actor, p: any)
 	actor.body.CFrame = CFrame.new(h.v3(p.pos) + Vector3.new(0, 0.875 * SCALE, 0)) * CFrame.Angles(0, CourtView.yawFor(p.side, p.facing), 0)
-	actor.racket.CFrame = CFrame.new(h.v3(p.racketHead))
+	if actor.model == nil then
+		actor.racket.CFrame = CFrame.new(h.v3(p.racketHead))
+	end
+	local track = actor.walkTrack
+	if track ~= nil and p.vel ~= nil then
+		local speed = math.sqrt(p.vel.x * p.vel.x + p.vel.z * p.vel.z) * SCALE
+		if speed > 0.5 and p.pos.y < 0.05 then
+			if not track.IsPlaying then
+				track:Play(0.1)
+			end
+			track:AdjustSpeed(math.clamp(speed / WALK_SPEED_STUDS, 0.3, 2.5))
+		elseif track.IsPlaying then
+			track:Stop(0.15)
+		end
+	end
 end
 
 return CourtView
