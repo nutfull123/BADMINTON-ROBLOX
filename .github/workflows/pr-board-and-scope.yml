@@ -10,6 +10,11 @@ on:
       - ready_for_review
       - converted_to_draft
       - closed
+  push:
+    branches:
+      - main
+    paths:
+      - '.coord/PROGRESS.md'
   workflow_dispatch:
 
 permissions:
@@ -25,12 +30,13 @@ jobs:
   board-and-scope:
     runs-on: ubuntu-latest
     steps:
-      - name: Check PR scope/overlaps and update Live Task Board
+      - name: Check PR scope/overlaps, sync PROGRESS tasks, and update Live Task Board
         uses: actions/github-script@v7
         with:
           script: |
             const { owner, repo } = context.repo;
             const BOARD_LABEL = 'task-board';
+            const PROGRESS_LABEL = 'progress-task';
             const BOARD_TITLE = '📋 Live Task Board — งานที่กำลังทำอยู่';
             const BOT_MARKER = '<!-- pr-scope-bot -->';
 
@@ -83,41 +89,58 @@ jobs:
               });
             }
 
-            function parseProgressClaims(mdText) {
-              if (!mdText) return [];
+            function parseProgressData(mdText) {
+              const result = { inProgress: [], done: [] };
+              if (!mdText) return result;
               const lines = mdText.split(/\r?\n/);
-              let inProgress = false;
-              const claims = [];
+              let section = null;
+
               for (const raw of lines) {
                 const line = raw.trim();
                 if (/^##\s+In progress\b/i.test(line)) {
-                  inProgress = true;
+                  section = 'inProgress';
                   continue;
                 }
-                if (inProgress && /^##\s+/.test(line)) {
-                  break;
+                if (/^##\s+Done\b/i.test(line)) {
+                  section = 'done';
+                  continue;
                 }
-                if (!inProgress || !line.startsWith('-')) continue;
+                if (/^##\s+/.test(line)) {
+                  section = null;
+                  continue;
+                }
+                if (!section || !line.startsWith('-')) continue;
                 if (/^<!--/.test(line)) continue;
-                const parts = line.split(/\s+—\s+/);
-                const files = [];
-                if (parts.length >= 2) {
-                  const filesPart = parts[1].trim();
-                  const tokens = filesPart.split(/,\s+(?![^{}]*\})/);
-                  for (const tok of tokens) {
-                    const clean = tok.replace(/`/g, '').trim();
-                    if (!clean || !clean.includes('/')) continue;
-                    for (const expanded of expandBraces(clean)) {
-                      if (!files.includes(expanded)) files.push(expanded);
+
+                const cleanLine = line.replace(/^-\s*/, '').trim();
+                if (!cleanLine) continue;
+
+                if (section === 'inProgress') {
+                  const parts = cleanLine.split(/\s+—\s+/);
+                  const title = (parts[0] || cleanLine).trim().slice(0, 120);
+                  const key = title.toLowerCase().replace(/\s+/g, ' ');
+                  const files = [];
+                  if (parts.length >= 2) {
+                    const filesPart = parts[1].trim();
+                    const tokens = filesPart.split(/,\s+(?![^{}]*\})/);
+                    for (const tok of tokens) {
+                      const clean = tok.replace(/`/g, '').trim();
+                      if (!clean || !clean.includes('/')) continue;
+                      for (const expanded of expandBraces(clean)) {
+                        if (!files.includes(expanded)) files.push(expanded);
+                      }
                     }
                   }
+                  const started = parts.length >= 3 ? parts.slice(2).join(' — ').trim() : '';
+                  result.inProgress.push({ line: cleanLine, title, key, files, started });
+                } else if (section === 'done' && result.done.length < 10) {
+                  result.done.push(cleanLine);
                 }
-                claims.push({ line: line.replace(/^-\s*/, ''), files });
               }
-              return claims;
+              return result;
             }
 
-            async function getProgressClaims() {
+            async function getProgressData() {
               try {
                 const res = await github.rest.repos.getContent({
                   owner,
@@ -126,10 +149,10 @@ jobs:
                   ref: 'main',
                 });
                 const content = Buffer.from(res.data.content, 'base64').toString('utf8');
-                return parseProgressClaims(content);
+                return parseProgressData(content);
               } catch (err) {
                 core.info(`Could not read .coord/PROGRESS.md from main: ${err.message}`);
-                return [];
+                return { inProgress: [], done: [] };
               }
             }
 
@@ -141,6 +164,18 @@ jobs:
                 per_page: 100,
               });
               return files.map((f) => f.filename);
+            }
+
+            async function ensureLabel(name, color, description) {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name });
+              } catch {
+                try {
+                  await github.rest.issues.createLabel({ owner, repo, name, color, description });
+                } catch (err) {
+                  core.info(`Label creation skipped (${name}): ${err.message}`);
+                }
+              }
             }
 
             const openPrs = await github.paginate(github.rest.pulls.list, {
@@ -155,7 +190,8 @@ jobs:
               filesByPr.set(pr.number, await getPrFiles(pr.number));
             }
 
-            const progressClaims = await getProgressClaims();
+            const progress = await getProgressData();
+            const progressClaims = progress.inProgress;
 
             // 1. PR Scope & Overlap sticky comment
             const currentPr = context.payload.pull_request;
@@ -252,7 +288,107 @@ jobs:
               }
             }
 
-            // 2. Auto-updated Live Task Board Issue
+            // 2. Sync .coord/PROGRESS.md "In progress" tasks to GitHub Issues (label: progress-task)
+            await ensureLabel(
+              PROGRESS_LABEL,
+              '1d76db',
+              'Auto-synced active task from .coord/PROGRESS.md'
+            );
+
+            const openProgressIssues = (
+              await github.paginate(github.rest.issues.listForRepo, {
+                owner,
+                repo,
+                state: 'open',
+                labels: PROGRESS_LABEL,
+                per_page: 100,
+              })
+            ).filter((i) => !i.pull_request);
+
+            function extractTaskKey(issue) {
+              const m = (issue.body || '').match(/<!--\s*progress-task-key:\s*([^\n>]+?)\s*-->/i);
+              if (m) return m[1].trim().toLowerCase();
+              return (issue.title || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            }
+
+            const issueByKey = new Map();
+            const duplicateIssues = [];
+            for (const issue of openProgressIssues) {
+              const k = extractTaskKey(issue);
+              if (!issueByKey.has(k)) {
+                issueByKey.set(k, issue);
+              } else {
+                duplicateIssues.push(issue);
+              }
+            }
+
+            const activeKeys = new Set();
+            for (const claim of progressClaims) {
+              activeKeys.add(claim.key);
+              const bodyLines = [
+                `<!-- progress-task-key: ${claim.key} -->`,
+                `### งานที่กำลังทำจาก \`.coord/PROGRESS.md\``,
+                '',
+                `- **รายการ**: ${claim.line}`,
+              ];
+              if (claim.started) {
+                bodyLines.push(`- **สถานะ/วันที่**: ${claim.started}`);
+              }
+              if (claim.files.length > 0) {
+                bodyLines.push('', '**ไฟล์ที่ถือครอง (Scope):**');
+                for (const f of claim.files) {
+                  bodyLines.push(`- \`${f}\``);
+                }
+              }
+              bodyLines.push(
+                '',
+                '---',
+                '_สร้างและอัปเดตอัตโนมัติจาก `.coord/PROGRESS.md` และจะปิดให้อัตโนมัติเมื่องานถูกย้ายออกจาก `In progress`_'
+              );
+              const targetBody = bodyLines.join('\n');
+
+              const existing = issueByKey.get(claim.key);
+              if (existing) {
+                if (existing.title !== claim.title || (existing.body || '') !== targetBody) {
+                  await github.rest.issues.update({
+                    owner,
+                    repo,
+                    issue_number: existing.number,
+                    title: claim.title,
+                    body: targetBody,
+                  });
+                }
+              } else {
+                await github.rest.issues.create({
+                  owner,
+                  repo,
+                  title: claim.title,
+                  body: targetBody,
+                  labels: [PROGRESS_LABEL],
+                });
+              }
+            }
+
+            for (const issue of openProgressIssues) {
+              const k = extractTaskKey(issue);
+              if (!activeKeys.has(k) || duplicateIssues.includes(issue)) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  body: '✅ งานนี้เสร็จหรือถูกนำออกจากหมวด `In progress` ใน `.coord/PROGRESS.md` แล้ว (ปิดอัตโนมัติ)',
+                });
+                await github.rest.issues.update({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  state: 'closed',
+                  state_reason: 'completed',
+                });
+              }
+            }
+
+            // 3. Auto-updated Live Task Board Issue (#1)
             const draftPrs = openPrs.filter((p) => p.draft);
             const readyPrs = openPrs.filter((p) => !p.draft);
 
@@ -274,7 +410,6 @@ jobs:
               return rows.join('\n');
             }
 
-            // Compute file overlaps across all open PRs
             const fileToPrs = new Map();
             for (const pr of openPrs) {
               for (const f of filesByPr.get(pr.number) || []) {
@@ -301,7 +436,7 @@ jobs:
             const mergedPrs = closedPrs.data.filter((p) => p.merged_at).slice(0, 10);
 
             const boardSections = [
-              `อัปเดตอัตโนมัติทุกครั้งที่เปิด/แก้/ปิด PR (ล่าสุด: \`${new Date().toISOString().slice(0, 19).replace('T', ' ')} UTC\`)`,
+              `อัปเดตอัตโนมัติทุกครั้งที่เปิด/แก้/ปิด PR หรืออัปเดต \`.coord/PROGRESS.md\` (ล่าสุด: \`${new Date().toISOString().slice(0, 19).replace('T', ' ')} UTC\`)`,
               '',
               '## 🚧 กำลังทำ (Draft PRs)',
               formatPrTable(draftPrs),
@@ -317,7 +452,12 @@ jobs:
                 ? progressClaims.map((c) => `- ${c.line}`).join('\n')
                 : '_ไม่มีรายการในหมวด In progress_',
               '',
-              '## ✅ เพิ่งรวมล่าสุด (Recently Merged)',
+              '## ✅ เพิ่งเสร็จจาก .coord/PROGRESS.md (ล่าสุด 10 รายการ)',
+              progress.done.length > 0
+                ? progress.done.map((d) => `- ${d}`).join('\n')
+                : '_ไม่มีรายการในหมวด Done_',
+              '',
+              '## ✅ เพิ่งรวมล่าสุด (Recently Merged PRs)',
               mergedPrs.length > 0
                 ? mergedPrs
                     .map((p) => `- [#${p.number} ${p.title}](${p.html_url}) — @${p.user.login} (\`${p.merged_at.slice(0, 16).replace('T', ' ')} UTC\`)`)
@@ -329,21 +469,7 @@ jobs:
             ];
             const boardBody = boardSections.join('\n');
 
-            try {
-              await github.rest.issues.getLabel({ owner, repo, name: BOARD_LABEL });
-            } catch {
-              try {
-                await github.rest.issues.createLabel({
-                  owner,
-                  repo,
-                  name: BOARD_LABEL,
-                  color: '0e8a16',
-                  description: 'Auto-updated live task board issue',
-                });
-              } catch (err) {
-                core.info(`Label creation skipped: ${err.message}`);
-              }
-            }
+            await ensureLabel(BOARD_LABEL, '0e8a16', 'Auto-updated live task board issue');
 
             const existingIssues = await github.paginate(github.rest.issues.listForRepo, {
               owner,
