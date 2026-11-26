@@ -50,10 +50,9 @@
    rokit add JohnnyMorganz/luau-lsp@1.70.1 --global
    ```
    *(ตอน `gh auth login` เลือก `GitHub.com` → `HTTPS` → `Yes` → `Login with a web browser`)*
-4. **วางไฟล์ `globalTypes.d.luau`** (นำไฟล์จากเครื่องเจ้าของ หรือ repo `JohnnyMorganz/luau-lsp` โฟลเดอร์ `scripts/globalTypes.d.luau` ใส่ไว้ใน `Downloads` แล้วรัน):
+4. **โหลดไฟล์ `globalTypes.d.luau`** *(พจนานุกรมคำสั่ง Roblox สำหรับตัวเช็คโค้ด `luau-lsp` — รัน 1 บรรทัดนี้โหลดตรงได้เลย)*:
    ```bash
-   mkdir -p "$HOME/.local/share/luau-lsp"
-   mv "$HOME/Downloads/globalTypes.d.luau" "$HOME/.local/share/luau-lsp/globalTypes.d.luau"
+   mkdir -p "$HOME/.local/share/luau-lsp" && curl -fsSL -o "$HOME/.local/share/luau-lsp/globalTypes.d.luau" https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau
    ```
 5. **Clone โปรเจกต์ & เปิดระบบป้องกันอัตโนมัติ (ทำครั้งเดียวในโฟลเดอร์โปรเจกต์)**:
    ```bash
