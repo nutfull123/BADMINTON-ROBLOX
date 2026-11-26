@@ -1,14 +1,19 @@
 --!strict
--- Builds R15 character models on the server via Players:CreateHumanoidModelFromDescription (default Roblox body,
+-- Builds R15 character models on the server via Players:CreateHumanoidModelFromDescriptionAsync (default Roblox body,
 -- zero uploaded assets or free models). Provides uniform colouring, seated poses via Motor6D C0, line-judge arm
 -- signals, and bot walk animation + RightHand RacketModel weld. Always wrapped in pcall so callers can fall back
--- cleanly to block figures when CreateHumanoidModelFromDescription is unavailable.
+-- cleanly to block figures when CreateHumanoidModelFromDescriptionAsync is unavailable.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Venue = require(Shared:WaitForChild("Venue")) :: any
 local RacketModel = require(script.Parent:WaitForChild("RacketModel")) :: any
 
 local WALK_ANIMATION = "rbxassetid://507777826" -- default R15 walk (same as Avatar.luau)
-local RIG_HEIGHT_SCALE = 0.87 -- ~5.2 studs tall (= 1.75 m at Venue.SCALE) so feet sit flush when HRP is at 2.6 studs
+local TARGET_HEIGHT_M = 1.75 -- standard player height in sim metres (matches Venue.SCALE and CourtRender.BOT_HALF_HEIGHT)
+local BOT_HALF_HEIGHT = (TARGET_HEIGHT_M / 2) * Venue.SCALE -- HRP Y offset shared with CourtView and CourtRender
+local RIG_HEIGHT_SCALE = 1.0 -- full 1.75 m R15 height matching human players
 
 local SKIN_TONES: { Color3 } = {
 	Color3.fromRGB(240, 206, 178),
@@ -28,8 +33,6 @@ local COACH_SHOES = Color3.fromRGB(38, 40, 46)
 
 local BOT_PANTS = Color3.fromRGB(38, 44, 54)
 local BOT_SHOES = Color3.fromRGB(232, 236, 242)
-
-export type Role = "official" | "coach" | "bot"
 
 export type JointSet = {
 	leftShoulder: Motor6D?,
@@ -55,6 +58,7 @@ export type BotRig = {
 }
 
 local Rigs = {}
+Rigs.BOT_HALF_HEIGHT = BOT_HALF_HEIGHT
 
 local function hashName(s: string): number
 	local h = 17
@@ -76,7 +80,7 @@ local function paintPart(model: Model, partName: string, color: Color3)
 	end
 end
 
-local function buildR15(name: string, shirt: Color3, pants: Color3, shoes: Color3, seed: number, heightScale: number?): (Model?, Part?, Humanoid?)
+local function buildR15(name: string, shirt: Color3, pants: Color3, shoes: Color3, seed: number): (Model?, Part?, Humanoid?)
 	local skin = SKIN_TONES[(seed % #SKIN_TONES) + 1]
 	local desc = Instance.new("HumanoidDescription")
 	desc.HeadColor = skin
@@ -85,12 +89,12 @@ local function buildR15(name: string, shirt: Color3, pants: Color3, shoes: Color
 	desc.TorsoColor = shirt
 	desc.LeftLegColor = pants
 	desc.RightLegColor = pants
-	desc.HeightScale = heightScale or RIG_HEIGHT_SCALE
+	desc.HeightScale = RIG_HEIGHT_SCALE
 	desc.WidthScale = 0.96 + ((seed % 5) - 2) * 0.02
 	desc.DepthScale = 0.96 + ((seed % 3) - 1) * 0.02
 
 	local ok, model = pcall(function()
-		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+		return Players:CreateHumanoidModelFromDescriptionAsync(desc, Enum.HumanoidRigType.R15)
 	end)
 	desc:Destroy()
 	if not ok or model == nil or not model:IsA("Model") then
@@ -151,6 +155,7 @@ local function weldRacketToHand(model: Model, racketId: string)
 			d.Anchored = false
 			d.Massless = true
 			d.CanCollide = false
+			d.CanQuery = false
 		end
 	end
 	local toHand = Instance.new("WeldConstraint")
@@ -159,19 +164,38 @@ local function weldRacketToHand(model: Model, racketId: string)
 	racket.Parent = model
 end
 
--- Builds a standing R15 bot rig with a welded RacketModel and a ready walk AnimationTrack.
--- Returns nil if CreateHumanoidModelFromDescription fails (caller falls back to block actor).
-function Rigs.createBot(parent: Instance, name: string, shirtColor: Color3, heightScale: number?): BotRig?
+-- Replaces the racket welded to a bot rig's RightHand with `racketId`.
+function Rigs.wearRacket(model: Model, racketId: string)
+	for _, child in model:GetChildren() do
+		if child:IsA("Model") and string.sub(child.Name, 1, 7) == "Racket_" then
+			child:Destroy()
+		end
+	end
+	weldRacketToHand(model, racketId)
+end
+
+-- Builds a standing R15 bot rig (1.75 m tall) with a welded RacketModel and a ready walk AnimationTrack.
+-- Shifts the Root Motor6D C0 using the rig's actual HipHeight + HRP.Size.Y/2 so feet sit flush on the floor
+-- when CourtView / CourtRender position the HRP at BOT_HALF_HEIGHT (0.875 * Venue.SCALE).
+-- Returns nil if CreateHumanoidModelFromDescriptionAsync fails (caller falls back to block actor).
+function Rigs.createBot(parent: Instance, name: string, shirtColor: Color3, racketId: string?): BotRig?
 	local seed = hashName(name)
-	local model, hrp, hum = buildR15(name .. "Rig", shirtColor, BOT_PANTS, BOT_SHOES, seed, heightScale)
+	local model, hrp, hum = buildR15(name .. "Rig", shirtColor, BOT_PANTS, BOT_SHOES, seed)
 	if model == nil or hrp == nil or hum == nil then
 		return nil
+	end
+
+	-- Align feet to y = 0 when HRP is placed at BOT_HALF_HEIGHT by compensating the Root joint from the rig itself.
+	local rigFootOffset = hum.HipHeight + hrp.Size.Y / 2
+	local rootMotor = findMotor(model, "Root")
+	if rootMotor ~= nil then
+		rootMotor.C0 = CFrame.new(0, rigFootOffset - BOT_HALF_HEIGHT, 0) * rootMotor.C0
 	end
 
 	hrp.Name = name .. "Player"
 	model.Parent = parent
 
-	weldRacketToHand(model, "courtline")
+	weldRacketToHand(model, racketId or "courtline")
 
 	local walkTrack: AnimationTrack? = nil
 	local animator = hum:FindFirstChildOfClass("Animator")
@@ -252,7 +276,7 @@ function Rigs.poseArms(joints: JointSet, kind: "rest" | "in" | "out")
 end
 
 -- Builds a seated R15 figure (official or coach) on a chair at (x, seatY, z) facing (lookX, lookZ).
--- Returns nil if CreateHumanoidModelFromDescription fails (caller falls back to block figure).
+-- Returns nil if CreateHumanoidModelFromDescriptionAsync fails (caller falls back to block figure).
 function Rigs.createSeated(
 	parent: Instance,
 	name: string,
@@ -268,7 +292,7 @@ function Rigs.createSeated(
 	local pants = if role == "coach" then COACH_PANTS else OFFICIAL_PANTS
 	local shoes = if role == "coach" then COACH_SHOES else OFFICIAL_SHOES
 	local seed = hashName(name) + (seedOffset or 0)
-	local model, hrp = buildR15(name, shirt, pants, shoes, seed, RIG_HEIGHT_SCALE)
+	local model, hrp = buildR15(name, shirt, pants, shoes, seed)
 	if model == nil or hrp == nil then
 		return nil
 	end

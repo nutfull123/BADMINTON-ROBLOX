@@ -10,10 +10,13 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local Physics = require(Shared:WaitForChild("Physics")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
+local MeshAssets = require(script.Parent:WaitForChild("MeshAssets")) :: any
+local MeshCache = require(script.Parent:WaitForChild("MeshCache")) :: any
 local Rigs = require(script.Parent:WaitForChild("Rigs")) :: any
 
 local SCALE = Venue.SCALE
 local COURT = Physics.COURT
+local SHUTTLE_LEN = 0.085 * SCALE -- real badminton shuttlecock length (~85 mm) at Venue.SCALE
 
 local CourtView = {}
 CourtView.SCALE = SCALE
@@ -31,7 +34,7 @@ export type Court = { id: number, name: string, x: number, z: number } -- Venue.
 export type Handle = {
 	court: Court,
 	folder: Folder, -- workspace.Courts.<name>; its InUse attribute is set while a match runs
-	shuttle: Part,
+	shuttle: BasePart,
 	padPosition: Vector3,
 	exitCFrame: CFrame,
 	v3: (p: { x: number, y: number, z: number }) -> Vector3,
@@ -89,6 +92,45 @@ local function boardFace(board: Part, face: Enum.NormalId): { Row }
 		})
 	end
 	return rows
+end
+
+local function buildShuttle(folder: Instance): BasePart
+	local loaded = MeshCache.get(MeshAssets.SHUTTLE)
+	if loaded ~= nil then
+		local mesh: MeshPart? = nil
+		for _, d in loaded:GetDescendants() do
+			if d:IsA("MeshPart") then
+				mesh = d
+				break
+			end
+		end
+		if mesh ~= nil then
+			local raw = mesh.Size
+			local maxDim = math.max(raw.X, raw.Y, raw.Z)
+			if maxDim > 1e-4 then
+				local s = SHUTTLE_LEN / maxDim
+				mesh.Size = raw * s
+			end
+			-- Server updates shuttle.Position only (no velocity CFrame), so keep the shuttle upright (cork down).
+			local rot = if raw.X >= raw.Y and raw.X >= raw.Z
+				then CFrame.Angles(0, 0, math.pi / 2)
+				elseif raw.Z >= raw.Y and raw.Z >= raw.X then CFrame.Angles(-math.pi / 2, 0, 0)
+				else CFrame.new()
+			mesh.Name = "Shuttle"
+			mesh.Anchored = true
+			mesh.CanCollide = false
+			mesh.CanQuery = false
+			mesh.Massless = true
+			mesh.CFrame = rot
+			mesh.Parent = folder
+			loaded:Destroy()
+			return mesh
+		end
+		loaded:Destroy()
+	end
+	local fallback = part(folder, "Shuttle", Vector3.new(0.3, 0.3, 0.3), CFrame.new(), Color3.new(1, 1, 1), Enum.Material.Neon)
+	fallback.Shape = Enum.PartType.Ball
+	return fallback
 end
 
 -- Net on z = 0 of the court; everything else is in sim metres scaled by SCALE and moved by the court's x/z.
@@ -190,8 +232,7 @@ function CourtView.build(court: Court): Handle
 	end
 	setBoard(nil)
 
-	local shuttle = part(folder, "Shuttle", Vector3.new(0.3, 0.3, 0.3), CFrame.new(), white, Enum.Material.Neon)
-	shuttle.Shape = Enum.PartType.Ball
+	local shuttle = buildShuttle(folder)
 	shuttle:SetAttribute("Court", court.id) -- the client renderer draws this shuttle from snapshots
 	CollectionService:AddTag(shuttle, Snapshot.TAG_SHUTTLE)
 	local trail = Instance.new("Trail")
@@ -231,8 +272,8 @@ export type Actor = {
 local WALK_SPEED_STUDS = 16 -- default Humanoid walk speed the R15 walk animation was authored for
 
 -- An R15 bot character (with RacketModel welded to RightHand) and a racket part, falling back to blocks if unavailable.
-function CourtView.newActor(parent: Instance, name: string, color: Color3): Actor
-	local rig = Rigs.createBot(parent, name, color)
+function CourtView.newActor(parent: Instance, name: string, color: Color3, racketId: string?): Actor
+	local rig = Rigs.createBot(parent, name, color, racketId)
 	if rig ~= nil then
 		-- Invisible proxy part keeps SnapshotSender.tagActor and BotDemo's racket.Color contract intact while the real
 		-- RacketModel stays welded to the rig's RightHand.
@@ -258,7 +299,7 @@ function CourtView.yawFor(side: string, facing: number): number
 end
 
 function CourtView.drawActor(h: Handle, actor: Actor, p: any)
-	actor.body.CFrame = CFrame.new(h.v3(p.pos) + Vector3.new(0, 0.875 * SCALE, 0)) * CFrame.Angles(0, CourtView.yawFor(p.side, p.facing), 0)
+	actor.body.CFrame = CFrame.new(h.v3(p.pos) + Vector3.new(0, Rigs.BOT_HALF_HEIGHT, 0)) * CFrame.Angles(0, CourtView.yawFor(p.side, p.facing), 0)
 	if actor.model == nil then
 		actor.racket.CFrame = CFrame.new(h.v3(p.racketHead))
 	end
