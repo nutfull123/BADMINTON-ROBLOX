@@ -4,6 +4,7 @@
 local Career = require("./Career")
 local CareerTuning = require("./CareerTuning")
 local Equipment = require("./Equipment")
+local Ranking = require("./Ranking")
 local Tuning = require("./EquipmentTuning")
 local Sim = require("./Sim")
 local Types = require("./Types")
@@ -29,6 +30,7 @@ export type Profile = {
 	character: Character?,
 	career: Types.CareerProgress?,
 	tournament: Types.Tournament?, -- the tournament being played; the career's own `current` stays nil
+	ratings: Ranking.Board?, -- ranked ratings per mode (K2); a save from before ranked play has none
 }
 export type Action = { ok: boolean, reason: string?, profile: Profile }
 export type Restring = { ok: boolean, coins: number, strung: Equipment.Strung, reason: string? }
@@ -129,6 +131,7 @@ function Economy.newProfile(): Profile
 		bag = { main = fresh("starterAttack"), spare1 = fresh("starterControl"), spare2 = fresh("starterSpeed") },
 		purchases = {},
 		career = Career.newCareer(),
+		ratings = Ranking.newBoard(),
 	}
 end
 
@@ -283,6 +286,12 @@ function Economy.validProfile(x: any): boolean
 			or type(s.broken) ~= "boolean"
 			or s.loaner ~= nil
 		then
+			return false
+		end
+	end
+	-- ranked ratings: a save from before ranked play has none
+	if x.ratings ~= nil then
+		if type(x.ratings) ~= "table" or not Ranking.validRating(x.ratings["1v1"]) or not Ranking.validRating(x.ratings["2v2"]) then
 			return false
 		end
 	end

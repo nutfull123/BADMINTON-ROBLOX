@@ -373,3 +373,30 @@ T.describe("career fields of the profile", function()
 		end
 	end)
 end)
+
+T.describe("Economy ratings (K2)", function()
+	local function ok(change: (p: any) -> ()): boolean
+		local p: any = Economy.newProfile()
+		change(p)
+		return Economy.validProfile(p)
+	end
+
+	T.it("a new profile has a fresh board, and an old save without ratings is still valid", function()
+		T.eq((Economy.newProfile().ratings :: any)["1v1"].rating, 1000)
+		T.eq(ok(function(p) p.ratings = nil end), true)
+	end)
+
+	T.it("rejects a malformed board", function()
+		T.eq(ok(function(p) p.ratings = 5 end), false)
+		T.eq(ok(function(p) p.ratings = { ["1v1"] = { rating = 1000, games = 0, wins = 0 } } end), false, "missing 2v2")
+		T.eq(ok(function(p) p.ratings["1v1"].rating = 50 end), false, "below the floor")
+		T.eq(ok(function(p) p.ratings["2v2"].wins = 3 end), false, "more wins than games")
+		T.eq(ok(function(p) p.ratings["2v2"].rating = 0 / 0 end), false, "NaN")
+	end)
+
+	T.it("shop actions keep the ratings", function()
+		local p = Economy.newProfile()
+		p.ratings = { ["1v1"] = { rating = 1234, games = 12, wins = 7 }, ["2v2"] = { rating = 1000, games = 0, wins = 0 } }
+		T.eq((Economy.buy(p, "firstRally").profile.ratings :: any)["1v1"].rating, 1234)
+	end)
+end)
