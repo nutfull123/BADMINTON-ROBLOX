@@ -2,12 +2,13 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [sonnet] C1 career mode — src/server/{Courts,Match.server,Career.server}.luau, src/client/CareerUI.client.luau, src/shared/{Economy,CareerFlow}.luau, tests/{economy,careerflow}.spec.luau — started 2026-11-24
 
 ## Waiting on the owner
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [sonnet] C1 career mode (character card, tier tournaments with bracket, career matches on free courts via Courts.luau, points, coins, racket unlocks); reviewed by agy (opencode ran out of quota) — 2026-11-27
+- [claude] Studio play-test via the Studio MCP: fixed match input waiting forever for a missing PlayerModule (no input reached the server) and the shop staying open over a match — 2026-11-27
 - [agy] K1 pure ranking (Elo with placement, tiers) and matchmaker (widening gap, parties kept together); reviewed by Sonnet — 2026-11-24
 - [agy] L1 pure court lobby (seats, host, ready, modes, countdown, MatchSession seats); reviewed by opencode — 2026-11-24
 - [sonnet] M3 general match sessions (1-4 humans, doubles, options, leaver replaced by a bot), shared Avatar module, 30 Hz snapshot broadcast; reviewed by agy with the renderer integration — 2026-11-24
@@ -42,6 +43,8 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
+- Career: leaving a career match should count as a forfeit; MatchResultGui and the career card both show after a career match; wrap MatchSession.start in pcall in Career.server; full game scores (xC1)
+- Studio play-test notes: shop "Max lbs" drawn as a red effect bar; disabled "Owned" button text invisible; the Play/Practice pads are very large and touch a line judge
 - Matchmaker: thin tests (2v2 widening, cap, tie-break, modes never mixed); duo rating must be the party mean (xK1)
 - Practice: ~150 lines of avatar/racket code duplicated from MatchSession (extract a shared module); serve drill has no timeout; practice reseeds the shared RNG (xW2 JUDGEMENT)
 - Venue polish: HUD UIScale pushes the top-right buttons inward on small phones; arena floor and shop plaza z-fight at the doorway; light rails need hangers; canopy hides the arena sign; exhibition one-frame flicker; officials error-rate test uses unseeded random
