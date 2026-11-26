@@ -1,5 +1,5 @@
 --!strict
--- The "Play vs Bot" and "Practice with Coach" pads beside each court and the match remotes. One session (a match or
+-- The "Play" (court lobby, CourtLobby.server) and "Practice with Coach" pads beside each court and the match remotes. One session (a match or
 -- a practice, the same methods) per court at a time, a player in at most one (Courts): while a court is claimed, its
 -- InUse attribute is set (court 1's bot exhibition steps aside) and both pads read "Court N busy".
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,11 +8,9 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MatchProtocol = require(Shared:WaitForChild("MatchProtocol")) :: any
 local CourtView = require(script.Parent:WaitForChild("CourtView")) :: any
 local Courts = require(script.Parent:WaitForChild("Courts")) :: any
-local MatchSession = require(script.Parent:WaitForChild("MatchSession")) :: any
 local OfficialsView = require(script.Parent:WaitForChild("OfficialsView")) :: any
 local PlayerData = require(script.Parent:WaitForChild("PlayerData")) :: any
 local PracticeSession = require(script.Parent:WaitForChild("PracticeSession")) :: any
-local Rules = require(Shared:WaitForChild("Rules")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
 
 -- Shop.server creates ReplicatedStorage.Remotes (and ProfileChanged) unconditionally and cannot be edited here, so
@@ -41,10 +39,11 @@ end
 
 -- the session per court and the player routing live in Courts (other systems start sessions there too)
 
--- ---------- the pads, two per court: "Play vs Bot" and "Practice with Coach" ----------
+-- ---------- the pads, two per court: "Play" (opens the lobby) and "Practice with Coach" ----------
 type Pad = { setBusy: (busy: boolean) -> () }
 
--- A glowing pad with a floating label and a ProximityPrompt; `start` is called when a free court is triggered.
+-- A glowing pad with a floating label and a ProximityPrompt; `start` is called when a free court is triggered (it
+-- returns the session to claim the court for, or nil when it handled the trigger itself or there is nothing to start).
 local function makePad(h: any, name: string, position: Vector3, color: Color3, action: string, idleText: string, idleLabel: string, start: (player: Player) -> any): Pad
 	local pad = Instance.new("Part")
 	pad.Name = name
@@ -109,19 +108,13 @@ local function addPads(h: any)
 	end
 	local practice = Venue.SPOTS_M.practicePad
 	local practicePos = Vector3.new(h.court.x + practice.x * Venue.SCALE, 0.35, h.court.z + practice.z * Venue.SCALE)
-	table.insert(pads, makePad(h, "PlayVsBotPad", h.padPosition, Color3.fromRGB(64, 176, 144), "Play vs Bot", "Singles to 15", `Play vs Bot · Court {id}`, function(player: Player): any
-		local profile = PlayerData.get(player)
-		if profile == nil then
-			return nil
+	table.insert(pads, makePad(h, "PlayVsBotPad", h.padPosition, Color3.fromRGB(64, 176, 144), "Play", "Friends or bot", `Play · Court {id}`, function(player: Player): any
+		-- the pad opens the court's lobby (CourtLobby.server seats the player; a lone player starts vs a bot from there)
+		local lobbyOpen = script.Parent:FindFirstChild("LobbyOpen") :: BindableEvent?
+		if lobbyOpen ~= nil then
+			lobbyOpen:Fire(player, id)
 		end
-		return MatchSession.start({
-			court = h,
-			format = Rules.FORMAT_1X15,
-			doubles = false,
-			botLevel = "medium",
-			humans = { { player = player, side = "near", slot = 1 } },
-			rewards = true,
-		})
+		return nil
 	end))
 	table.insert(pads, makePad(h, "PracticePad", practicePos, Color3.fromRGB(255, 176, 46), "Practice with Coach", "Eight drills, no score", `Practice with Coach · Court {id}`, function(player: Player): any
 		return PracticeSession.start(player, PlayerData.get(player), h) -- a profile is only needed for the racket
