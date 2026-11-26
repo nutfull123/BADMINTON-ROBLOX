@@ -60,7 +60,7 @@ end)
 T.describe("OnlineFlow tickets", function()
 	T.it("a queue match becomes a valid ticket in both modes", function()
 		local modes: { Matchmaker.Mode } = { "1v1", "2v2" }
-		for _, mode in modes do
+		for _, mode: Matchmaker.Mode in modes do
 			local t = matchTicket(mode)
 			T.eq(t.ranked, true)
 			local v = OnlineFlow.validTicket(t)
