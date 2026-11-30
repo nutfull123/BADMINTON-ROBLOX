@@ -205,12 +205,13 @@ function CourtView.build(court: Court): Handle
 		part(folder, "Post", Vector3.new(0.05, COURT.netHeightPost, 0.05) * SCALE, at(x, COURT.netHeightPost / 2 * SCALE, 0), Color3.fromRGB(200, 200, 200), Enum.Material.Metal)
 	end
 
-	-- Two low scoreboards (about 1.2 m tall, readable from both sides) behind the ends, beside the back-line judges.
+	-- Two small scoreboards on the stand rails behind the ends (Venue.SCOREBOARD_M), readable from both sides.
 	local faces: { { Row } } = {}
+	local sb = Venue.SCOREBOARD_M
 	for _, spot in { Venue.SPOTS_M.scoreboardNear, Venue.SPOTS_M.scoreboardFar } do
-		local h = 1.2 * SCALE
-		local b = part(folder, "Scoreboard", Vector3.new(2.4 * SCALE, h, 0.15 * SCALE), at(spot.x, h / 2 + 0.1, spot.z), BOARD_BG)
-		b.CanCollide = true
+		local h = sb.h * SCALE
+		local b = part(folder, "Scoreboard", Vector3.new(sb.w * SCALE, h, 0.1 * SCALE), at(spot.x, sb.base * SCALE + h / 2, spot.z), BOARD_BG)
+		b.CanCollide = false
 		table.insert(faces, boardFace(b, Enum.NormalId.Front))
 		table.insert(faces, boardFace(b, Enum.NormalId.Back))
 	end
