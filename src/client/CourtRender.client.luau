@@ -54,7 +54,7 @@ local function applyPose(court: any, pose: any)
 		local shuttlePos = v3(court, pose.sx, pose.sy, pose.sz)
 		for part in shuttles do
 			if part.Parent ~= nil and part:GetAttribute("Court") == courtId then
-				part.CFrame = CFrame.new(shuttlePos)
+				part.CFrame = CFrame.new(shuttlePos) * part.CFrame.Rotation -- keep the mesh upright (set by CourtView)
 			end
 		end
 	end

@@ -640,7 +640,7 @@ end)
 
 -- a reserved server (a match or a room) may already be waiting for us: ask for the room lobby
 task.spawn(function()
-	if workspace:GetAttribute("ReservedMatch") == true then
+	if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
 		local ok, res = pcall(function()
 			return roomAction:InvokeServer("get")
 		end)
