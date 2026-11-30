@@ -50,9 +50,9 @@
 
 ## Follow-ups
 - Meshes: every racket of a tier shares one AI mesh, so per-racket colours no longer show when meshes load (tint or more meshes); head/cork direction only aligned by longest axis (xM4)
-- Lobby: a nearby player can keep re-triggering the pad and restart the countdown (griefing); start the session after claiming the court; one shared remotes bootstrap (xL2)
-- Ranked: record quitters before stop(); keep sending strangers home for the life of a ranked server; guard stale queue re-writes (xK2)
-- Career: leaving a career match should count as a forfeit; MatchResultGui and the career card both show after a career match; wrap MatchSession.start in pcall in Career.server; full game scores (xC1)
+- Lobby: start the session after claiming the court; one shared remotes bootstrap (xL2). Countdown griefing fixed 2026-11-30 (no joining during a countdown)
+- Ranked: quitter, stranger and stale-queue fixes merged 2026-11-30, untested until the game is published (xK2)
+- Career: MatchResultGui and the career card both show after a career match; full game scores (xC1). Leaving now forfeits the tournament; start is pcall'd (2026-11-30)
 - Studio play-test notes: fixed 2026-11-30 (Owned text, Max lbs bar, pad size and exits); re-check in the next play-test
 - Matchmaker: thin tests (2v2 widening, cap, tie-break, modes never mixed); duo rating must be the party mean (xK1)
 - Practice: ~150 lines of avatar/racket code duplicated from MatchSession (extract a shared module); serve drill has no timeout; practice reseeds the shared RNG (xW2 JUDGEMENT)
