@@ -1,5 +1,5 @@
 --!strict
--- The officials of a court, built from plain parts (no Humanoid): the umpire on a high chair level with the net, the
+-- The officials of a court (seated R15 rigs via Rigs, with plain-part fallback): the umpire on a high chair level with the net, the
 -- service judge opposite, six line judges on small chairs and the coaches' chairs (a coach sits in the near one).
 -- OfficialsView.build(handle) is idempotent per court, so Match.server, MatchSession and BotDemo all get the same
 -- officials. say() puts a speech bubble over the umpire; signal() makes a line judge call IN or OUT with their arms.

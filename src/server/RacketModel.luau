@@ -4,13 +4,29 @@
 -- T-joint for head-heavy frames. Dimensions: 67.5 cm total length, head ~23 x 29 cm (compact aero ~5% smaller),
 -- using the same studs-per-metre scale as BotDemo.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Tuning = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("EquipmentTuning")) :: any
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Tuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
+local Venue = require(Shared:WaitForChild("Venue")) :: any
+local MeshAssets = require(script.Parent:WaitForChild("MeshAssets")) :: any
+local MeshCache = require(script.Parent:WaitForChild("MeshCache")) :: any
 
 -- Local space: origin at the racket's midpoint; +Y points from grip butt toward head tip, +X across head, +Z face normal.
 local RacketModel = {}
 
--- Same avatar scale as BotDemo.server.luau (default 5.2-stud avatar = 1.75 m player)
-local SCALE = 5.2 / 1.75
+local SCALE: number = Venue.SCALE
+
+local TIER_ROLE: { [string]: string } = {
+	club = "beginner",
+	regional = "control",
+	national = "speed",
+	masters = "power",
+}
+local STARTER_ROLE: { [string]: string } = {
+	starterAttack = "power",
+	starterControl = "control",
+	starterSpeed = "speed",
+	courtline = "beginner",
+}
 
 local TOTAL_LEN = 0.675 * SCALE
 local GRIP_LEN = 0.185 * SCALE
@@ -163,8 +179,101 @@ local function makePart(
 	return p
 end
 
+local function roleFor(racketId: string): string
+	local fixed = STARTER_ROLE[racketId]
+	if fixed ~= nil then
+		return fixed
+	end
+	local def = Tuning.RACKETS[racketId]
+	if def ~= nil and def.tier ~= nil and TIER_ROLE[def.tier] ~= nil then
+		return TIER_ROLE[def.tier]
+	end
+	return "beginner"
+end
+
+-- Maps the mesh bounding box's longest axis onto +Y (handle -> head) and widest remaining axis onto +X (head width).
+local function alignRotation(size: Vector3): CFrame
+	if size.X >= size.Y and size.X >= size.Z then
+		local rot = CFrame.Angles(0, 0, math.pi / 2)
+		return if size.Z > size.Y then CFrame.Angles(0, math.pi / 2, 0) * rot else rot
+	elseif size.Z >= size.Y and size.Z >= size.X then
+		local rot = CFrame.Angles(-math.pi / 2, 0, 0)
+		return if size.Y > size.X then CFrame.Angles(0, math.pi / 2, 0) * rot else rot
+	end
+	return if size.Z > size.X then CFrame.Angles(0, math.pi / 2, 0) else CFrame.new()
+end
+
+-- Clones the AI-generated mesh template for `racketId`'s role, scales it to TOTAL_LEN (675 mm at Venue.SCALE),
+-- places an invisible Grip PrimaryPart at the exact same pivot as the part-built model, and flattens BaseParts as
+-- direct children so Avatar/Rigs hand welds and shop stands line up identically. Baked mesh textures are preserved.
+local function buildFromMesh(racketId: string, cframe: CFrame): Model?
+	local assetId = MeshAssets.RACKET[roleFor(racketId)]
+	if type(assetId) ~= "number" then
+		return nil
+	end
+	local loaded = MeshCache.get(assetId)
+	if loaded == nil then
+		return nil
+	end
+
+	local parts: { BasePart } = {}
+	for _, d in loaded:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(parts, d)
+		end
+	end
+	if #parts == 0 then
+		loaded:Destroy()
+		return nil
+	end
+
+	local _, rawSize = loaded:GetBoundingBox()
+	local maxDim = math.max(rawSize.X, rawSize.Y, rawSize.Z)
+	if maxDim <= 1e-4 then
+		loaded:Destroy()
+		return nil
+	end
+	loaded:ScaleTo(TOTAL_LEN / maxDim)
+
+	local boxCF, boxSize = loaded:GetBoundingBox()
+	local toWorld = cframe * alignRotation(boxSize) * boxCF:Inverse()
+
+	local model = Instance.new("Model")
+	model.Name = `Racket_{racketId}`
+
+	local gripCenterY = -TOTAL_LEN / 2 + GRIP_LEN / 2
+	local grip = Instance.new("Part")
+	grip.Name = "Grip"
+	grip.Anchored = true
+	grip.CanCollide = false
+	grip.CanQuery = false
+	grip.Massless = true
+	grip.Transparency = 1
+	grip.Size = Vector3.new(GRIP_LEN, GRIP_RADIUS * 2, GRIP_RADIUS * 2)
+	grip.CFrame = cframe * CFrame.new(0, gripCenterY, 0) * CFrame.Angles(0, 0, math.pi / 2)
+	grip.Parent = model
+	model.PrimaryPart = grip
+
+	for _, p in parts do
+		p.CFrame = toWorld * p.CFrame
+		p.Anchored = true
+		p.Massless = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.Parent = model
+	end
+
+	loaded:Destroy()
+	return model
+end
+
 -- Build a real-size badminton racket Model for `racketId`, placed at `cframe`.
 function RacketModel.build(racketId: string, cframe: CFrame): Model
+	local meshModel = buildFromMesh(racketId, cframe)
+	if meshModel ~= nil then
+		return meshModel
+	end
+
 	local scheme = SCHEMES[racketId] or SCHEMES.courtline
 	local spec = (Tuning.RACKETS[racketId] or Tuning.RACKETS.courtline).spec
 	local headScale = if spec.profile == "compactAero" then COMPACT_HEAD else 1
