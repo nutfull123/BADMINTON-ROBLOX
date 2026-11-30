@@ -20,7 +20,7 @@ T.describe("Venue", function()
 		end
 	end)
 	T.it("spots stay on their own court's floor", function()
-		local spots: { { x: number, z: number } } = { V.SPOTS_M.umpireChair, V.SPOTS_M.serviceJudge, V.SPOTS_M.coachNear, V.SPOTS_M.coachFar, V.SPOTS_M.playPad, V.SPOTS_M.practicePad, V.SPOTS_M.scoreboardNear, V.SPOTS_M.scoreboardFar }
+		local spots: { { x: number, z: number } } = { V.SPOTS_M.umpireChair, V.SPOTS_M.serviceJudge, V.SPOTS_M.coachNear, V.SPOTS_M.coachFar, V.SPOTS_M.playPad, V.SPOTS_M.practicePad }
 		for _, s in V.SPOTS_M.lineJudges do
 			table.insert(spots, s)
 		end
@@ -38,6 +38,12 @@ T.describe("Venue", function()
 				T.truthy(gap >= 1, `pad vs person {k}: {gap}`)
 			end
 		end
+		-- the scoreboards stand on the stand rails behind each court, off the court floor and out of the players' view
+		for _, b in { V.SPOTS_M.scoreboardNear, V.SPOTS_M.scoreboardFar } do
+			T.eq(b.x, 0)
+			T.truthy(math.abs(b.z) > V.COURT_FLOOR_M.halfZ + 3, `scoreboard z {b.z}`)
+		end
+		T.truthy(V.SCOREBOARD_M.w <= 2 and V.SCOREBOARD_M.h <= 1, "smaller than the old 2.4 x 1.2 m boards")
 		local c = V.COURTS[2]
 		local p = V.at(c, { x = 1, z = -2 })
 		T.near(p.x, c.x + V.SCALE, 1e-9)
