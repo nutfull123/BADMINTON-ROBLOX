@@ -448,6 +448,9 @@ endedRemote.OnClientEvent:Connect(function(result: any)
 		practiceMode = false -- practice has no result card
 		return
 	end
+	if result.card == false then
+		return -- the career card shows this result
+	end
 	local g = gui("MatchResultGui", 6)
 	local dim = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 8, 12), BackgroundTransparency = 0.45, Active = true }, g)
 	local panel = card(dim, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(320, 250) })
