@@ -147,7 +147,7 @@ local function open(player: Player, id: number)
 		leaveSeat(player) -- sitting in another court's lobby
 		local r = Lobby.join(stateOf(id), player.UserId)
 		if not r.ok then
-			lobbyChanged:FireClient(player, { closed = true, courtId = id, notice = "This lobby is full" })
+			lobbyChanged:FireClient(player, { closed = true, courtId = id, notice = if r.reason == "match starting" then "A match is starting on this court" else "This lobby is full" })
 			return
 		end
 		lobbies[id], courtOf[player] = r.state, id

@@ -184,6 +184,10 @@ function Lobby.join(state: State, userId: number, seat: SeatRef?): ActionResult
 	if findUserSeat(state.seats, userId) ~= nil then
 		return fail(state, "already in lobby")
 	end
+	if state.countdown ~= nil then
+		-- joining would cancel the countdown and walking away restart it: a passer-by could stall the lobby forever
+		return fail(state, "match starting")
+	end
 	local idx: number? = nil
 	if seat ~= nil then
 		idx = findSeatRef(state.seats, seat)
@@ -215,7 +219,7 @@ function Lobby.join(state: State, userId: number, seat: SeatRef?): ActionResult
 		hostId = state.hostId or userId,
 		order = order,
 		seats = seats,
-		countdown = nil, -- new unready player cancels any running countdown
+		countdown = nil, -- (no countdown runs while someone joins)
 		started = false,
 	}
 	return { ok = true, reason = nil, state = nextState }

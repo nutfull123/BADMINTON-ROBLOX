@@ -60,6 +60,7 @@ export type Result = {
 	matchId: string,
 	finished: boolean,
 	winner: string?,
+	reason: string?, -- why an unfinished session ended: "leave", "gone", "playerLeft", "error", ...
 	score: { near: number, far: number }, -- final game score
 	games: { near: number, far: number },
 	players: { PlayerResult },
@@ -406,7 +407,7 @@ function MatchSession.start(opts: Options): Session?
 		profileChanged:FireClient(h.player, updated)
 	end
 
-	local function report(finished: boolean)
+	local function report(finished: boolean, reason: string?)
 		if reported then
 			return
 		end
@@ -421,6 +422,7 @@ function MatchSession.start(opts: Options): Session?
 				matchId = matchId,
 				finished = finished,
 				winner = if finished then match.winner else nil,
+				reason = if finished then nil else reason,
 				score = { near = final.near, far = final.far },
 				games = { near = match.gamesWon.near, far = match.gamesWon.far },
 				players = out,
@@ -618,7 +620,7 @@ function MatchSession.start(opts: Options): Session?
 			h.avatar.release(reason, court.exitCFrame)
 		end
 		endedSent = true
-		report(false)
+		report(false, reason)
 		actors:Destroy()
 		court.setBoard(nil)
 	end

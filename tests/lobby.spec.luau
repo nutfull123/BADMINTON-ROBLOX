@@ -173,8 +173,17 @@ T.describe("Lobby start conditions and countdown", function()
 		T.eq(Lobby.canStart(s), true)
 		T.eq(s.countdown, 5)
 
-		-- a 3rd player joining unready cancels the countdown until they ready
+		-- nobody can join a running countdown (a passer-by re-triggering the pad would restart it forever)
+		local blocked = Lobby.join(s, 3, { side = "near", slot = 2 })
+		T.eq(blocked.ok, false)
+		T.eq(blocked.reason, "match starting")
+		T.eq(blocked.state.countdown, 5)
+		T.eq(Lobby.join(s, 3).ok, false)
+
+		-- once the countdown is stopped (someone unreadies), a 3rd player may join; they must ready before it restarts
+		s = okState(Lobby.setReady(s, 1, false))
 		s = okState(Lobby.join(s, 3, { side = "near", slot = 2 }))
+		s = okState(Lobby.setReady(s, 1, true))
 		T.eq(Lobby.canStart(s), false)
 		T.eq(s.countdown == nil, true)
 		s = okState(Lobby.setReady(s, 3, true))
