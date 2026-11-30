@@ -2,13 +2,13 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [agy] M4 mesh rackets/shuttle in game + H1 review fixes (done at bb0e2d9; review xM4 by opencode stopped by the owner, resume it) — src/server/{RacketModel,CourtView,Rigs,MeshCache}.luau, src/client/RankedUI.client.luau — started 2026-11-27
 
 ## Waiting on the owner
-- Play-test build/badminton-preview.rbxl (main with R15 characters); next build adds the AI rackets and shuttle (M4)
+- Play-test build/badminton-preview.rbxl (main with R15 characters, AI mesh rackets and shuttle); owner to check the racket head/shuttle cork direction in Studio
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [agy] M4 AI mesh rackets (4 tier meshes) and shuttle, bots 1.75 m, bots carry their own racket; reviewed and fixed by claude — 2026-11-30
 - [agy] H1 R15 characters for bots, officials, coach (block fallback); reviewed by opencode — 2026-11-27
 - [claude] AI-generated racket (4 roles) and shuttle models via Studio MCP, ids in src/server/MeshAssets.luau; career panel closes on match start — 2026-11-27
 - [sonnet] L2 court lobby on every court (seats, 1v1/2v2/with bots, host settings, ready, countdown, solo vs bot); reviewed by opencode — 2026-11-27
@@ -49,6 +49,7 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
+- Meshes: every racket of a tier shares one AI mesh, so per-racket colours no longer show when meshes load (tint or more meshes); head/cork direction only aligned by longest axis (xM4)
 - Lobby: a nearby player can keep re-triggering the pad and restart the countdown (griefing); start the session after claiming the court; one shared remotes bootstrap (xL2)
 - Ranked: record quitters before stop(); keep sending strangers home for the life of a ranked server; guard stale queue re-writes (xK2)
 - Career: leaving a career match should count as a forfeit; MatchResultGui and the career card both show after a career match; wrap MatchSession.start in pcall in Career.server; full game scores (xC1)
