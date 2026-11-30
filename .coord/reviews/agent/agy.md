@@ -410,3 +410,26 @@ Run in `/Users/knimf/BADMINTON-ROBLOX-wt/agy` (clean tree, head `4e19afa`) with 
 - `git status --short` in the agy worktree after the checks: clean
 
 APPROVE 4e19afa
+
+---
+
+# Review: M4 mesh rackets and shuttle (agent/agy bb0e2d9) — claude (lead), 2026-11-30
+
+opencode's review was stopped by the owner and workers are paused for code, so the lead reviewed it.
+
+Findings
+1. CHANGES (fixed by lead on claude/m4, 5099e0c): RankedUI checked `workspace:GetAttribute("ReservedMatch")`, which
+   nothing sets, so a reserved server never fetched its room lobby. Restored `game.PrivateServerId ~= "" and
+   game.PrivateServerOwnerId == 0` (the same test ReservedMatch.server uses).
+2. CHANGES (fixed by lead, 5099e0c): CourtRender set the shuttle to `CFrame.new(pos)`, dropping the upright rotation
+   CourtView gives the mesh. It now keeps `part.CFrame.Rotation`.
+3. OK: Rigs Root C0 shift (rigFootOffset - BOT_HALF_HEIGHT) puts feet at y = 0; BOT_HALF_HEIGHT equals
+   CourtRender's 0.875 * SCALE; RacketModel SCALE = Venue.SCALE is the same value as before.
+4. OK: MeshCache pcall + retry + failure cache; every caller falls back to part-built geometry.
+5. Follow-up (not blocking): all rackets of a tier share one mesh, so per-racket colour schemes no longer show when
+   meshes load; mesh head/cork direction still needs a look in Studio (only the longest axis is aligned).
+
+Checks on bb0e2d9 + 5099e0c: lune 386 passed; luau-lsp shared/tests 0 errors; roblox analyze 0 errors; rojo build OK.
+Merged through claude/m4 so the fixes land with it.
+
+APPROVE bb0e2d9
