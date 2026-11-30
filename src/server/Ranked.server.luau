@@ -428,6 +428,9 @@ local function refreshEntries()
 			dequeue(leader, "The search timed out. Try again.")
 		else
 			Online.retry("refresh entry", 2, function()
+				if queued[leader] ~= q then
+					return nil -- matched or dequeued while an earlier write yielded: never re-insert a stale entry
+				end
 				return Online.sortedMap("KadRankQ_" .. q.mode):SetAsync(q.id, entryValue(q), OnlineFlow.QUEUE_TTL, q.rating)
 			end)
 		end

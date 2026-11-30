@@ -114,7 +114,11 @@ local function startMatch(ticket: any, seats: { any }, players: { Player }, cour
 				local won: { [number]: any } = if decided then OnlineFlow.applyRatings(ticket, originals, result.winner) else originals
 				for _, seat in ticket.seats do
 					local uid = seat.userId
-					local penalized = if decided then left[uid] == true else quit[uid] == true
+					-- undecided: everyone left. The last leaver ends the session at once (before the 0.25 s quit poll
+					-- sees them), so a non-error stop reason also counts its leavers; an "error" stop penalizes nobody.
+					local penalized = if decided
+						then left[uid] == true
+						else quit[uid] == true or (left[uid] == true and result.reason ~= nil and result.reason ~= "error")
 					final[uid] = if penalized then staked[uid] else won[uid]
 					local p = Players:GetPlayerByUserId(uid)
 					if p ~= nil then
@@ -236,7 +240,7 @@ local function runMatch(ticket: any)
 		end
 		task.wait(0.25)
 	end
-	conn:Disconnect()
+	-- conn stays connected for the life of this server: a late stranger is always sent home
 	local players: { Player } = {}
 	for i, seat in ticket.seats do
 		players[i] = Players:GetPlayerByUserId(seat.userId) :: Player
