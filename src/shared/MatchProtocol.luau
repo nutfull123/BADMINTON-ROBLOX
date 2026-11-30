@@ -72,6 +72,7 @@ export type MatchResult = {
 	score: { near: number, far: number }, -- final game score
 	games: { near: number, far: number },
 	coins: number, -- coins earned
+	card: boolean?, -- false: another screen shows this result (the career card), the HUD shows none
 }
 
 -- "newShuttle": ask for a new shuttle before the next serve; "leave": forfeit and leave the court; "challenge": ask

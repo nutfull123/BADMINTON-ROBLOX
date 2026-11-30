@@ -50,6 +50,7 @@ export type Options = {
 	botNames: { near: { string }?, far: { string }? }?, -- by slot, default "Bot"
 	stats: { near: { any }?, far: { any }? }?, -- Stats by slot for humans and bots, default the balanced preset (CareerTuning-style stats go here)
 	rewards: boolean?, -- coins for a finished match, default false
+	resultCard: boolean?, -- false when the caller shows its own result screen (career); default true
 	onEnd: ((result: Result) -> ())?,
 }
 
@@ -62,6 +63,7 @@ export type Result = {
 	winner: string?,
 	reason: string?, -- why an unfinished session ended: "leave", "gone", "playerLeft", "error", ...
 	score: { near: number, far: number }, -- final game score
+	gameScores: { { near: number, far: number } }, -- every completed game in order (the last one is `score`)
 	games: { near: number, far: number },
 	players: { PlayerResult },
 }
@@ -413,6 +415,10 @@ function MatchSession.start(opts: Options): Session?
 		end
 		reported = true
 		local final = match.completedGames[#match.completedGames] or match.score
+		local gameScores: { { near: number, far: number } } = {}
+		for _, g in match.completedGames do
+			table.insert(gameScores, { near = g.near, far = g.far })
+		end
 		local out: { PlayerResult } = {}
 		for _, h in humans do
 			table.insert(out, { player = h.player, side = h.seat.side, slot = h.seat.slot, won = h.won, coins = h.coins, left = h.left })
@@ -424,6 +430,7 @@ function MatchSession.start(opts: Options): Session?
 				winner = if finished then match.winner else nil,
 				reason = if finished then nil else reason,
 				score = { near = final.near, far = final.far },
+				gameScores = gameScores,
 				games = { near = match.gamesWon.near, far = match.gamesWon.far },
 				players = out,
 			})
@@ -488,6 +495,7 @@ function MatchSession.start(opts: Options): Session?
 				score = { near = final.near, far = final.far },
 				games = { near = match.gamesWon.near, far = match.gamesWon.far },
 				coins = h.coins,
+				card = opts.resultCard ~= false,
 			})
 		end
 		endTimer = END_DELAY
@@ -604,6 +612,7 @@ function MatchSession.start(opts: Options): Session?
 			score = { near = match.score.near, far = match.score.far },
 			games = { near = match.gamesWon.near, far = match.gamesWon.far },
 			coins = 0,
+			card = opts.resultCard ~= false,
 		})
 	end
 

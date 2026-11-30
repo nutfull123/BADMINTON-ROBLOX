@@ -197,6 +197,7 @@ local function play(player: Player, profile: any): any
 		botNames = plan.botNames,
 		stats = plan.stats,
 		rewards = false, -- the career pays at the end of the tournament
+		resultCard = false, -- the career card shows the result
 		onEnd = function(result: any)
 			onMatchEnd(player, snapshot, result)
 		end,
