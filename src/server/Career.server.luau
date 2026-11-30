@@ -126,7 +126,20 @@ local function onMatchEnd(player: Player, snapshot: any, result: any)
 	end
 	local profile = PlayerData.get(player)
 	if not result.finished or result.winner == nil then
-		entry.notice = "The match was not finished, so nothing was recorded. Play it again from the Career Desk."
+		if result.reason == "error" or result.reason == nil then
+			entry.notice = "The match was not finished, so nothing was recorded. Play it again from the Career Desk."
+			return
+		end
+		-- walking off, resetting or leaving the game forfeits: otherwise a losing match could be quit and replayed
+		if profile == nil or profile.tournament ~= snapshot then
+			return
+		end
+		local r, report = CareerFlow.abandon(profile)
+		if r.ok then
+			commit(player, r.profile)
+			entry.report = report
+			entry.notice = "You left the match, so the tournament counts as abandoned."
+		end
 		return
 	end
 	if profile == nil or profile.tournament ~= snapshot then
@@ -175,7 +188,7 @@ local function play(player: Player, profile: any): any
 		return reply(player, false, "every court is busy, try again in a moment", profile)
 	end
 	local snapshot = profile.tournament
-	local session = MatchSession.start({
+	local started, session = pcall(MatchSession.start, {
 		court = Courts.handle(courtId),
 		format = plan.format,
 		doubles = plan.doubles,
@@ -188,6 +201,10 @@ local function play(player: Player, profile: any): any
 			onMatchEnd(player, snapshot, result)
 		end,
 	})
+	if not started then
+		warn(`Career: MatchSession.start failed: {tostring(session)}`)
+		session = nil
+	end
 	if session == nil then
 		return reply(player, false, "could not start the match (no living character?)", profile)
 	end
