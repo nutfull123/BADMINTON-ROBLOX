@@ -115,7 +115,7 @@ local function signed(v: number): string
 end
 
 -- ---------- buttons: hover and press tweens, a disabled look, a selected look ----------
-type Btn = { inst: any, stroke: any, enabled: boolean, base: Color3, paint: (string) -> () }
+type Btn = { inst: any, stroke: any, enabled: boolean, base: Color3, ink: Color3, paint: (string) -> () }
 
 local function button(parent: Instance, text: string, onClick: () -> (), props: { [string]: any }?): Btn
 	local btn = make("TextButton", {
@@ -129,11 +129,11 @@ local function button(parent: Instance, text: string, onClick: () -> (), props: 
 	end
 	btn.Parent = parent
 	corner(btn, 10)
-	local b: Btn = { inst = btn, stroke = stroke(btn, C.line, 1), enabled = true, base = btn.BackgroundColor3, paint = function() end }
+	local b: Btn = { inst = btn, stroke = stroke(btn, C.line, 1), enabled = true, base = btn.BackgroundColor3, ink = btn.TextColor3, paint = function() end }
 	local hover = false
 	b.paint = function(mode: string)
 		if not b.enabled then
-			tweenTo(btn, { BackgroundColor3 = C.disabled, TextTransparency = 0.55 })
+			tweenTo(btn, { BackgroundColor3 = C.disabled, TextColor3 = C.muted, TextTransparency = 0 }) -- readable on the dark fill
 			return
 		end
 		local col = b.base
@@ -142,7 +142,7 @@ local function button(parent: Instance, text: string, onClick: () -> (), props: 
 		elseif mode == "press" then
 			col = col:Lerp(Color3.new(0, 0, 0), 0.2)
 		end
-		tweenTo(btn, { BackgroundColor3 = col, TextTransparency = 0 })
+		tweenTo(btn, { BackgroundColor3 = col, TextColor3 = b.ink, TextTransparency = 0 })
 	end
 	btn.MouseEnter:Connect(function()
 		hover = true
@@ -176,7 +176,7 @@ end
 -- the accent fill marks the chosen tab, slot or tension
 local function setPrimary(b: Btn, primary: boolean)
 	b.base = if primary then C.accent else C.card
-	b.inst.TextColor3 = if primary then C.onAccent else C.text
+	b.ink = if primary then C.onAccent else C.text
 	b.paint("idle")
 end
 
@@ -368,7 +368,9 @@ local function robuxEntry(id: string): any?
 end
 
 -- ---------- rackets page ----------
-local function bar(parent: Instance, name: string, v: number, text: string)
+-- v is an effect on the -4..+4 scale drawn from the centre; with `range` set, v is a 0..1 share drawn from the left in
+-- a neutral colour (a spec, not good or bad)
+local function bar(parent: Instance, name: string, v: number, text: string, range: boolean?)
 	local row = make("Frame", { BackgroundTransparency = 1 }, parent)
 	label(row, name, 12, C.muted, nil, { Size = UDim2.new(0.38, 0, 1, 0) })
 	local track = make("Frame", {
@@ -376,6 +378,14 @@ local function bar(parent: Instance, name: string, v: number, text: string)
 		Size = UDim2.new(0.42, 0, 0, 8),
 	}, row)
 	corner(track, 4)
+	if range then
+		local fill = make("Frame", { BackgroundColor3 = C.muted, BorderSizePixel = 0, Size = UDim2.fromScale(math.clamp(v, 0, 1), 1) }, track)
+		corner(fill, 4)
+		label(row, text, 12, C.text, Enum.Font.GothamBold, {
+			AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.18, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Right,
+		})
+		return
+	end
 	if v ~= 0 then
 		local frac = math.clamp(math.abs(v), 0, 4) / 8
 		local fill = make("Frame", {
@@ -441,8 +451,8 @@ for i, id in RACKET_ORDER do
 	bar(bars, "Sweet spot", r.effects.sweetSpot, signed(r.effects.sweetSpot))
 	bar(bars, "Swing", r.effects.swing, signed(r.effects.swing))
 	bar(bars, "Touch", r.effects.touch, signed(r.effects.touch))
-	-- the frame limit 27..31 lbs drawn on the same -4..+4 scale
-	bar(bars, "Max lbs", (r.maxTension - 29) * 2, tostring(r.maxTension))
+	-- the frame's tension limit, 27..31 lbs: a spec, so a neutral bar filled from the left
+	bar(bars, "Max lbs", (r.maxTension - 26) / 5, tostring(r.maxTension), true)
 	cards[id] = { btn = btn, state = state }
 end
 

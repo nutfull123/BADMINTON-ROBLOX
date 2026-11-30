@@ -248,8 +248,8 @@ function CourtView.build(court: Court): Handle
 		folder = folder,
 		shuttle = shuttle,
 		-- the "Play vs Bot" pad (Match.server) and where a player is put after a match
-		padPosition = at(pad.x, 0.35, pad.z).Position,
-		exitCFrame = at(pad.x, 6, pad.z + 2.4),
+		padPosition = at(pad.x, 0.2, pad.z).Position, -- a 0.2-stud pad resting on the floor
+		exitCFrame = at(pad.x + 1.2, 6, pad.z), -- beside the pad on the court side, clear of the judges
 		v3 = v3,
 		setBoard = setBoard,
 	}
