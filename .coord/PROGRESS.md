@@ -53,7 +53,7 @@
 - Lobby: a nearby player can keep re-triggering the pad and restart the countdown (griefing); start the session after claiming the court; one shared remotes bootstrap (xL2)
 - Ranked: record quitters before stop(); keep sending strangers home for the life of a ranked server; guard stale queue re-writes (xK2)
 - Career: leaving a career match should count as a forfeit; MatchResultGui and the career card both show after a career match; wrap MatchSession.start in pcall in Career.server; full game scores (xC1)
-- Studio play-test notes: shop "Max lbs" drawn as a red effect bar; disabled "Owned" button text invisible; the Play/Practice pads are very large and touch a line judge
+- Studio play-test notes: fixed 2026-11-30 (Owned text, Max lbs bar, pad size and exits); re-check in the next play-test
 - Matchmaker: thin tests (2v2 widening, cap, tie-break, modes never mixed); duo rating must be the party mean (xK1)
 - Practice: ~150 lines of avatar/racket code duplicated from MatchSession (extract a shared module); serve drill has no timeout; practice reseeds the shared RNG (xW2 JUDGEMENT)
 - Venue polish: HUD UIScale pushes the top-right buttons inward on small phones; arena floor and shop plaza z-fight at the doorway; light rails need hangers; canopy hides the arena sign; exhibition one-frame flicker; officials error-rate test uses unseeded random
