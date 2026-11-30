@@ -20,6 +20,15 @@ The workflow is the same as in the web repo (`/Users/knimf/BADMINTONGAME/AGENTS.
 `.coord/reviews/<branch>.md` ending with `APPROVE <commit>` or `CHANGES`, claude merges. Humans follow it
 too: open a pull request, the other human or an agent reviews it.
 
+## Check the knowledge graph first (save tokens)
+
+Before starting any task, look the subject up in the graphify knowledge graph instead of opening files one by one:
+`graphify query "<question about the code>"` (or `graphify path "A" "B"`, `graphify explain "Node"`), run from
+`/Users/knimf/BADMINTON-ROBLOX` (the graph lives in its git-ignored `graphify-out/`; worktrees use that same path).
+Read only the files and line ranges the graph points to. If the graph has no answer or looks stale, say so and fall
+back to targeted `grep`/reads. After merges into `main`, claude refreshes it with `graphify update .` (code-only
+changes need no model tokens). Every task sent to a worker starts with this step.
+
 ## Code layout (Rojo, `default.project.json`)
 
 - `src/shared/` → ReplicatedStorage.Shared — **pure Luau**: the game rules, shuttle physics, players,
