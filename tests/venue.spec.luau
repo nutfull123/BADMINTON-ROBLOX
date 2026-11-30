@@ -27,6 +27,17 @@ T.describe("Venue", function()
 		for k, s in spots do
 			T.truthy(math.abs(s.x) <= V.COURT_FLOOR_M.halfX and math.abs(s.z) <= V.COURT_FLOOR_M.halfZ, `spot {k}`)
 		end
+		-- the pads (PAD_M square) leave at least 1 m to every official's and coach's spot
+		local people: { { x: number, z: number } } = { V.SPOTS_M.serviceJudge, V.SPOTS_M.coachNear, V.SPOTS_M.coachFar }
+		for _, s in V.SPOTS_M.lineJudges do
+			table.insert(people, s)
+		end
+		for _, pad in { V.SPOTS_M.playPad, V.SPOTS_M.practicePad } do
+			for k, s in people do
+				local gap = math.max(math.abs(s.x - pad.x), math.abs(s.z - pad.z)) - V.PAD_M / 2
+				T.truthy(gap >= 1, `pad vs person {k}: {gap}`)
+			end
+		end
 		local c = V.COURTS[2]
 		local p = V.at(c, { x = 1, z = -2 })
 		T.near(p.x, c.x + V.SCALE, 1e-9)

@@ -362,7 +362,8 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 		actors:Destroy()
 		court.setBoard(nil)
 		local pad = Venue.SPOTS_M.practicePad
-		avatar.release(reason, CFrame.new(court.v3({ x = pad.x, y = 0, z = pad.z - 2.4 }) + Vector3.new(0, 6, 0)))
+		-- beside the pad on the court side, clear of the judges
+		avatar.release(reason, CFrame.new(court.v3({ x = pad.x + 1.2, y = 0, z = pad.z }) + Vector3.new(0, 6, 0)))
 	end
 
 	session = {

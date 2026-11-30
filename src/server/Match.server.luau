@@ -48,7 +48,7 @@ local function makePad(h: any, name: string, position: Vector3, color: Color3, a
 	local pad = Instance.new("Part")
 	pad.Name = name
 	pad.Anchored = true
-	pad.Size = Vector3.new(6, 0.5, 6)
+	pad.Size = Vector3.new(Venue.PAD_M * Venue.SCALE, 0.2, Venue.PAD_M * Venue.SCALE)
 	pad.Position = position
 	pad.Color = color
 	pad.Material = Enum.Material.Neon
@@ -107,7 +107,7 @@ local function addPads(h: any)
 		end
 	end
 	local practice = Venue.SPOTS_M.practicePad
-	local practicePos = Vector3.new(h.court.x + practice.x * Venue.SCALE, 0.35, h.court.z + practice.z * Venue.SCALE)
+	local practicePos = Vector3.new(h.court.x + practice.x * Venue.SCALE, 0.2, h.court.z + practice.z * Venue.SCALE)
 	table.insert(pads, makePad(h, "PlayVsBotPad", h.padPosition, Color3.fromRGB(64, 176, 144), "Play", "Friends or bot", `Play · Court {id}`, function(player: Player): any
 		-- the pad opens the court's lobby (CourtLobby.server seats the player; a lone player starts vs a bot from there)
 		local lobbyOpen = script.Parent:FindFirstChild("LobbyOpen") :: BindableEvent?

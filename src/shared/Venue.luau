@@ -33,11 +33,12 @@ Venue.SPOTS_M = table.freeze({
 	}),
 	coachNear = table.freeze({ x = -4.6, z = 7.2 }),
 	coachFar = table.freeze({ x = -4.6, z = -7.2 }),
-	playPad = table.freeze({ x = -4.6, z = 1.8 }),
-	practicePad = table.freeze({ x = -4.6, z = -1.8 }), -- "Practice with Coach", mirrored across the net from the Play pad
+	playPad = table.freeze({ x = -4.6, z = 2.5 }), -- between the service judge and the side-line judge
+	practicePad = table.freeze({ x = -4.6, z = -2.5 }), -- "Practice with Coach", mirrored across the net from the Play pad
 	scoreboardNear = table.freeze({ x = 2.6, z = 9.4 }), -- low boards behind each end, beside the back-line judge
 	scoreboardFar = table.freeze({ x = -2.6, z = -9.4 }),
 })
+Venue.PAD_M = 1.35 -- side of the square Play / Practice pads (4 studs)
 
 -- The dome covers every court and its stands; the doorway faces the shop at +z (shop front wall at z = 62).
 Venue.DOME = table.freeze({ halfX = 110, halfZ = 55, height = 60, doorX = 0, doorWidth = 16, doorHeight = 14 })
