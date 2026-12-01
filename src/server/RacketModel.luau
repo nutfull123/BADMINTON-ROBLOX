@@ -203,15 +203,17 @@ local function alignRotation(size: Vector3): CFrame
 	return if size.Z > size.X then CFrame.Angles(0, math.pi / 2, 0) else CFrame.new()
 end
 
--- Clones the AI-generated mesh template for `racketId`'s role, scales it to TOTAL_LEN (675 mm at Venue.SCALE),
+-- Clones the AI-generated mesh template for `racketId` (its own, else its role's), scales it to TOTAL_LEN (675 mm at Venue.SCALE),
 -- places an invisible Grip PrimaryPart at the exact same pivot as the part-built model, and flattens BaseParts as
 -- direct children so Avatar/Rigs hand welds and shop stands line up identically. Baked mesh textures are preserved.
 local function buildFromMesh(racketId: string, cframe: CFrame): Model?
-	local assetId = MeshAssets.RACKET[roleFor(racketId)]
-	if type(assetId) ~= "number" then
-		return nil
+	-- the racket's own model; when it has none (or it fails to load) the shared model of its role
+	local own = MeshAssets.RACKET_BY_ID[racketId]
+	local shared = MeshAssets.RACKET[roleFor(racketId)]
+	local loaded = if type(own) == "number" and own > 0 then MeshCache.get(own) else nil
+	if loaded == nil and type(shared) == "number" then
+		loaded = MeshCache.get(shared)
 	end
-	local loaded = MeshCache.get(assetId)
 	if loaded == nil then
 		return nil
 	end
