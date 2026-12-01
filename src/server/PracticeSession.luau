@@ -107,7 +107,8 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 	local tag = Instance.new("BillboardGui")
 	tag.Size = UDim2.fromOffset(90, 26)
 	tag.StudsOffset = Vector3.new(0, 3, 0)
-	tag.AlwaysOnTop = true
+	tag.AlwaysOnTop = false
+	tag.MaxDistance = 60
 	tag.Adornee = coach.body
 	tag.Parent = coach.body
 	local tagText = Instance.new("TextLabel")

@@ -141,8 +141,8 @@ function OfficialsView.build(court: any): Officials
 	local bubble = Instance.new("BillboardGui")
 	bubble.Size = UDim2.fromOffset(260, 44)
 	bubble.StudsOffset = Vector3.new(0, 2.2, 0)
-	bubble.AlwaysOnTop = true
-	bubble.MaxDistance = 150
+	bubble.AlwaysOnTop = false -- hidden behind walls and people; the match HUD shows the words as a subtitle
+	bubble.MaxDistance = 40 -- only near this court, so four umpires never fill the view
 	bubble.Enabled = false
 	bubble.Adornee = umpire.head
 	bubble.Parent = umpire.head
