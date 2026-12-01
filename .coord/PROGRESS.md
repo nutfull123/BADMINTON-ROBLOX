@@ -8,6 +8,7 @@
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [claude] Saves: RobuxStore.grant kept only 4 fields (a Robux purchase dropped career, character, tournament and ratings): fixed; PlayerData.set refuses profiles failing Economy.validSave; matchmaker edge-case tests; duo rating was already the party mean; relative requires work in Studio — 2026-12-02
 - [claude] Studio checks 2026-12-02: mesh rackets stand head-up, practice HUD fits the smallest phone (Galaxy A06 705x338), no floating coach tag
 - [claude] Town: shop moved out (Venue.SHOP), spawn on the plaza facing the shop, ring roads, buildings, lamps, trees, cars; scoreboards on the stands; pad labels painted on the pads — 2026-12-02
 - [agy] M4 AI mesh rackets (4 tier meshes) and shuttle, bots 1.75 m, bots carry their own racket; reviewed and fixed by claude — 2026-11-30
@@ -56,12 +57,10 @@
 - Ranked: quitter, stranger and stale-queue fixes merged 2026-11-30, untested until the game is published (xK2)
 - Career (xC1): all fixed 2026-11-30 (forfeit on leave, pcall'd start, one result screen, every game's score); re-check in a play-test
 - Studio play-test notes: fixed 2026-11-30 (Owned text, Max lbs bar, pad size and exits); re-check in the next play-test
-- Matchmaker: thin tests (2v2 widening, cap, tie-break, modes never mixed); duo rating must be the party mean (xK1)
 - Practice: serve drill has no timeout; every session (practice and match) reseeds the shared Sim RNG (xW2 JUDGEMENT). The avatar code was already shared (Avatar.luau); seeded is Sim.seeded (2026-12-02)
 - Venue polish: arena floor and shop plaza z-fight at the doorway; light rails need hangers; canopy hides the arena sign; exhibition one-frame flicker; officials error-rate test uses unseeded random
-- Match: exhibition hides up to 4 s late; avatar stays anchored 3.5 s after the result card; no toast after "New shuttle"; server-moved parts may look choppy (client interpolation if so); welded racket vs sim racketHead may not line up (xM JUDGEMENT)
+- Match: exhibition hides up to 4 s late; (the 3.5 s on court after the result card is END_DELAY, by design); no toast after "New shuttle"; server-moved parts may look choppy (client interpolation if so); welded racket vs sim racketHead may not line up (xM JUDGEMENT)
 - PlayerData: a leaving player gets a harmless "ended on another server" kick from OnSessionEnd; guard on sessions[player] (xD1 JUDGEMENT)
-- Shop: profiles are in memory only until ProfileStore (owner approves the download); validProfile should reject unknown keys before saves; shop footer overflows on portrait phones under 440 px; HUD sits under the default player list on desktop; initial ProfileChanged can be skipped under deferred signals (clients also ask "get")
+- Shop: shop footer overflows on portrait phones under 440 px; HUD sits under the default player list on desktop; initial ProfileChanged can be skipped under deferred signals (clients also ask "get")
 - Net kill ignores a broken string (fixed KILL_SPEED); no direct tests yet for the sweetSpot and swing hooks in Sim (xR1e-b JUDGEMENT)
 - serveSpots: an inline table-constructor form once returned z = 0; computing into locals fixed it. agy attributes it to a Lune 0.11.1 VM bug (unconfirmed); watch for the pattern
-- Check that relative string requires (`require("./Rules")`) work inside Roblox Studio, not only in Lune
