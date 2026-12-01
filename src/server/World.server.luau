@@ -19,7 +19,36 @@ for _, desc in workspace:GetDescendants() do
 	end
 end
 
--- Build the indoor arena dome, lighting, and covered walkway to the shop front wall (z = 62).
+-- ---------- SpawnLocation on the plaza in front of the shop ----------
+-- Made first, straight into workspace: the dome, the shop and the town take a while to build, and a character that
+-- loads before any SpawnLocation exists is dropped at the map centre (on the dome roof).
+local shopSpawn = Instance.new("SpawnLocation")
+shopSpawn.Name = "ShopSpawn"
+shopSpawn.Neutral = true
+shopSpawn.Duration = 0
+shopSpawn.Anchored = true
+shopSpawn.CanCollide = true
+shopSpawn.Size = Vector3.new(6, 0.16, 4)
+-- Outside on the plaza in front of the shop door, facing +Z toward the shop (the dome door is behind)
+shopSpawn.CFrame = CFrame.new(0, 0.24, Venue.SHOP.centerZ - Venue.SHOP.depth / 2 - 10) * CFrame.Angles(0, math.pi, 0)
+shopSpawn.Color = Color3.fromRGB(64, 72, 82)
+shopSpawn.Material = Enum.Material.Fabric
+shopSpawn.TopSurface = Enum.SurfaceType.Smooth
+shopSpawn.BottomSurface = Enum.SurfaceType.Smooth
+local defaultDecal = shopSpawn:FindFirstChildOfClass("Decal")
+if defaultDecal then
+	defaultDecal:Destroy()
+end
+shopSpawn.Parent = workspace
+
+-- Destroy any SpawnLocation added later (e.g. Baseplate or another script), keeping only ShopSpawn.
+workspace.DescendantAdded:Connect(function(desc: Instance)
+	if desc:IsA("SpawnLocation") and desc ~= shopSpawn then
+		desc:Destroy()
+	end
+end)
+
+-- Build the indoor arena dome, lighting, and covered walkway to the shop front wall (z = 97).
 Arena.build()
 
 -- Shop coordinates: court near end is ~z = 20 (floor apron ~z = 29).
@@ -316,35 +345,8 @@ for _, group in GROUPS do
 	end
 end
 
--- ---------- SpawnLocation on the plaza in front of the shop ----------
-local shopSpawn = Instance.new("SpawnLocation")
-shopSpawn.Name = "ShopSpawn"
-shopSpawn.Neutral = true
-shopSpawn.Duration = 0
-shopSpawn.Anchored = true
-shopSpawn.CanCollide = true
-shopSpawn.Size = Vector3.new(6, 0.16, 4)
--- Outside on the plaza in front of the shop door, facing +Z toward the shop (the dome door is behind)
-shopSpawn.CFrame = CFrame.new(0, 0.24, FRONT_Z - 10) * CFrame.Angles(0, math.pi, 0)
-shopSpawn.Color = Color3.fromRGB(64, 72, 82)
-shopSpawn.Material = Enum.Material.Fabric
-shopSpawn.TopSurface = Enum.SurfaceType.Smooth
-shopSpawn.BottomSurface = Enum.SurfaceType.Smooth
-local defaultDecal = shopSpawn:FindFirstChildOfClass("Decal")
-if defaultDecal then
-	defaultDecal:Destroy()
-end
-shopSpawn.Parent = shop
-
--- Destroy any SpawnLocation added later (e.g. Baseplate or another script), keeping only ShopSpawn.
-workspace.DescendantAdded:Connect(function(desc: Instance)
-	if desc:IsA("SpawnLocation") and desc ~= shopSpawn then
-		desc:Destroy()
-	end
-end)
-
 -- Parent the fully built shop last so Loading.client.luau detects it only once ready.
 shop.Parent = workspace
 
--- The town comes after the shop: the spawn must exist before the first player's character loads.
+-- the streets and buildings around the dome and the shop
 Town.build()
