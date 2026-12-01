@@ -201,3 +201,20 @@ T.describe("grant", function()
 		T.eq(#g.profile.purchases, 1)
 	end)
 end)
+
+T.describe("RobuxStore.grant keeps the rest of the profile", function()
+	T.it("a Robux purchase never drops the career, the character, the tournament or the ratings", function()
+		local p: any = Economy.newProfile()
+		p.character = { name = "Keep", stats = { speed = 5 } }
+		p.tournament = { marker = true }
+		p.ratings = { ["1v1"] = { rating = 1234 } }
+		for _, item in { { kind = "racket", racketId = "ironCrest" }, { kind = "box" } } :: { any } do
+			local g = RobuxStore.grant(p, `pid-keep-{item.kind}`, item, 0.5)
+			T.truthy(g.ok, item.kind)
+			T.eq(g.profile.career, p.career, `career kept ({item.kind})`)
+			T.eq(g.profile.character, p.character, `character kept ({item.kind})`)
+			T.eq(g.profile.tournament, p.tournament, `tournament kept ({item.kind})`)
+			T.eq(g.profile.ratings, p.ratings, `ratings kept ({item.kind})`)
+		end
+	end)
+end)

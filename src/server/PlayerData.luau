@@ -54,8 +54,13 @@ function PlayerData.get(player: Player): any?
 	return fallback[player]
 end
 
--- Replaces the player's profile table; ProfileStore saves session.Data automatically.
+-- Replaces the player's profile table; ProfileStore saves session.Data automatically. A profile that fails
+-- Economy.validSave (a code bug) is refused and the saved one kept, so a bad write never reaches the DataStore.
 function PlayerData.set(player: Player, profile: any)
+	if not Economy.validSave(profile) then
+		warn(`PlayerData: refused an invalid profile for {player.UserId}; keeping the saved one`)
+		return
+	end
 	local session = sessions[player]
 	if session ~= nil then
 		session.Data = profile

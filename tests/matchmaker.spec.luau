@@ -129,3 +129,45 @@ T.describe("Matchmaker 2v2 pairing", function()
 		T.eq(#entries, 5)
 	end)
 end)
+
+T.describe("Matchmaker edge cases", function()
+	T.it("never mixes modes, even at the same rating", function()
+		local entries = {
+			entry("one", "1v1", 1000, { 1 }, 100),
+			entry("two", "2v2", 1000, { 2 }, 100),
+		}
+		local res = Matchmaker.pick(entries, 100)
+		T.eq(#res.matches, 0)
+		T.eq(#res.remaining, 2)
+	end)
+
+	T.it("never pairs beyond the 600 cap, however long they waited", function()
+		local entries = {
+			entry("low", "1v1", 1000, { 1 }, 0),
+			entry("high", "1v1", 1601, { 2 }, 0),
+		}
+		T.eq(#Matchmaker.pick(entries, 10000).matches, 0)
+		entries[2].rating = 1600
+		T.eq(#Matchmaker.pick(entries, 10000).matches, 1)
+	end)
+
+	T.it("breaks a 1v1 tie of equal gaps by the longest wait", function()
+		local entries = {
+			entry("a", "1v1", 1000, { 1 }, 100),
+			entry("b", "1v1", 1050, { 2 }, 100),
+			entry("c", "1v1", 1100, { 3 }, 50), -- waited longest; c-b is as close as a-b
+		}
+		local res = Matchmaker.pick(entries, 100)
+		T.eq(#res.matches, 1)
+		T.eq(table.concat(res.matches[1].entryIds, ","), "b,c")
+	end)
+
+	T.it("widens 2v2 by the longest waiter too", function()
+		local entries = {
+			entry("d1", "2v2", 1000, { 1, 2 }, 80),
+			entry("d2", "2v2", 1180, { 3, 4 }, 100),
+		}
+		T.eq(#Matchmaker.pick(entries, 95).matches, 0) -- 15 s: allowed 150 < 180
+		T.eq(#Matchmaker.pick(entries, 100).matches, 1) -- 20 s: allowed 200
+	end)
+end)
