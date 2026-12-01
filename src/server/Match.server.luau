@@ -53,17 +53,20 @@ local function makePad(h: any, name: string, position: Vector3, color: Color3, a
 	pad.Color = color
 	pad.Material = Enum.Material.Neon
 	pad.Parent = h.folder
-	local label = Instance.new("BillboardGui")
-	label.Size = UDim2.fromOffset(220, 50)
-	label.StudsOffset = Vector3.new(0, 4, 0)
-	label.AlwaysOnTop = true
+	-- the label is painted on the pad (no floating text in the players' view); the prompt shows up close
+	local label = Instance.new("SurfaceGui")
+	label.Face = Enum.NormalId.Top
+	label.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	label.PixelsPerStud = 50
+	label.LightInfluence = 0
 	label.Parent = pad
 	local text = Instance.new("TextLabel")
-	text.Size = UDim2.fromScale(1, 1)
-	text.BackgroundTransparency = 0.4
-	text.BackgroundColor3 = Color3.new(0, 0, 0)
-	text.TextColor3 = Color3.new(1, 1, 1)
-	text.Font = Enum.Font.GothamBold
+	text.AnchorPoint = Vector2.new(0.5, 0.5)
+	text.Position = UDim2.fromScale(0.5, 0.5)
+	text.Size = UDim2.fromScale(0.9, 0.4)
+	text.BackgroundTransparency = 1
+	text.TextColor3 = Color3.fromRGB(16, 20, 28)
+	text.Font = Enum.Font.GothamBlack
 	text.TextScaled = true
 	text.Parent = label
 	local prompt = Instance.new("ProximityPrompt")
@@ -93,7 +96,7 @@ local function makePad(h: any, name: string, position: Vector3, color: Color3, a
 	return {
 		setBusy = function(busy: boolean)
 			prompt.ObjectText = if busy then "Court busy" else idleText
-			text.Text = if busy then `{h.court.name} busy` else idleLabel
+			text.Text = if busy then "BUSY" else idleLabel
 		end,
 	}
 end
@@ -108,7 +111,7 @@ local function addPads(h: any)
 	end
 	local practice = Venue.SPOTS_M.practicePad
 	local practicePos = Vector3.new(h.court.x + practice.x * Venue.SCALE, 0.2, h.court.z + practice.z * Venue.SCALE)
-	table.insert(pads, makePad(h, "PlayVsBotPad", h.padPosition, Color3.fromRGB(64, 176, 144), "Play", "Friends or bot", `Play · Court {id}`, function(player: Player): any
+	table.insert(pads, makePad(h, "PlayVsBotPad", h.padPosition, Color3.fromRGB(64, 176, 144), "Play", "Friends or bot", "PLAY", function(player: Player): any
 		-- the pad opens the court's lobby (CourtLobby.server seats the player; a lone player starts vs a bot from there)
 		local lobbyOpen = script.Parent:FindFirstChild("LobbyOpen") :: BindableEvent?
 		if lobbyOpen ~= nil then
@@ -116,7 +119,7 @@ local function addPads(h: any)
 		end
 		return nil
 	end))
-	table.insert(pads, makePad(h, "PracticePad", practicePos, Color3.fromRGB(255, 176, 46), "Practice with Coach", "Eight drills, no score", `Practice with Coach · Court {id}`, function(player: Player): any
+	table.insert(pads, makePad(h, "PracticePad", practicePos, Color3.fromRGB(255, 176, 46), "Practice with Coach", "Eight drills, no score", "PRACTICE", function(player: Player): any
 		return PracticeSession.start(player, PlayerData.get(player), h) -- a profile is only needed for the racket
 	end))
 	setBusy(false)
