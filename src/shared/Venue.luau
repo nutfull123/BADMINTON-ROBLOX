@@ -45,6 +45,8 @@ Venue.SCOREBOARD_M = table.freeze({ w = 1.8, h = 0.9, base = 0.875 }) -- size; b
 
 -- The dome covers every court and its stands; the doorway faces the shop at +z (shop front wall at z = 62).
 Venue.DOME = table.freeze({ halfX = 110, halfZ = 55, height = 60, doorX = 0, doorWidth = 16, doorHeight = 14 })
+-- The racket shop (studs): its front faces the dome door across the town plaza where players spawn (front z = 97).
+Venue.SHOP = table.freeze({ centerZ = 115, width = 38, depth = 36 })
 
 -- World position (studs) of a spot given in metres around a court.
 function Venue.at(court: Court, spot: { x: number, z: number }): { x: number, z: number }

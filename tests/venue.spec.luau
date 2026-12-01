@@ -14,6 +14,11 @@ T.describe("Venue", function()
 			end
 		end
 	end)
+	T.it("the racket shop stands apart from the dome, with a plaza for the spawn in front", function()
+		local front = V.SHOP.centerZ - V.SHOP.depth / 2
+		T.truthy(front - V.DOME.halfZ >= 30, `plaza depth {front - V.DOME.halfZ}`)
+		T.truthy(V.SHOP.width / 2 < V.DOME.halfX, "the shop is narrower than the dome")
+	end)
 	T.it("the doorway does not open onto a court floor", function()
 		for _, c in V.COURTS do
 			T.truthy(math.abs(c.x - V.DOME.doorX) >= hx + V.DOME.doorWidth / 2, `court {c.id}`)

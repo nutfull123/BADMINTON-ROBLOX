@@ -7,7 +7,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local EquipmentTuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
 local CareerTuning = require(Shared:WaitForChild("CareerTuning")) :: any
+local Venue = require(Shared:WaitForChild("Venue")) :: any
 local Arena = require(script.Parent:WaitForChild("Arena")) :: any
+local Town = require(script.Parent:WaitForChild("Town")) :: any
 local RacketModel = require(script.Parent:WaitForChild("RacketModel"))
 
 -- Remove any default/other SpawnLocations (such as the Baseplate's one at the centre of the court).
@@ -19,15 +21,16 @@ end
 
 -- Build the indoor arena dome, lighting, and covered walkway to the shop front wall (z = 62).
 Arena.build()
+Town.build() -- the streets and buildings around the dome and the shop
 
 -- Shop coordinates: court near end is ~z = 20 (floor apron ~z = 29).
--- Shop centre at z = 80, depth 36 (front wall z = 62, back wall z = 98), width 38 (x = -19..19), height 14.
-local SHOP_Z = 80
-local SHOP_W = 38
-local SHOP_D = 36
+-- Shop (Venue.SHOP): centre z = 115, depth 36 (front wall z = 97, back wall z = 133), width 38 (x = -19..19), height 14.
+local SHOP_Z: number = Venue.SHOP.centerZ
+local SHOP_W: number = Venue.SHOP.width
+local SHOP_D: number = Venue.SHOP.depth
 local SHOP_H = 14
-local FRONT_Z = SHOP_Z - SHOP_D / 2 -- 62 (faces the court at -Z)
-local BACK_Z = SHOP_Z + SHOP_D / 2 -- 98
+local FRONT_Z = SHOP_Z - SHOP_D / 2 -- 97 (faces the dome door at -Z)
+local BACK_Z = SHOP_Z + SHOP_D / 2 -- 133
 local FLOOR_TOP = 0.5
 
 -- Palette
@@ -314,7 +317,7 @@ for _, group in GROUPS do
 	end
 end
 
--- ---------- SpawnLocation inside the shop ----------
+-- ---------- SpawnLocation on the plaza in front of the shop ----------
 local shopSpawn = Instance.new("SpawnLocation")
 shopSpawn.Name = "ShopSpawn"
 shopSpawn.Neutral = true
@@ -322,8 +325,8 @@ shopSpawn.Duration = 0
 shopSpawn.Anchored = true
 shopSpawn.CanCollide = true
 shopSpawn.Size = Vector3.new(6, 0.16, 4)
--- Placed just inside the shop entrance, facing +Z into the shop so the player sees the displays and counter
-shopSpawn.CFrame = CFrame.new(0, FLOOR_TOP + 0.08, FRONT_Z + 4.5) * CFrame.Angles(0, math.pi, 0)
+-- Outside on the plaza in front of the shop door, facing +Z toward the shop (the dome door is behind)
+shopSpawn.CFrame = CFrame.new(0, 0.24, FRONT_Z - 10) * CFrame.Angles(0, math.pi, 0)
 shopSpawn.Color = Color3.fromRGB(64, 72, 82)
 shopSpawn.Material = Enum.Material.Fabric
 shopSpawn.TopSurface = Enum.SurfaceType.Smooth

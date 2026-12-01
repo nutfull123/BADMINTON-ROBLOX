@@ -19,7 +19,7 @@ local ROOF_TOP: number = DOME.height -- 60
 local DOOR_X: number = DOME.doorX -- 0
 local DOOR_W: number = DOME.doorWidth -- 16
 local DOOR_H: number = DOME.doorHeight -- 14
-local SHOP_FRONT_Z = 62
+local SHOP_FRONT_Z: number = Venue.SHOP.centerZ - Venue.SHOP.depth / 2 -- 97
 
 local EAVE_Y = 30
 local WALL_T = 2
@@ -40,7 +40,6 @@ local SEAT_COLORS: { Color3 } = {
 	Color3.fromRGB(52, 84, 132),
 	Color3.fromRGB(68, 76, 90),
 }
-local GLASS_TINT = Color3.fromRGB(192, 218, 232)
 local ACCENT_TEAL = Color3.fromRGB(64, 176, 144)
 local WOOD_DESK = Color3.fromRGB(122, 88, 62)
 
@@ -137,7 +136,9 @@ local function buildShell(arena: Model)
 	arena.PrimaryPart = slab
 
 	-- Exterior plaza slab under the covered walkway and RacketShop (starts flush at ArenaFloor's +Z edge so they do not z-fight)
-	part(shell, "ShopPlaza", Vector3.new(64, 2, 56), CFrame.new(0, -1, HALF_Z + 30), PLAZA_STONE, Enum.Material.Concrete)
+	-- the town plaza: from the dome wall past the shop's back (the spawn is between the dome door and the shop)
+	local plazaEnd = Venue.SHOP.centerZ + Venue.SHOP.depth / 2 + 17
+	part(shell, "ShopPlaza", Vector3.new(80, 2, plazaEnd - (HALF_Z + 2)), CFrame.new(0, -1, (HALF_Z + 2 + plazaEnd) / 2), PLAZA_STONE, Enum.Material.Concrete)
 
 	-- Far long wall (z = -HALF_Z)
 	part(shell, "FarWallLower", Vector3.new(HALF_X * 2, 10, WALL_T), CFrame.new(0, 5, -HALF_Z), WALL_LOWER, Enum.Material.Concrete)
@@ -353,7 +354,7 @@ local function buildCoveredWalkway(arena: Model)
 	walkway.Parent = arena
 
 	local zStart = HALF_Z -- 55 (arena doorway)
-	local zEnd = SHOP_FRONT_Z -- 62 (shop front wall)
+	local zEnd = SHOP_FRONT_Z -- 97 (shop front wall)
 	local len = zEnd - zStart
 	local midZ = (zStart + zEnd) * 0.5
 	local halfW = DOOR_W / 2 -- 8
@@ -379,10 +380,12 @@ local function buildCoveredWalkway(arena: Model)
 	for _, side in { -1, 1 } do
 		local sx = DOOR_X + side * (halfW - 0.5)
 		local tag = if side == -1 then "Left" else "Right"
-		part(walkway, `{tag}PillarNear`, Vector3.new(0.9, pillarH, 0.9), CFrame.new(sx, pillarH / 2, zEnd - 0.8), STEEL_DARK, Enum.Material.Metal)
-		part(walkway, `{tag}Curb`, Vector3.new(0.7, 1.4, len), CFrame.new(sx, 0.7, midZ), WALL_LOWER, Enum.Material.Concrete)
-		local glass = part(walkway, `{tag}Glass`, Vector3.new(0.2, 8.5, len - 1.2), CFrame.new(sx, 5.65, midZ), GLASS_TINT, Enum.Material.Glass)
-		glass.Transparency = 0.65
+		-- open colonnade (no side walls): the plaza stays walkable from every side
+		local n = math.max(1, math.floor(len / 10))
+		for k = 0, n do
+			local pz = zStart + 1.5 + (len - 3) * k / n
+			part(walkway, `{tag}Pillar{k}`, Vector3.new(0.9, pillarH, 0.9), CFrame.new(sx, pillarH / 2, pz), STEEL_DARK, Enum.Material.Metal)
+		end
 	end
 end
 
