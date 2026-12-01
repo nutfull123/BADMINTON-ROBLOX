@@ -136,3 +136,18 @@ T.describe("movement", function()
 		T.truthy(farToNet.pos.z < 0, "farToNet.z < 0")
 	end)
 end)
+
+T.describe("Sim.seeded", function()
+	T.it("gives the same numbers in [0, 1) for the same seed, other numbers for another seed", function()
+		local a, b, c = Sim.seeded(42), Sim.seeded(42), Sim.seeded(43)
+		local same, differ = true, false
+		for _ = 1, 50 do
+			local x, y, z = a(), b(), c()
+			T.truthy(x >= 0 and x < 1, `range {x}`)
+			same = same and x == y
+			differ = differ or x ~= z
+		end
+		T.truthy(same, "same seed, same numbers")
+		T.truthy(differ, "another seed, other numbers")
+	end)
+end)

@@ -29,6 +29,14 @@ local Sim = {}
 Sim.STAT_BUDGET = T.STAT_BUDGET
 Sim.setRandom = Shots.setRandom
 
+-- A seeded random source for setRandom and the bots (a 32-bit linear congruential generator): numbers in [0, 1).
+function Sim.seeded(seed: number): () -> number
+	return function()
+		seed = (seed * 1664525 + 1013904223) % 4294967296
+		return seed / 4294967296
+	end
+end
+
 local function clamp(v: number, lo: number, hi: number): number
 	return math.min(hi, math.max(lo, v))
 end

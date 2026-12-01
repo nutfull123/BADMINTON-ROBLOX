@@ -33,12 +33,7 @@ for _, side in { "near", "far" } do
 	SnapshotSender.tagActor(court, actors[side], SnapshotSender.index(side, 1))
 end
 
-local function seeded(seed: number): () -> number
-	return function()
-		seed = (seed * 1664525 + 1013904223) % 4294967296
-		return seed / 4294967296
-	end
-end
+local seeded = Sim.seeded
 Sim.setRandom(seeded(os.time()))
 local bots = { near = { Bot.createBot("hard", seeded(11)) }, far = { Bot.createBot("hard", seeded(12)) } }
 
