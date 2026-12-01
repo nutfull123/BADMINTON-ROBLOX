@@ -52,12 +52,7 @@ export type Session = {
 
 local PracticeSession = {}
 
-local function seeded(seed: number): () -> number
-	return function()
-		seed = (seed * 1664525 + 1013904223) % 4294967296
-		return seed / 4294967296
-	end
-end
+local seeded = Sim.seeded
 
 local function still(p: any, at: any): any -- a player put back at a spot with stamina full
 	local q = Sim.recoverBetweenPoints(p, at)
