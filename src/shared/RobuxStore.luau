@@ -123,10 +123,10 @@ function RobuxStore.grant(p: Economy.Profile, purchaseId: string, item: Item, ra
 	while #purchases > Economy.MAX_PURCHASES do
 		table.remove(purchases, 1) -- shortcut: a receipt older than 100 purchases could repeat; Roblox retries within minutes
 	end
-	return {
-		ok = true, duplicate = false, alreadyOwned = alreadyOwned, racket = id,
-		profile = { coins = p.coins, owned = owned, bag = p.bag, purchases = purchases },
-	}
+	-- a copy of the whole profile: the career, the character, the tournament and the ratings ride along
+	local out: Economy.Profile = table.clone(p)
+	out.owned, out.purchases = owned, purchases
+	return { ok = true, duplicate = false, alreadyOwned = alreadyOwned, racket = id, profile = out }
 end
 
 return RobuxStore

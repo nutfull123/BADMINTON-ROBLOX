@@ -315,4 +315,24 @@ function Economy.validProfile(x: any): boolean
 	return true
 end
 
+
+-- The top-level keys of a Profile (keep in step with the type above).
+local PROFILE_KEYS: { [string]: true } = {
+	coins = true, owned = true, bag = true, purchases = true, character = true, career = true, tournament = true, ratings = true,
+}
+
+-- Checks a profile the server is about to save: valid, and no key outside the Profile type (only a code bug adds
+-- one). Loading uses validProfile alone, so a field added later can never get an old save reset.
+function Economy.validSave(x: any): boolean
+	if not Economy.validProfile(x) then
+		return false
+	end
+	for k in x do
+		if PROFILE_KEYS[k] == nil then
+			return false
+		end
+	end
+	return true
+end
+
 return Economy

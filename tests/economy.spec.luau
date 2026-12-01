@@ -400,3 +400,17 @@ T.describe("Economy ratings (K2)", function()
 		T.eq((Economy.buy(p, "firstRally").profile.ratings :: any)["1v1"].rating, 1234)
 	end)
 end)
+
+T.describe("Economy.validSave", function()
+	T.it("accepts a valid profile and refuses unknown top-level keys or a broken shape", function()
+		local p: any = Economy.newProfile()
+		T.truthy(Economy.validSave(p), "a new profile")
+		local extra = table.clone(p)
+		extra.coinz = 5
+		T.eq(Economy.validSave(extra), false, "unknown key")
+		local broken = table.clone(p)
+		broken.coins = -1
+		T.eq(Economy.validSave(broken), false, "bad coins")
+		T.eq(Economy.validSave(nil), false, "nil")
+	end)
+end)
