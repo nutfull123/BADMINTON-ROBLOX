@@ -8,6 +8,7 @@
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [claude] Studio checks 2026-12-02: mesh rackets stand head-up, practice HUD fits the smallest phone (Galaxy A06 705x338), no floating coach tag
 - [claude] Town: shop moved out (Venue.SHOP), spawn on the plaza facing the shop, ring roads, buildings, lamps, trees, cars; scoreboards on the stands; pad labels painted on the pads — 2026-12-02
 - [agy] M4 AI mesh rackets (4 tier meshes) and shuttle, bots 1.75 m, bots carry their own racket; reviewed and fixed by claude — 2026-11-30
 - [agy] H1 R15 characters for bots, officials, coach (block fallback); reviewed by opencode — 2026-11-27
@@ -56,9 +57,9 @@
 - Career (xC1): all fixed 2026-11-30 (forfeit on leave, pcall'd start, one result screen, every game's score); re-check in a play-test
 - Studio play-test notes: fixed 2026-11-30 (Owned text, Max lbs bar, pad size and exits); re-check in the next play-test
 - Matchmaker: thin tests (2v2 widening, cap, tie-break, modes never mixed); duo rating must be the party mean (xK1)
-- Practice: ~150 lines of avatar/racket code duplicated from MatchSession (extract a shared module); serve drill has no timeout; practice reseeds the shared RNG (xW2 JUDGEMENT)
-- Venue polish: HUD UIScale pushes the top-right buttons inward on small phones; arena floor and shop plaza z-fight at the doorway; light rails need hangers; canopy hides the arena sign; exhibition one-frame flicker; officials error-rate test uses unseeded random
-- Match: exhibition hides up to 4 s late; avatar stays anchored 3.5 s after the result card; HUD needs a UIScale for 568 px phones; no toast after "New shuttle"; server-moved parts may look choppy (client interpolation if so); welded racket vs sim racketHead may not line up (xM JUDGEMENT)
+- Practice: serve drill has no timeout; every session (practice and match) reseeds the shared Sim RNG (xW2 JUDGEMENT). The avatar code was already shared (Avatar.luau); seeded is Sim.seeded (2026-12-02)
+- Venue polish: arena floor and shop plaza z-fight at the doorway; light rails need hangers; canopy hides the arena sign; exhibition one-frame flicker; officials error-rate test uses unseeded random
+- Match: exhibition hides up to 4 s late; avatar stays anchored 3.5 s after the result card; no toast after "New shuttle"; server-moved parts may look choppy (client interpolation if so); welded racket vs sim racketHead may not line up (xM JUDGEMENT)
 - PlayerData: a leaving player gets a harmless "ended on another server" kick from OnSessionEnd; guard on sessions[player] (xD1 JUDGEMENT)
 - Shop: profiles are in memory only until ProfileStore (owner approves the download); validProfile should reject unknown keys before saves; shop footer overflows on portrait phones under 440 px; HUD sits under the default player list on desktop; initial ProfileChanged can be skipped under deferred signals (clients also ask "get")
 - Net kill ignores a broken string (fixed KILL_SPEED); no direct tests yet for the sweetSpot and swing hooks in Sim (xR1e-b JUDGEMENT)
