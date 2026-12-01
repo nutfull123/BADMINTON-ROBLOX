@@ -21,7 +21,6 @@ end
 
 -- Build the indoor arena dome, lighting, and covered walkway to the shop front wall (z = 62).
 Arena.build()
-Town.build() -- the streets and buildings around the dome and the shop
 
 -- Shop coordinates: court near end is ~z = 20 (floor apron ~z = 29).
 -- Shop (Venue.SHOP): centre z = 115, depth 36 (front wall z = 97, back wall z = 133), width 38 (x = -19..19), height 14.
@@ -346,3 +345,6 @@ end)
 
 -- Parent the fully built shop last so Loading.client.luau detects it only once ready.
 shop.Parent = workspace
+
+-- The town comes after the shop: the spawn must exist before the first player's character loads.
+Town.build()
