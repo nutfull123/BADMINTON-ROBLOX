@@ -8,6 +8,7 @@
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [claude] Town: shop moved out (Venue.SHOP), spawn on the plaza facing the shop, ring roads, buildings, lamps, trees, cars; scoreboards on the stands; pad labels painted on the pads — 2026-12-02
 - [agy] M4 AI mesh rackets (4 tier meshes) and shuttle, bots 1.75 m, bots carry their own racket; reviewed and fixed by claude — 2026-11-30
 - [agy] H1 R15 characters for bots, officials, coach (block fallback); reviewed by opencode — 2026-11-27
 - [claude] AI-generated racket (4 roles) and shuttle models via Studio MCP, ids in src/server/MeshAssets.luau; career panel closes on match start — 2026-11-27
