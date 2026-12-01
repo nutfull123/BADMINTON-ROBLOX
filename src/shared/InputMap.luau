@@ -10,6 +10,13 @@ type ShotType = Types.ShotType
 local InputMap = {}
 
 InputMap.MOUSE_SENS = 0.004 -- racket units (-1..1) per pixel of mouse movement
+-- 'shoulder' mode: the mouse turns the view instead of the racket (the crosshair aims it)
+InputMap.LOOK_SENS = 0.0025 -- radians of view turn per pixel of mouse movement
+InputMap.YAW_LIMIT = 100 * math.pi / 180 -- +-100 deg from facing the net (yaw > 0 = turned right)
+InputMap.PITCH_MIN = -15 * math.pi / 180 -- look slightly down
+InputMap.PITCH_MAX = 70 * math.pi / 180 -- look up (up = positive)
+export type Look = { yaw: number, pitch: number }
+
 InputMap.LMB = "Mouse0"
 InputMap.RMB = "Mouse2"
 
@@ -88,6 +95,16 @@ end
 
 -- Keys are relative to the view: forward (move.z < 0) goes where the camera looks. Result is in court axes:
 -- yaw 0 is the near end (looking toward -z), yaw pi is the far end (looking toward +z).
+function InputMap.newLook(): Look
+	return { yaw = 0, pitch = 0 }
+end
+
+-- Mouse right (dx > 0) turns right, mouse down (dy > 0) looks down. Mutates `look`.
+function InputMap.stepLook(look: Look, dx: number, dy: number, sens: number)
+	look.yaw = math.clamp(look.yaw + dx * sens, -InputMap.YAW_LIMIT, InputMap.YAW_LIMIT)
+	look.pitch = math.clamp(look.pitch - dy * sens, InputMap.PITCH_MIN, InputMap.PITCH_MAX)
+end
+
 function InputMap.moveRelativeToYaw(move: { x: number, z: number }, yaw: number): { x: number, z: number }
 	local c, s = math.cos(yaw), math.sin(yaw)
 	return { x = move.x * c - move.z * s, z = move.x * s + move.z * c }
@@ -116,7 +133,9 @@ end
 
 type ShotButton = { codes: { string }, shot: ShotType }
 
-function InputMap.buildIntent(keys: KeyState, mouse: MouseAccum, dt: number, serving: boolean, controls: Controls?): Intent
+-- With `look` ('shoulder' mode) the mouse turns the view, the racket stays put (the caller aims it from the crosshair)
+-- and the movement keys are relative to the view's yaw.
+function InputMap.buildIntent(keys: KeyState, mouse: MouseAccum, dt: number, serving: boolean, controls: Controls?, look: Look?): Intent
 	local down, pressed, released, held = keys.down, keys.pressed, keys.released, keys.held
 	for c in down do
 		held[c] = (held[c] or 0) + dt
@@ -126,8 +145,12 @@ function InputMap.buildIntent(keys: KeyState, mouse: MouseAccum, dt: number, ser
 	local sens = InputMap.MOUSE_SENS * (controls or DEFAULT_CONTROLS).mouseSensitivity
 
 	local px, py = mouse.x, mouse.y
-	mouse.x = math.clamp(px + mouse.dx * sens, -1, 1)
-	mouse.y = math.clamp(py - mouse.dy * sens, -1, 1) -- mouse up (negative dy) = overhead
+	if look then
+		InputMap.stepLook(look, mouse.dx, mouse.dy, InputMap.LOOK_SENS * (controls or DEFAULT_CONTROLS).mouseSensitivity)
+	else
+		mouse.x = math.clamp(px + mouse.dx * sens, -1, 1)
+		mouse.y = math.clamp(py - mouse.dy * sens, -1, 1) -- mouse up (negative dy) = overhead
+	end
 	mouse.dx, mouse.dy = 0, 0
 
 	-- priority order if several are held at once
@@ -156,7 +179,9 @@ function InputMap.buildIntent(keys: KeyState, mouse: MouseAccum, dt: number, ser
 	end
 
 	local intent: Intent = {
-		move = { x = axis(down, b.left, b.right), z = axis(down, b.up, b.down) },
+		move = if look
+			then InputMap.moveRelativeToYaw({ x = axis(down, b.left, b.right), z = axis(down, b.up, b.down) }, look.yaw)
+			else { x = axis(down, b.left, b.right), z = axis(down, b.up, b.down) },
 		racket = { x = mouse.x, y = mouse.y },
 		racketVel = if dt > 0 then { x = (mouse.x - px) / dt, y = (mouse.y - py) / dt } else { x = 0, y = 0 },
 		charging = if active then active.shot else nil,

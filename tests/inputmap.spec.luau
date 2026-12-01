@@ -249,3 +249,56 @@ T.describe("InputMap.clear", function()
 		T.eq(i.chargeTime, 0)
 	end)
 end)
+
+-- Ported from the web's intent.test.ts "shoulder look".
+T.describe("InputMap shoulder look", function()
+	T.it("yaw and pitch accumulate from the mouse (right = turn right, up = look up) and clamp", function()
+		local look = M.newLook()
+		M.stepLook(look, 100, -40, M.LOOK_SENS)
+		T.near(look.yaw, 100 * M.LOOK_SENS, 1e-9)
+		T.near(look.pitch, 40 * M.LOOK_SENS, 1e-9)
+		M.stepLook(look, 100, -40, M.LOOK_SENS)
+		T.near(look.yaw, 200 * M.LOOK_SENS, 1e-9)
+		M.stepLook(look, 1e6, -1e6, M.LOOK_SENS)
+		T.near(look.yaw, M.YAW_LIMIT, 1e-9)
+		T.near(look.pitch, M.PITCH_MAX, 1e-9)
+		M.stepLook(look, -1e6, 1e6, M.LOOK_SENS)
+		T.near(look.yaw, -M.YAW_LIMIT, 1e-9)
+		T.near(look.pitch, M.PITCH_MIN, 1e-9)
+		T.near(M.YAW_LIMIT, 100 * math.pi / 180, 1e-9)
+		T.near(M.PITCH_MIN, -15 * math.pi / 180, 1e-9)
+		T.near(M.PITCH_MAX, 70 * math.pi / 180, 1e-9)
+	end)
+
+	T.it("buildIntent with a look turns the view, scaled by mouseSensitivity, and leaves the racket alone", function()
+		local k, m, look = M.newKeyState(), M.newMouseAccum(), M.newLook()
+		m.dx, m.dy = 50, 20
+		local i = build(k, m, 0.01, false, controls({}, 2), look)
+		T.near(look.yaw, 50 * M.LOOK_SENS * 2, 1e-9)
+		T.near(look.pitch, -20 * M.LOOK_SENS * 2, 1e-9)
+		T.eq(i.racket.x, 0)
+		T.eq(i.racket.y, 0)
+		T.eq(m.dx, 0)
+	end)
+
+	T.it("movement rotates with yaw: yaw 0 is the court mapping, yaw 90 deg turns W sideways", function()
+		local k, m, look = M.newKeyState(), M.newMouseAccum(), M.newLook()
+		press(k, "W")
+		local straight = build(k, m, 0.01, false, nil, look).move
+		T.near(straight.x, 0, 1e-9)
+		T.near(straight.z, -1, 1e-9)
+		look.yaw = math.pi / 2
+		local side = build(k, m, 0.01, false, nil, look).move
+		T.near(side.x, 1, 1e-9) -- looking right: forward is +x
+		T.near(side.z, 0, 1e-9)
+	end)
+
+	T.it("without a look buildIntent is unchanged: mouse moves the racket, keys are court axes", function()
+		local k, m = M.newKeyState(), M.newMouseAccum()
+		press(k, "W")
+		m.dx = 100
+		local i = build(k, m, 0.5, false)
+		T.eq(i.move.z, -1)
+		T.near(i.racket.x, 100 * SENS, 1e-9)
+	end)
+end)

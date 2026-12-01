@@ -134,7 +134,7 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 		return {
 			matchId = matchId,
 			court = court.court.id,
-			you = { side = "near", slot = 1 },
+			you = { side = "near", slot = 1, stats = near.stats },
 			score = { near = 0, far = 0 },
 			games = { near = 0, far = 0 },
 			server = "near",
