@@ -104,22 +104,6 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 	actors.Parent = court.folder
 	local coach = CourtView.newActor(actors, "Coach", Color3.fromRGB(64, 176, 144))
 	SnapshotSender.tagActor(court, coach, SnapshotSender.index("far", 1))
-	local tag = Instance.new("BillboardGui")
-	tag.Size = UDim2.fromOffset(90, 26)
-	tag.StudsOffset = Vector3.new(0, 3, 0)
-	tag.AlwaysOnTop = false
-	tag.MaxDistance = 60
-	tag.Adornee = coach.body
-	tag.Parent = coach.body
-	local tagText = Instance.new("TextLabel")
-	tagText.Size = UDim2.fromScale(1, 1)
-	tagText.BackgroundTransparency = 0.4
-	tagText.BackgroundColor3 = Color3.new(0, 0, 0)
-	tagText.TextColor3 = Color3.new(1, 1, 1)
-	tagText.Font = Enum.Font.GothamBold
-	tagText.TextScaled = true
-	tagText.Text = "Coach"
-	tagText.Parent = tag
 	-- the marked spot of the move drill
 	local ring = CourtView.part(actors, "TargetRing", Vector3.new(0.2, 2 * REACH_M * SCALE, 2 * REACH_M * SCALE), CFrame.new(), Color3.fromRGB(255, 176, 46), Enum.Material.Neon)
 	ring.Shape = Enum.PartType.Cylinder
