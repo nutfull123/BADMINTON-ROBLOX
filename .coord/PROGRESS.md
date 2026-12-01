@@ -8,6 +8,7 @@
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [agy+claude] 12 per-racket AI models (MeshAssets.RACKET_BY_ID), all load and stand head-up — 2026-12-02
 - [claude] Saves: RobuxStore.grant kept only 4 fields (a Robux purchase dropped career, character, tournament and ratings): fixed; PlayerData.set refuses profiles failing Economy.validSave; matchmaker edge-case tests; duo rating was already the party mean; relative requires work in Studio — 2026-12-02
 - [claude] Studio checks 2026-12-02: mesh rackets stand head-up, practice HUD fits the smallest phone (Galaxy A06 705x338), no floating coach tag
 - [claude] Town: shop moved out (Venue.SHOP), spawn on the plaza facing the shop, ring roads, buildings, lamps, trees, cars; scoreboards on the stands; pad labels painted on the pads — 2026-12-02
@@ -52,7 +53,7 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
-- Meshes: every racket of a tier shares one AI mesh, so per-racket colours no longer show when meshes load (tint or more meshes); head/cork direction only aligned by longest axis (xM4)
+- Meshes: every racket has its own model since 2026-12-02 (Gust Runner came out royal blue, not turquoise); shuttle cork direction only aligned by longest axis (xM4)
 - Lobby: start the session after claiming the court; one shared remotes bootstrap (xL2). Countdown griefing fixed 2026-11-30 (no joining during a countdown)
 - Ranked: quitter, stranger and stale-queue fixes merged 2026-11-30, untested until the game is published (xK2)
 - Career (xC1): all fixed 2026-11-30 (forfeit on leave, pcall'd start, one result screen, every game's score); re-check in a play-test
