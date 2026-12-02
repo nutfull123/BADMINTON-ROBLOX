@@ -15,7 +15,7 @@ end
 T.describe("Snapshot", function()
 	T.it("round-trips with four players under the 1000-byte limit and defaults omitted swing/hit fields to 0", function()
 		local b = S.encode(sample(4))
-		T.eq(buffer.len(b), 195)
+		T.eq(buffer.len(b), 203)
 		T.truthy(buffer.len(b) <= 1000, "size")
 		local d = S.decode(b) :: S.Snap
 		T.eq(d.court, 3)
@@ -75,6 +75,25 @@ T.describe("Snapshot", function()
 		T.eq(extrap.players[1].swingSeq, 3)
 		T.eq(extrap.players[1].swingKind, SoundAssets.SWING_KIND.SMASH)
 	end)
+	T.it("round-trips stamina and fatigue (0..1, one byte each) and Interp carries them", function()
+		local snap = sample(2)
+		snap.players[1].stamina, snap.players[1].fatigue = 0.37, 0.8
+		local d = S.decode(S.encode(snap)) :: S.Snap
+		T.near(d.players[1].stamina :: number, 0.37, 1 / 255)
+		T.near(d.players[1].fatigue :: number, 0.8, 1 / 255)
+		T.eq(d.players[2].stamina, 1, "omitted stamina reads full")
+		T.eq(d.players[2].fatigue, 0, "omitted fatigue reads none")
+		local buf = Interp.newBuffer()
+		local s1, s2 = sample(1), sample(1)
+		s1.seq, s1.t = 1, 10
+		s2.seq, s2.t = 2, 10.1
+		s1.players[1].stamina, s2.players[1].stamina = 0.5, 0.6
+		Interp.push(buf, S.decode(S.encode(s1)) :: S.Snap, 0)
+		Interp.push(buf, S.decode(S.encode(s2)) :: S.Snap, 0.1)
+		local mid = Interp.sample(buf, 10.15, 0.15) :: any
+		T.truthy(mid ~= nil and type(mid.players[1].stamina) == "number", "carried")
+	end)
+
 	T.it("rejects garbage and wrong lengths", function()
 		T.eq(S.decode(nil), nil)
 		T.eq(S.decode("x"), nil)

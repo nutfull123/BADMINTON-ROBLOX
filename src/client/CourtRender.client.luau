@@ -12,6 +12,7 @@ local Interp = require(Shared:WaitForChild("Interp")) :: any
 local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local SoundAssets = require(Shared:WaitForChild("SoundAssets")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
+local ControlState = require(script.Parent:WaitForChild("ControlState")) :: any
 
 local SWING_KIND = SoundAssets.SWING_KIND
 
@@ -275,6 +276,9 @@ local function applyPose(court: any, pose: any)
 					* CFrame.Angles(0, yaw, 0)
 				checkSwing(courtId, idx, char, p)
 				aimAt(char, v3(court, p.rx, p.ry, p.rz))
+				if plr == Players.LocalPlayer then -- the power bar's stamina cap
+					ControlState.stamina, ControlState.fatigue = p.stamina or 1, p.fatigue or 0
+				end
 			end
 		end
 	end

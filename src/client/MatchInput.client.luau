@@ -344,7 +344,9 @@ local function frame(dt: number)
 		hideMarker()
 	end
 	-- what the HUD's power bar shows: the shot held and its charge, then the swing that started
-	local level = math.clamp(intent.chargeTime / Tuning.CHARGE_FULL_TIME, 0, 1)
+	local body = { staminaNow = ControlState.stamina, fatigue = ControlState.fatigue }
+	local level = Sim.chargeLevel(body, intent.chargeTime)
+	ControlState.cap = Sim.chargeLevel(body, math.huge)
 	ControlState.shot = intent.charging
 	ControlState.charge = if intent.charging then level else 0
 	ControlState.tapping = intent.charging == "smash" and not serving and intent.chargeTime < InputMap.BASIC_TAP

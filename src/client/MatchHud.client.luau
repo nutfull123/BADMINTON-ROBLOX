@@ -169,6 +169,11 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 	make("UIStroke", { Color = C.line, Thickness = 1 }, track)
 	local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.accent, BorderSizePixel = 0 }, track)
 	make("UICorner", { CornerRadius = UDim.new(0, 7) }, fill)
+	-- tired: the most power reachable now (stamina and fatigue cap the charge)
+	local capLine = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.new(0, 3, 1, 8),
+		BackgroundColor3 = Color3.fromRGB(226, 92, 105), BorderSizePixel = 0, Visible = false, ZIndex = 3,
+	}, track)
 	local gc = RunService.RenderStepped:Connect(function()
 		local held, last = ControlState.shot, ControlState.last
 		local name: string?, level = nil, 0
@@ -184,7 +189,15 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 			local basic = held == nil and last ~= nil and (string.sub(last.shot, 1, 6) == "basic_" or last.shot == "net")
 			pct.Text = if basic then "" else `{math.floor(level * 100 + 0.5)}%`
 			fill.Size = UDim2.fromScale(if basic then 0 else level, 1)
-			fill.BackgroundColor3 = if level >= 0.999 then Color3.fromRGB(34, 197, 94) else C.accent
+			local cap = ControlState.cap
+			local tired = held ~= nil and cap < 0.995
+			capLine.Visible = tired
+			capLine.Position = UDim2.fromScale(cap, 0.5)
+			if tired then
+				shotLabel.Text = `{name}  (เหนื่อย สูงสุด {math.floor(cap * 100 + 0.5)}%)`
+			end
+			local full = level >= 0.999 or (tired and level >= cap - 0.005)
+			fill.BackgroundColor3 = if full then Color3.fromRGB(34, 197, 94) else C.accent
 		end
 	end)
 	hud.Destroying:Connect(function()
