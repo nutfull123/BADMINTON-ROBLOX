@@ -4,6 +4,7 @@
 -- ray, MatchInput turns it into the racket and writes onTarget, MatchHud draws the crosshair and the mode switch.
 -- 'shoulder' (the web's default): the mouse turns the camera, the racket follows the screen-centre crosshair.
 -- 'cursor': a fixed camera and a free mouse, the racket follows the cursor. Touch-only devices keep their controls.
+-- The mode is saved in the profile (settings.aimMode): it comes back on ProfileChanged, and toggle() saves it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
@@ -40,8 +41,33 @@ function ControlState.setMode(mode: Mode)
 	end
 end
 
+-- The player's own switch (M key, HUD button): change it here at once, then save it in the profile.
 function ControlState.toggle()
 	ControlState.setMode(if ControlState.mode == "shoulder" then "cursor" else "shoulder")
+	local mode = ControlState.mode
+	task.spawn(function()
+		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+		local shop = remotes and remotes:FindFirstChild("ShopAction")
+		if shop ~= nil and shop:IsA("RemoteFunction") then
+			pcall(function()
+				shop:InvokeServer("settings", { aimMode = mode })
+			end)
+		end
+	end)
 end
+
+-- the saved mode, from every profile the server sends (on join and after each change)
+task.spawn(function()
+	local changedRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ProfileChanged")
+	if changedRemote:IsA("RemoteEvent") then
+		changedRemote.OnClientEvent:Connect(function(profile: any)
+			local s = if type(profile) == "table" then profile.settings else nil
+			local m = if type(s) == "table" then s.aimMode else nil
+			if m == "shoulder" or m == "cursor" then
+				ControlState.setMode(m)
+			end
+		end)
+	end
+end)
 
 return ControlState

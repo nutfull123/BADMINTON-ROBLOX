@@ -31,7 +31,9 @@ export type Profile = {
 	career: Types.CareerProgress?,
 	tournament: Types.Tournament?, -- the tournament being played; the career's own `current` stays nil
 	ratings: Ranking.Board?, -- ranked ratings per mode (K2); a save from before ranked play has none
+	settings: { aimMode: AimMode? }?, -- the player's choices (only the aim mode so far); nil = the defaults
 }
+export type AimMode = "shoulder" | "cursor"
 export type Action = { ok: boolean, reason: string?, profile: Profile }
 export type Restring = { ok: boolean, coins: number, strung: Equipment.Strung, reason: string? }
 
@@ -295,6 +297,10 @@ function Economy.validProfile(x: any): boolean
 			return false
 		end
 	end
+	-- settings: loading only needs a table (an odd value must never reset a whole save); validSave checks the values
+	if x.settings ~= nil and type(x.settings) ~= "table" then
+		return false
+	end
 	-- the career fields: a save from before the career has none of them
 	if x.character ~= nil and not Economy.validCharacter(x.character) then
 		return false
@@ -319,12 +325,29 @@ end
 -- The top-level keys of a Profile (keep in step with the type above).
 local PROFILE_KEYS: { [string]: true } = {
 	coins = true, owned = true, bag = true, purchases = true, character = true, career = true, tournament = true, ratings = true,
+	settings = true,
 }
+local AIM_MODES: { [string]: true } = { shoulder = true, cursor = true }
+
+local function validSettings(s: any): boolean
+	if s == nil then
+		return true
+	end
+	if type(s) ~= "table" then
+		return false
+	end
+	for k, v in s do
+		if k ~= "aimMode" or not AIM_MODES[v] then
+			return false
+		end
+	end
+	return true
+end
 
 -- Checks a profile the server is about to save: valid, and no key outside the Profile type (only a code bug adds
 -- one). Loading uses validProfile alone, so a field added later can never get an old save reset.
 function Economy.validSave(x: any): boolean
-	if not Economy.validProfile(x) then
+	if not Economy.validProfile(x) or not validSettings(x.settings) then
 		return false
 	end
 	for k in x do
@@ -333,6 +356,17 @@ function Economy.validSave(x: any): boolean
 		end
 	end
 	return true
+end
+
+
+-- The aim mode the match controls start in (ControlState): "shoulder" or "cursor".
+function Economy.setAimMode(p: Profile, mode: any): Action
+	if type(mode) ~= "string" or not AIM_MODES[mode] then
+		return refuse(p, "unknown aim mode")
+	end
+	local out = table.clone(p)
+	out.settings = { aimMode = mode :: AimMode }
+	return { ok = true, reason = nil, profile = out }
 end
 
 return Economy
