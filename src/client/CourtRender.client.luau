@@ -175,6 +175,41 @@ local function checkSwing(courtId: number, idx: number, model: Model, p: any)
 	end
 end
 
+-- ---------- aim pose between swings: the right arm points at the racket head (rx, ry, rz) the sim puts on the aim ----------
+local AIM_RATE = 18 -- per second: how fast the arm follows the aim
+local AIM_STALE = 0.4 -- s without a snapshot (match over) before the arm is let go
+type AimPose = { target: Vector3, seen: number, rs: JointInstance?, cf: CFrame }
+local aimPoses: { [Model]: AimPose } = {}
+
+local function aimAt(model: Model, target: Vector3)
+	local a = aimPoses[model]
+	if a == nil then
+		aimPoses[model] = { target = target, seen = os.clock(), rs = findJoint(model, "RightShoulder"), cf = CFrame.identity }
+	else
+		a.target, a.seen = target, os.clock()
+	end
+end
+
+-- the rotation that turns unit vector a onto unit vector b
+local function rotationBetween(a: Vector3, b: Vector3): CFrame
+	local dot = math.clamp(a:Dot(b), -1, 1)
+	local axis = a:Cross(b)
+	if axis.Magnitude < 1e-6 then
+		return if dot > 0 then CFrame.identity else CFrame.fromAxisAngle(Vector3.xAxis, math.pi)
+	end
+	return CFrame.fromAxisAngle(axis.Unit, math.acos(dot))
+end
+
+-- the joint's own frame in the world (a Motor6D's Part0 * C0, an AnimationConstraint's Attachment0)
+local function jointFrame(j: any): CFrame?
+	if j:IsA("Motor6D") then
+		return if j.Part0 ~= nil then j.Part0.CFrame * j.C0 else nil
+	elseif j:IsA("AnimationConstraint") then
+		return if j.Attachment0 ~= nil then j.Attachment0.WorldCFrame else nil
+	end
+	return nil
+end
+
 local function smoothstep(t: number): number
 	local c = math.clamp(t, 0, 1)
 	return c * c * (3 - 2 * c)
@@ -216,6 +251,7 @@ local function applyPose(court: any, pose: any)
 							* CFrame.Angles(0, yaw, 0)
 						if part.Parent:IsA("Model") then
 							checkSwing(courtId, idx, part.Parent, p)
+							aimAt(part.Parent, v3(court, p.rx, p.ry, p.rz))
 						end
 					elseif kind == "racket" then
 						part.CFrame = CFrame.new(v3(court, p.rx, p.ry, p.rz))
@@ -238,6 +274,7 @@ local function applyPose(court: any, pose: any)
 				hrp.CFrame = CFrame.new(v3(court, p.x, p.y, p.z) + Vector3.new(0, hipHeight, 0))
 					* CFrame.Angles(0, yaw, 0)
 				checkSwing(courtId, idx, char, p)
+				aimAt(char, v3(court, p.rx, p.ry, p.rz))
 			end
 		end
 	end
@@ -270,6 +307,31 @@ RunService.Stepped:Connect(function()
 		setJointTransform(j.re, anglesFrom(fromPose.re, toPose.re, alpha))
 		setJointTransform(j.waist, anglesFrom(fromPose.waist, toPose.waist, alpha))
 		setJointTransform(j.ls, anglesFrom(fromPose.ls, toPose.ls, alpha))
+	end
+end)
+
+-- After the Animator (walk) and next to the swing animation: a swinging model is left to the swing.
+RunService.Stepped:Connect(function(_t: number, dt: number)
+	local now = os.clock()
+	for model, a in aimPoses do
+		if model.Parent == nil or now - a.seen > AIM_STALE then
+			if activeSwings[model] == nil then
+				setJointTransform(a.rs, CFrame.identity)
+			end
+			aimPoses[model] = nil
+			continue
+		end
+		if activeSwings[model] == nil and a.rs ~= nil then
+			local frame = jointFrame(a.rs)
+			if frame ~= nil then
+				local dir = frame:VectorToObjectSpace(a.target - frame.Position)
+				if dir.Magnitude > 1e-3 then
+					local want = rotationBetween(Vector3.new(0, -1, 0), dir.Unit) -- the arm hangs along -y at rest
+					a.cf = a.cf:Lerp(want, 1 - math.exp(-AIM_RATE * dt))
+					setJointTransform(a.rs, a.cf)
+				end
+			end
+		end
 	end
 end)
 
