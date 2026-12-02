@@ -8,6 +8,7 @@
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [claude] Power bar uses the server formula with stamina and fatigue from the snapshot, tired cap marked — 2026-12-02
 - [claude] The racket arm follows the aim between swings (all players, client-side from the snapshot) — 2026-12-02
 - [owner] court-anim-shoes-craft (seated officials, swing animation, audio, shoes, hi-vis shuttle, wide lines, custom racket craft, stand seats); merged and reviewed by claude — 2026-12-02
 - [claude] Power bar with the shot name in the match HUD; aim mode saved in the profile — 2026-12-02
