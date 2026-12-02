@@ -25,6 +25,44 @@ _Avoid_: Power level, wind-up
 The moment the racket meets the shuttle; a shot only happens at contact.
 _Avoid_: Impact, touch
 
+**Shot button**:
+One of the three ways to ask for a shot: Attack, Soft or Lift. Which shot it makes depends on where the shuttle is
+at contact (above the head or lower, front court or not) and on whether it is a serve.
+_Avoid_: Shot key, hit button
+
+**Attack**:
+The shot button for a smash (a jump smash when airborne) on a shuttle above the head, or a basic drive below it;
+on a serve it plays a long serve.
+_Avoid_: Smash button, hard hit
+
+**Soft**:
+The shot button for a drop, or a net shot when contact is in the front court below the net tape; on a serve it
+plays a short serve.
+_Avoid_: Drop button, touch shot
+
+**Lift**:
+The shot button for a clear, played underhand when the shuttle is low; on a serve it plays a long serve.
+_Avoid_: Clear button, lob
+
+**Armed shot**:
+The shot a player has prepared by holding a shot button; it is played automatically at contact with the charge
+built so far.
+_Avoid_: Queued shot, pending swing
+
+**Auto-return**:
+The gentle basic drive the game plays for an active player who has armed nothing when the shuttle reaches them;
+never in ranked.
+_Avoid_: Auto-hit, AI assist
+
+**Timing grade**:
+How well a shot was timed: perfect (released just before contact after a real hold), normal (held through contact
+or released early), or mishit (armed too late, reached at the edge, or out of stamina).
+_Avoid_: Hit quality, accuracy
+
+**Mishit**:
+A badly timed or badly reached contact: a weak shot that wears the string three times as fast and can snap it.
+_Avoid_: Frame hit, bad hit, แป้ก (in code and docs)
+
 **Dive**:
 A lunge toward a shuttle that is out of reach, which can lift it back over the net.
 _Avoid_: Slide, jump
