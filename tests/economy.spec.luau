@@ -572,22 +572,28 @@ T.describe("shoes and custom rackets in Economy", function()
 		T.eq(Economy.validSave(withNil), true)
 
 		T.eq(ok(function(p) p.pendingCraft = "bad" end), false)
-		T.eq(ok(function(p)
-			p.pendingCraft = { name = "   ", spec = bp.spec, colors = bp.colors }
-		end), false)
-		T.eq(ok(function(p)
-			p.pendingCraft = {
+		-- a blueprint that breaks the rules never resets a save on load, but is never saved either
+		local function savable(pending: any): (boolean, boolean)
+			local p: any = Economy.newProfile()
+			p.pendingCraft = pending
+			return Economy.validProfile(p), Economy.validSave(p)
+		end
+		for _, bad in {
+			{ name = "   ", spec = bp.spec, colors = bp.colors },
+			{
 				name = "Bad Spec",
 				spec = { weightClass = "9U", balance = "even", flex = "stiff", shaftMm = 6.5, profile = "aero", maxTension = 29 },
 				colors = bp.colors,
-			}
-		end), false)
-		T.eq(ok(function(p)
-			p.pendingCraft = {
+			},
+			{
 				name = "Bad RGB",
 				spec = bp.spec,
 				colors = { primary = { r = 300, g = 0, b = 0 }, accent = bp.colors.accent, grip = bp.colors.grip },
-			}
-		end), false)
+			},
+		} :: { any } do
+			local loads, saves = savable(bad)
+			T.eq(loads, true, `load keeps {bad.name}`)
+			T.eq(saves, false, `save refuses {bad.name}`)
+		end
 	end)
 end)

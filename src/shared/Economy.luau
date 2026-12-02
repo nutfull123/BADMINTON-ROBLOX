@@ -476,11 +476,10 @@ function Economy.validProfile(x: any): boolean
 	if x.settings ~= nil and type(x.settings) ~= "table" then
 		return false
 	end
-	if x.pendingCraft ~= nil then
-		local okBp = CustomRacket.validateBlueprint(x.pendingCraft)
-		if not okBp then
-			return false
-		end
+	-- a waiting craft: loading only needs a table (stricter blueprint rules later must never reset a whole save);
+	-- validSave checks the blueprint, and the store validates it again before using it
+	if x.pendingCraft ~= nil and type(x.pendingCraft) ~= "table" then
+		return false
 	end
 	-- the career fields: a save from before the career has none of them
 	if x.character ~= nil and not Economy.validCharacter(x.character) then
@@ -541,6 +540,9 @@ end
 -- one). Loading uses validProfile alone, so a field added later can never get an old save reset.
 function Economy.validSave(x: any): boolean
 	if not Economy.validProfile(x) or not validSettings(x.settings) then
+		return false
+	end
+	if x.pendingCraft ~= nil and not CustomRacket.validateBlueprint(x.pendingCraft) then
 		return false
 	end
 	for k in x do
