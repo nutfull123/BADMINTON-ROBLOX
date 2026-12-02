@@ -8,6 +8,7 @@
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [claude] Q/E removed: short left click (< 0.2 s) = basic swing on the aimed side, hold = smash; drill 2 text updated — 2026-12-02
 - [claude] Aim modes: shoulder (web default: mouse turns the view, crosshair aims the racket) and cursor (free mouse, racket follows the cursor), M or HUD button; racket-head marker; first spawn verified on the plaza — 2026-12-02
 - [agy+claude] 12 per-racket AI models (MeshAssets.RACKET_BY_ID), all load and stand head-up — 2026-12-02
 - [claude] Saves: RobuxStore.grant kept only 4 fields (a Robux purchase dropped career, character, tournament and ratings): fixed; PlayerData.set refuses profiles failing Economy.validSave; matchmaker edge-case tests; duo rating was already the party mean; relative requires work in Studio — 2026-12-02
