@@ -30,5 +30,26 @@ MeshAssets.RACKET_BY_ID = table.freeze({
 })
 
 MeshAssets.SHUTTLE = 104854751522083 -- white feather skirt, cork base
+MeshAssets.SHUTTLE_HIVIS = 132780276965651 -- size 0.437, 0.524, 0.450
+
+MeshAssets.PROPS = table.freeze({
+	umpireChair = 71468019616192,
+	courtChair = 130850865671396,
+	stringingMachine = 133026071252609,
+	shuttleTube = 109988885083028,
+	racketBag = 96776394111509,
+	proRacketBox = 101849306649828,
+	townTreeRound = 71702592265341,
+	townTreeTall = 136884327556566,
+	parkedCarSedan = 95174539344705,
+	parkedCarSuv = 126106597702878,
+	streetLamp = 96111669649371,
+	trophyGold = 79689561114745,
+	trophySilver = 110580214354329,
+	planterPot = 119067698091409,
+	plazaBench = 121827058626968,
+	netPost = 123959285739103,
+	officialsMonitor = 73132202065254,
+})
 
 return MeshAssets

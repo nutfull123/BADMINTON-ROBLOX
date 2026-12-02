@@ -1,6 +1,8 @@
 --!strict
 local T = require("./t")
+local Interp = require("../src/shared/Interp")
 local S = require("../src/shared/Snapshot")
+local SoundAssets = require("../src/shared/SoundAssets")
 
 local function sample(n: number): S.Snap
 	local players: { S.Player } = {}
@@ -11,8 +13,9 @@ local function sample(n: number): S.Snap
 end
 
 T.describe("Snapshot", function()
-	T.it("round-trips with four players under the 1000-byte limit", function()
+	T.it("round-trips with four players under the 1000-byte limit and defaults omitted swing/hit fields to 0", function()
 		local b = S.encode(sample(4))
+		T.eq(buffer.len(b), 195)
 		T.truthy(buffer.len(b) <= 1000, "size")
 		local d = S.decode(b) :: S.Snap
 		T.eq(d.court, 3)
@@ -21,11 +24,56 @@ T.describe("Snapshot", function()
 		T.eq(d.shuttleVisible, true)
 		T.near(d.sz, -3, 1e-6)
 		T.near(d.drag, 1.15, 1e-6)
+		T.eq(d.hitSeq, 0)
+		T.eq(d.hitKind, 0)
 		T.eq(#d.players, 4)
 		T.near(d.players[4].z, -4, 1e-6)
 		T.near(d.players[2].ry, 2, 1e-6)
 		T.eq(d.players[1].userId, 123456789012)
 		T.eq(d.players[2].userId, 0)
+		T.eq(d.players[1].swingSeq, 0)
+		T.eq(d.players[1].swingKind, 0)
+	end)
+	T.it("round-trips hitSeq, hitKind, swingSeq, and swingKind cleanly", function()
+		local snap = sample(2)
+		snap.hitSeq = 42
+		snap.hitKind = SoundAssets.HIT_KIND.SMASH
+		snap.players[1].swingSeq = 17
+		snap.players[1].swingKind = SoundAssets.SWING_KIND.BACKHAND
+		snap.players[2].swingSeq = 255
+		snap.players[2].swingKind = SoundAssets.SWING_KIND.SERVE
+		local b = S.encode(snap)
+		T.truthy(buffer.len(b) <= 1000, "size")
+		local d = S.decode(b) :: S.Snap
+		T.eq(d.hitSeq, 42)
+		T.eq(d.hitKind, SoundAssets.HIT_KIND.SMASH)
+		T.eq(d.players[1].swingSeq, 17)
+		T.eq(d.players[1].swingKind, SoundAssets.SWING_KIND.BACKHAND)
+		T.eq(d.players[2].swingSeq, 255)
+		T.eq(d.players[2].swingKind, SoundAssets.SWING_KIND.SERVE)
+	end)
+	T.it("copies discrete swing and hit pulses across Interp without interpolating", function()
+		local buf = Interp.newBuffer()
+		local s1 = sample(1)
+		s1.seq, s1.t, s1.hitSeq, s1.hitKind = 1, 1.0, 4, SoundAssets.HIT_KIND.LIGHT
+		s1.players[1].swingSeq, s1.players[1].swingKind = 2, SoundAssets.SWING_KIND.FOREHAND
+		local s2 = sample(1)
+		s2.seq, s2.t, s2.hitSeq, s2.hitKind = 2, 1.2, 5, SoundAssets.HIT_KIND.SMASH
+		s2.players[1].swingSeq, s2.players[1].swingKind = 3, SoundAssets.SWING_KIND.SMASH
+		Interp.push(buf, s1, 1.0)
+		Interp.push(buf, s2, 1.2)
+
+		local mid = Interp.sample(buf, 1.2, 1.2) :: Interp.Pose
+		T.eq(mid.hitSeq, 5)
+		T.eq(mid.hitKind, SoundAssets.HIT_KIND.SMASH)
+		T.eq(mid.players[1].swingSeq, 3)
+		T.eq(mid.players[1].swingKind, SoundAssets.SWING_KIND.SMASH)
+
+		local extrap = Interp.sample(buf, 1.35, 1.35) :: Interp.Pose
+		T.eq(extrap.hitSeq, 5)
+		T.eq(extrap.hitKind, SoundAssets.HIT_KIND.SMASH)
+		T.eq(extrap.players[1].swingSeq, 3)
+		T.eq(extrap.players[1].swingKind, SoundAssets.SWING_KIND.SMASH)
 	end)
 	T.it("rejects garbage and wrong lengths", function()
 		T.eq(S.decode(nil), nil)

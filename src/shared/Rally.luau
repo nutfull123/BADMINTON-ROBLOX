@@ -47,10 +47,14 @@ end
 export type RallyReason = "in" | "out" | "net" | "fault" | "serve-fault"
 export type RallyResult = { winner: Side, reason: RallyReason }
 
+export type ShoeSlot = { id: Equipment.ShoeId, level: number }
+
 -- Opt-in equipment for one rally: each side's bags (index = slot; the racket in play is `main`) and the shuttle.
 export type RallyEquipment = {
 	bags: { near: { Equipment.Bag }, far: { Equipment.Bag } },
 	shuttle: Equipment.Shuttle,
+	shoes: { near: { ShoeSlot? }?, far: { ShoeSlot? }? }?,
+	customRackets: Equipment.CustomMap?,
 }
 
 export type Rally = {
@@ -106,18 +110,45 @@ local function heldShuttle(server: PlayerState): ShuttleState
 	}
 end
 
-local function gearFor(s: Equipment.Strung, shuttle: Equipment.Shuttle): Gear
-	local e, pct = Equipment.effects(s), Equipment.effectPct
-	return {
-		power = pct(e.power),
-		control = pct(e.control),
-		sweetSpot = pct(e.sweetSpot),
-		swing = pct(e.swing),
-		touch = pct(e.touch),
-		repulsion = Equipment.repulsion(s),
-		wobble = Equipment.shuttleWobble(shuttle),
-		drag = Equipment.shuttleDrag(shuttle),
-	}
+local function gearFor(
+	s: Equipment.Strung?,
+	shuttle: Equipment.Shuttle,
+	customRackets: Equipment.CustomMap?,
+	shoe: ShoeSlot?
+): Gear
+	local g: Gear
+	if s ~= nil then
+		local e, pct = Equipment.effects(s, customRackets), Equipment.effectPct
+		g = {
+			power = pct(e.power),
+			control = pct(e.control),
+			sweetSpot = pct(e.sweetSpot),
+			swing = pct(e.swing),
+			touch = pct(e.touch),
+			repulsion = Equipment.repulsion(s),
+			wobble = Equipment.shuttleWobble(shuttle),
+			drag = Equipment.shuttleDrag(shuttle),
+		}
+	else
+		g = {
+			power = 0,
+			control = 0,
+			sweetSpot = 0,
+			swing = 0,
+			touch = 0,
+			repulsion = 1,
+			wobble = Equipment.shuttleWobble(shuttle),
+			drag = Equipment.shuttleDrag(shuttle),
+		}
+	end
+	if shoe ~= nil then
+		local sg = Equipment.shoeGear(shoe.id, shoe.level)
+		g.moveSpeed = sg.moveSpeed
+		g.shoeRecovery = sg.shoeRecovery
+		g.shoeStamina = sg.shoeStamina
+		g.shoeGrip = sg.shoeGrip
+	end
+	return g
 end
 
 function Rally.startRally(
@@ -155,15 +186,24 @@ function Rally.startRally(
 		-- own copy: the rally updates racket and shuttle condition as it goes, the caller's tables stay as they were
 		local bags = { near = {} :: { Equipment.Bag }, far = {} :: { Equipment.Bag } }
 		local gear = { near = {} :: { [number]: Gear }, far = {} :: { [number]: Gear } }
+		local shoesCopy: { near: { ShoeSlot? }?, far: { ShoeSlot? }? }? = nil
+		if equipment.shoes ~= nil then
+			shoesCopy = {
+				near = if equipment.shoes.near ~= nil then table.clone(equipment.shoes.near) else nil,
+				far = if equipment.shoes.far ~= nil then table.clone(equipment.shoes.far) else nil,
+			}
+		end
 		for _, side: Side in SIDES do
+			local sideShoes = if equipment.shoes ~= nil then equipment.shoes[side] else nil
 			for slot, bag in equipment.bags[side] do
 				bags[side][slot] = table.clone(bag)
-				if bag.main then
-					gear[side][slot] = gearFor(bag.main, equipment.shuttle)
+				local shoe = if sideShoes ~= nil then sideShoes[slot] else nil
+				if bag.main ~= nil or shoe ~= nil then
+					gear[side][slot] = gearFor(bag.main, equipment.shuttle, equipment.customRackets, shoe)
 				end
 			end
 		end
-		r.equipment = { bags = bags, shuttle = equipment.shuttle }
+		r.equipment = { bags = bags, shuttle = equipment.shuttle, shoes = shoesCopy, customRackets = equipment.customRackets }
 		r.gear = gear
 	end
 	return r
@@ -215,7 +255,12 @@ function Rally.nextEquipment(
 			or (wantsNewShuttle ~= nil and wantsNewShuttle[side])
 			or (bots ~= nil and bots[side] and Equipment.botWantsNewShuttle(eq.shuttle))
 	end
-	return { bags = bags, shuttle = if fresh then Equipment.newShuttle() else eq.shuttle }
+	return {
+		bags = bags,
+		shuttle = if fresh then Equipment.newShuttle() else eq.shuttle,
+		shoes = eq.shoes,
+		customRackets = eq.customRackets,
+	}
 end
 
 -- The serve flick caps at 25 degrees, so a straight serve lands in the wrong box: bias it toward the diagonal.

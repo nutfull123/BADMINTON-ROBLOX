@@ -151,3 +151,66 @@ T.describe("Sim.seeded", function()
 		T.truthy(differ, "another seed, other numbers")
 	end)
 end)
+
+T.describe("shoe gear in Sim", function()
+	local function runGear(p: PlayerState, intent: { [string]: any }, seconds: number, gear: Types.Gear?, shuttle: ShuttleState?): PlayerState
+		local i = merge(idle, intent)
+		local t = 0
+		while t < seconds - 1e-9 do
+			p = stepPlayer(p, i, shuttle or farShuttle, DT, 1, false, gear).player
+			t += DT
+		end
+		return p
+	end
+
+	local function makeGear(over: { [string]: number }?): Types.Gear
+		local g: any = { power = 0, control = 0, sweetSpot = 0, swing = 0, touch = 0, repulsion = 1, wobble = 0, drag = 1 }
+		if over then
+			for k, v in over do
+				g[k] = v
+			end
+		end
+		return g
+	end
+
+	T.it("zero shoe gear matches nil gear", function()
+		local a = runGear(spawn("balanced"), { move = { x = 1, z = 0 } }, 0.5, nil)
+		local b = runGear(spawn("balanced"), { move = { x = 1, z = 0 } }, 0.5, makeGear({ moveSpeed = 0, shoeRecovery = 0, shoeStamina = 0, shoeGrip = 0 }))
+		T.eq(a.pos.x, b.pos.x)
+		T.eq(a.vel.x, b.vel.x)
+		T.eq(a.staminaNow, b.staminaNow)
+	end)
+
+	T.it("moveSpeed raises top speed and shoeGrip raises ground acceleration without changing top speed", function()
+		local base = hspeed(runGear(spawn("balanced"), { move = { x = 1, z = 0 } }, 1.2, makeGear()))
+		local fast = hspeed(runGear(spawn("balanced"), { move = { x = 1, z = 0 } }, 1.2, makeGear({ moveSpeed = 0.08 })))
+		T.near(fast / base, 1.08, 0.01, "moveSpeed +8%")
+
+		local accelBase = hspeed(runGear(spawn("balanced"), { move = { x = 1, z = 0 } }, 0.1, makeGear()))
+		local accelGrip = hspeed(runGear(spawn("balanced"), { move = { x = 1, z = 0 } }, 0.1, makeGear({ shoeGrip = 0.08 })))
+		T.truthy(accelGrip > accelBase * 1.05, "shoeGrip increases early acceleration")
+		local topGrip = hspeed(runGear(spawn("balanced"), { move = { x = 1, z = 0 } }, 1.2, makeGear({ shoeGrip = 0.08 })))
+		T.near(topGrip, base, 1e-4, "shoeGrip keeps top speed")
+	end)
+
+	T.it("shoeStamina reduces drain and fatigue and boosts regen", function()
+		local baseDrain = runGear(spawn("balanced"), { move = { x = 1, z = 0 }, charging = "clear", chargeTime = 0.5 }, 1.0, makeGear())
+		local shoeDrain = runGear(spawn("balanced"), { move = { x = 1, z = 0 }, charging = "clear", chargeTime = 0.5 }, 1.0, makeGear({ shoeStamina = 0.10 }))
+		T.truthy(shoeDrain.staminaNow > baseDrain.staminaNow, "less stamina drained")
+		T.truthy(shoeDrain.fatigue < baseDrain.fatigue, "less fatigue built")
+
+		local lowP = spawn("balanced")
+		lowP.staminaNow = 0.5
+		local baseRegen = runGear(lowP, {}, 1.0, makeGear())
+		local shoeRegen = runGear(lowP, {}, 1.0, makeGear({ shoeStamina = 0.10 }))
+		T.truthy(shoeRegen.staminaNow > baseRegen.staminaNow, "faster stamina regen")
+	end)
+
+	T.it("shoeRecovery shortens split-step hop duration", function()
+		local incoming: ShuttleState = { pos = { x = 0, y = 2, z = 0 }, vel = { x = 0, y = 0, z = 10 } }
+		local base = stepPlayer(spawn("balanced"), idle, incoming, DT, 1, false, makeGear()).player :: Sim.SimPlayer
+		local shoe = stepPlayer(spawn("balanced"), idle, incoming, DT, 1, false, makeGear({ shoeRecovery = 0.10 })).player :: Sim.SimPlayer
+		T.truthy((base.splitDur :: number) > 0 and (shoe.splitDur :: number) > 0, "split step started")
+		T.near((shoe.splitDur :: number) / (base.splitDur :: number), 0.9, 1e-9)
+	end)
+end)

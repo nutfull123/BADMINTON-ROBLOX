@@ -39,11 +39,20 @@ local BUTTON_H = 44 -- minimum touch target
 
 local RACKET_ORDER: { string } = Tuning.RACKET_ORDER -- starters first, then each tier's three
 local STRING_ORDER = { "ironweave70", "allcourt68", "steelcore68", "snapline65", "silkweave63", "gripduo6761" }
+local SHOE_ORDER: { string } = Tuning.SHOE_ORDER
 local SLOTS = { "main", "spare1", "spare2" }
 local SLOT_NAME: { [string]: string } = { main = "Main", spare1 = "Spare 1", spare2 = "Spare 2" }
 local TENSIONS = { "low", "medium", "high" }
 local EFFECT_NAME = { power = "power", control = "control", sweetSpot = "sweet spot", swing = "swing", touch = "touch" }
 local EFFECT_KEYS = { "power", "control", "sweetSpot", "swing", "touch" }
+local SHOE_STAT_LABELS = {
+	{ key = "speed", name = "Speed" },
+	{ key = "recovery", name = "Recovery" },
+	{ key = "stamina", name = "Stamina" },
+	{ key = "grip", name = "Grip" },
+}
+local BALANCE_LABEL: { [string]: string } = { headHeavy = "Head-Heavy", even = "Even", headLight = "Head-Light" }
+local FLEX_LABEL: { [string]: string } = { extraStiff = "X-Stiff", stiff = "Stiff", medium = "Medium", flexible = "Flex" }
 
 -- which tournament unlocks each racket
 local unlockTier: { [string]: string } = {}
@@ -206,11 +215,47 @@ local selRacket = RACKET_ORDER[1]
 local selSlot = "main"
 local selString = "allcourt68"
 local selTension = "medium"
+local selShoe: string = SHOE_ORDER[1]
 local refresh: () -> () = function() end
 local buyWithRobux: (string) -> ()
 -- The Robux store as last sent by the server (StoreInfo "get"): nil until it answers.
--- { restricted, rackets = { [id] = { available, price } }, box = { available, price, odds = { { id, tenths } } }? }
+-- { restricted, rackets = { [id] = { available, price } }, shoes = { [id] = { available, price } }?, box = { available, price, odds = { { id, tenths } } }? }
 local store: any = nil
+
+local function racketDef(id: string): any?
+	local r = Tuning.RACKETS[id]
+	if r ~= nil then
+		return r
+	end
+	if profile ~= nil and profile.customRackets ~= nil then
+		return profile.customRackets[id]
+	end
+	return nil
+end
+
+local function isShoeOwned(id: string): boolean
+	if profile == nil then
+		return false
+	end
+	if profile.ownedShoes ~= nil then
+		return profile.ownedShoes[id] == true
+	end
+	return id == Tuning.SHOE_STARTER
+end
+
+local function shoeLevelOf(id: string): number
+	if profile == nil or profile.shoeLevels == nil then
+		return 1
+	end
+	return profile.shoeLevels[id] or 1
+end
+
+local function equippedShoeId(): string
+	if profile == nil or profile.equippedShoe == nil then
+		return Tuning.SHOE_STARTER
+	end
+	return profile.equippedShoe
+end
 
 local function slotOf(id: string): string?
 	for _, slot in SLOTS do
@@ -253,10 +298,10 @@ stroke(panel, C.line, 1)
 padding(panel, PAD)
 local openScale = make("UIScale", { Scale = 0.92 }, panel)
 
--- header: tabs on the left, coins and the close button on the right
+-- header: tabs on the left, coins and the close button on the right (wraps cleanly on narrow screens)
 local header = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, BUTTON_H) }, panel)
-local tabs = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.6, 0, 1, 0) }, header)
-make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8) }, tabs)
+local tabs = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0, 314, 0, BUTTON_H) }, header)
+local tabsLayout = make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, tabs)
 local tabButtons: { [string]: Btn } = {}
 local pages: { [string]: any } = {}
 local function showTab(name: string)
@@ -267,22 +312,32 @@ local function showTab(name: string)
 end
 tabButtons.rackets = button(tabs, "Rackets", function()
 	showTab("rackets")
-end, { Size = UDim2.new(0, 112, 1, 0) })
+end, { Size = UDim2.new(0, 74, 1, 0), LayoutOrder = 1 })
 tabButtons.strings = button(tabs, "Strings", function()
 	showTab("strings")
-end, { Size = UDim2.new(0, 112, 1, 0) })
+end, { Size = UDim2.new(0, 74, 1, 0), LayoutOrder = 2 })
+tabButtons.shoes = button(tabs, "Shoes", function()
+	showTab("shoes")
+end, { Size = UDim2.new(0, 74, 1, 0), LayoutOrder = 3 })
+local forgeBtn = button(tabs, "Forge", function()
+	setOpen(false)
+	player:SetAttribute("OpenCraftUI", os.clock())
+end, { Size = UDim2.new(0, 74, 1, 0), LayoutOrder = 4, TextColor3 = C.accent })
+forgeBtn.ink = C.accent
+setOutlined(forgeBtn, true)
 
 local closeBtn = button(header, "X", function()
 	setOpen(false)
 end, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(BUTTON_H, BUTTON_H), TextSize = 18 })
 local coinLabel = label(header, "", 16, C.accent, Enum.Font.GothamBold, {
-	AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -(BUTTON_H + 12), 0.5, 0), Size = UDim2.new(0.38, 0, 1, 0),
+	AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -(BUTTON_H + 12), 0, 0), Size = UDim2.new(1, -(314 + BUTTON_H + 24), 0, BUTTON_H),
 	TextXAlignment = Enum.TextXAlignment.Right,
 })
 
 local body = make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, BUTTON_H + PAD), Size = UDim2.new(1, 0, 1, -(BUTTON_H + PAD)) }, panel)
 pages.rackets = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, body)
 pages.strings = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false }, body)
+pages.shoes = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false }, body)
 
 -- toast: errors and confirmations, never an alert
 local toastBox = make("CanvasGroup", {
@@ -364,7 +419,11 @@ buyWithRobux = function(key: string)
 end
 
 local function robuxEntry(id: string): any?
-	return if store ~= nil then store.rackets[id] else nil
+	return if store ~= nil and store.rackets ~= nil then store.rackets[id] else nil
+end
+
+local function shoeRobuxEntry(id: string): any?
+	return if store ~= nil and store.shoes ~= nil then store.shoes[id] else nil
 end
 
 -- ---------- rackets page ----------
@@ -556,6 +615,91 @@ local function refreshBox()
 	end
 end
 
+-- ---------- custom crafted rackets in racketList ----------
+local CUSTOM_ORDER = BOX_ORDER + 2
+label(racketList, "Custom Crafted", 14, C.accent, Enum.Font.GothamBold, { Size = UDim2.new(1, 0, 0, HEADER_H), LayoutOrder = CUSTOM_ORDER })
+local customCtaCard = button(racketList, "", function()
+	setOpen(false)
+	player:SetAttribute("OpenCraftUI", os.clock())
+end, { Size = UDim2.new(1, 0, 0, 64), LayoutOrder = CUSTOM_ORDER + 100 })
+setOutlined(customCtaCard, true)
+padding(customCtaCard.inst, PAD)
+label(customCtaCard.inst, "Forge a Custom Racket", 16, C.accent, Enum.Font.GothamBold, { Size = UDim2.new(1, 0, 0, 20) })
+label(customCtaCard.inst, "Build your own frame specs and colors in the Forge.", 12, C.muted, nil, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 18) })
+
+local customCardInsts: { [string]: any } = {}
+local lastCustomSig = ""
+
+local function customIndex(id: string): number
+	local n = string.match(id, "^custom_(%d+)$")
+	return if n ~= nil then (tonumber(n) or 0) else 0
+end
+
+local function customSpecLine(cr: any): string
+	local sp = cr.spec
+	return `{sp.weightClass} · {BALANCE_LABEL[sp.balance] or sp.balance} · {FLEX_LABEL[sp.flex] or sp.flex} · {string.format("%.1f", sp.shaftMm)}mm`
+end
+
+local function rebuildCustomRackets()
+	local customMap = profile.customRackets
+	local customIds: { string } = {}
+	if type(customMap) == "table" then
+		for id in customMap do
+			table.insert(customIds, id)
+		end
+		table.sort(customIds, function(a: string, b: string)
+			local na, nb = customIndex(a), customIndex(b)
+			if na ~= nb then
+				return na < nb
+			end
+			return a < b
+		end)
+	end
+	local sigParts: { string } = {}
+	for _, id: string in customIds do
+		local cr = customMap[id]
+		table.insert(sigParts, `{id}:{cr.name}:{cr.maxTension}`)
+	end
+	local sig = table.concat(sigParts, "|")
+	if sig == lastCustomSig then
+		return
+	end
+	lastCustomSig = sig
+	for id, inst in customCardInsts do
+		cards[id] = nil
+		inst:Destroy()
+	end
+	table.clear(customCardInsts)
+	for idx, id: string in customIds do
+		local cr = customMap[id]
+		local btn = button(racketList, "", function()
+			selectRacket(id)
+		end, { Size = UDim2.new(1, 0, 0, CARD_H), LayoutOrder = CUSTOM_ORDER + idx })
+		padding(btn.inst, PAD)
+		local info = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.42, 0, 1, 0) }, btn.inst)
+		label(info, cr.name, 17, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, 0, 0, 22) })
+		label(info, customSpecLine(cr), 13, C.muted, nil, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 16) })
+		local state = label(info, "", 13, C.muted, Enum.Font.GothamMedium, {
+			Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 0, 32), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+		local bars = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.new(0.55, 0, 0, 78) }, btn.inst)
+		make("UIGridLayout", {
+			CellSize = UDim2.new(0.5, -7, 0, 22), CellPadding = UDim2.fromOffset(14, 6), FillDirectionMaxCells = 2,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}, bars)
+		bar(bars, "Power", cr.effects.power, signed(cr.effects.power))
+		bar(bars, "Control", cr.effects.control, signed(cr.effects.control))
+		bar(bars, "Sweet spot", cr.effects.sweetSpot, signed(cr.effects.sweetSpot))
+		bar(bars, "Swing", cr.effects.swing, signed(cr.effects.swing))
+		bar(bars, "Touch", cr.effects.touch, signed(cr.effects.touch))
+		bar(bars, "Max lbs", (cr.maxTension - 26) / 5, tostring(cr.maxTension), true)
+		cards[id] = { btn = btn, state = state }
+		customCardInsts[id] = btn.inst
+		setOutlined(btn, selRacket == id)
+	end
+end
+
 -- the detail strip under the list: what is selected, and Buy / Equip
 local footer = make("Frame", {
 	AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 60), BackgroundColor3 = C.card,
@@ -566,26 +710,35 @@ make("UIPadding", { PaddingLeft = UDim.new(0, PAD), PaddingRight = UDim.new(0, 8
 local footName = label(footer, "", 16, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, -474, 0, 20) })
 local footNote = label(footer, "", 12, C.muted, nil, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, -474, 0, 22) })
 local footBtns = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 462, 1, 0) }, footer)
-make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 6) }, footBtns)
+local footBtnsLayout = make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, footBtns)
 local buyBtn = button(footBtns, "Buy", function()
-	local r = Tuning.RACKETS[selRacket]
+	local r = racketDef(selRacket)
+	if r == nil then
+		return
+	end
 	if r.robux then
 		buyWithRobux(selRacket)
-	else
+	elseif r.price ~= nil then
 		act("buy", { racketId = selRacket }, `Bought {r.name}`)
 	end
-end, { Size = UDim2.fromOffset(150, BUTTON_H) })
+end, { Size = UDim2.fromOffset(150, BUTTON_H), LayoutOrder = 1 })
 setPrimary(buyBtn, true)
 local equipBtns: { [string]: Btn } = {}
-for _, slot in SLOTS do
+for idx, slot in SLOTS do
 	equipBtns[slot] = button(footBtns, "", function()
-		act("equip", { racketId = selRacket, slot = slot }, `{Tuning.RACKETS[selRacket].name} is now {SLOT_NAME[slot]}`)
-	end, { Size = UDim2.fromOffset(96, BUTTON_H) })
+		local r = racketDef(selRacket)
+		local name = if r ~= nil then r.name else selRacket
+		act("equip", { racketId = selRacket, slot = slot }, `{name} is now {SLOT_NAME[slot]}`)
+	end, { Size = UDim2.fromOffset(96, BUTTON_H), LayoutOrder = 1 + idx })
 end
 
 local function refreshRackets()
+	rebuildCustomRackets()
 	for id, c in cards do
-		local r = Tuning.RACKETS[id]
+		local r = racketDef(id)
+		if r == nil then
+			continue
+		end
 		local slot = slotOf(id)
 		if slot ~= nil then
 			c.state.Text = `Equipped - {SLOT_NAME[slot]}`
@@ -598,12 +751,22 @@ local function refreshRackets()
 			local how = if e ~= nil and e.available then (if e.price ~= nil then `buy for R$ {commas(e.price)}` else "buy with Robux") else "Robux: coming soon"
 			c.state.Text = `Win the {unlockTier[id] or "tournament"} or {how}`
 			c.state.TextColor3 = C.muted
+		elseif r.price == nil then
+			c.state.Text = "Not for sale"
+			c.state.TextColor3 = C.muted
 		else
 			c.state.Text = `Win the {unlockTier[id] or "tournament"} to unlock, or buy for {r.price}`
 			c.state.TextColor3 = C.muted
 		end
 	end
-	local r = Tuning.RACKETS[selRacket]
+	local r = racketDef(selRacket)
+	if r == nil then
+		selRacket = RACKET_ORDER[1]
+		r = racketDef(selRacket)
+		for rid, c in cards do
+			setOutlined(c.btn, rid == selRacket)
+		end
+	end
 	local owned = profile.owned[selRacket] == true
 	footName.Text = r.name
 	if owned then
@@ -703,7 +866,9 @@ local function refreshStrings()
 		local second = "Empty"
 		if s ~= nil then
 			local cond = if s.broken then "broken" else tostring(math.floor(s.condition + 0.5)) .. "%"
-			second = `{Tuning.RACKETS[s.racket].name} - {cond}`
+			local def = racketDef(s.racket)
+			local rName = if def ~= nil then def.name else s.racket
+			second = `{rName} - {cond}`
 		end
 		slotBtns[slot].inst.Text = `{SLOT_NAME[slot]}\n{second}`
 		setPrimary(slotBtns[slot], slot == selSlot)
@@ -712,7 +877,8 @@ local function refreshStrings()
 		setOutlined(c.btn, id == selString)
 		c.cost.TextColor3 = if profile.coins >= Tuning.STRINGS[id].restringCost then C.accent else C.bad
 	end
-	local maxLbs = if racketInSlot ~= nil then Tuning.RACKETS[racketInSlot.racket].maxTension else 0
+	local slotDef = if racketInSlot ~= nil then racketDef(racketInSlot.racket) else nil
+	local maxLbs = if slotDef ~= nil then slotDef.maxTension else 0
 	if Tuning.TENSIONS[selTension].lbs > maxLbs and racketInSlot ~= nil then
 		selTension = "medium" -- always allowed
 	end
@@ -727,6 +893,334 @@ local function refreshStrings()
 	setEnabled(restringBtn, racketInSlot ~= nil and profile.coins >= cost)
 end
 
+-- ---------- shoes page ----------
+type StatBarUpdater = (number) -> ()
+local function shoeStatBar(parent: Instance, name: string): StatBarUpdater
+	local row = make("Frame", { BackgroundTransparency = 1 }, parent)
+	label(row, name, 12, C.muted, nil, { Size = UDim2.new(0.42, 0, 1, 0) })
+	local track = make("Frame", {
+		BackgroundColor3 = C.track, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.44, 0.5),
+		Size = UDim2.new(0.38, 0, 0, 8),
+	}, row)
+	corner(track, 4)
+	local fill = make("Frame", {
+		BackgroundColor3 = C.accent, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Visible = false,
+	}, track)
+	corner(fill, 4)
+	local valLabel = label(row, "0", 12, C.muted, Enum.Font.GothamBold, {
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.16, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	local maxClamp = Tuning.SHOE_EFFECT_CLAMP or 5
+	return function(v: number)
+		valLabel.Text = signed(v)
+		if v == 0 then
+			fill.Visible = false
+			valLabel.TextColor3 = C.muted
+		else
+			fill.Visible = true
+			local frac = math.clamp(math.abs(v), 0, maxClamp) / maxClamp
+			fill.Size = UDim2.fromScale(frac, 1)
+			fill.BackgroundColor3 = if v > 0 then C.accent else C.bad
+			valLabel.TextColor3 = if v > 0 then C.accent else C.bad
+		end
+	end
+end
+
+local shoeList = scroller(pages.shoes, { Size = UDim2.new(1, 0, 1, -(60 + PAD)) })
+local shoeCards: { [string]: { btn: Btn, badge: any, state: any, bars: { [string]: StatBarUpdater } } } = {}
+local function selectShoe(id: string)
+	selShoe = id
+	for sid, c in shoeCards do
+		setOutlined(c.btn, sid == id)
+	end
+	refresh()
+end
+
+for i, id: string in SHOE_ORDER do
+	local sh = Tuning.SHOES[id]
+	local btn = button(shoeList, "", function()
+		selectShoe(id)
+	end, { Size = UDim2.new(1, 0, 0, CARD_H), LayoutOrder = i })
+	padding(btn.inst, PAD)
+	local info = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.42, 0, 1, 0) }, btn.inst)
+	label(info, sh.name, 16, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, -54, 0, 22) })
+	local badge = label(info, "", 11, C.accent, Enum.Font.GothamBold, {
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 50, 0, 22), TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	label(info, sh.role, 12, C.muted, nil, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 16) })
+	local state = label(info, "", 13, C.muted, Enum.Font.GothamMedium, {
+		Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 0, 32), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	local barsFrame = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.new(0.55, 0, 0, 62) }, btn.inst)
+	make("UIGridLayout", {
+		CellSize = UDim2.new(0.5, -7, 0, 26), CellPadding = UDim2.fromOffset(14, 8), FillDirectionMaxCells = 2,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, barsFrame)
+	local barUpdaters: { [string]: StatBarUpdater } = {}
+	for _, spec in SHOE_STAT_LABELS do
+		barUpdaters[spec.key] = shoeStatBar(barsFrame, spec.name)
+	end
+	shoeCards[id] = { btn = btn, badge = badge, state = state, bars = barUpdaters }
+end
+
+local shoeFooter = make("Frame", {
+	AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 60), BackgroundColor3 = C.card,
+}, pages.shoes)
+corner(shoeFooter, 10)
+stroke(shoeFooter, C.line, 1)
+make("UIPadding", { PaddingLeft = UDim.new(0, PAD), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, shoeFooter)
+local shoeFootName = label(shoeFooter, "", 16, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, -392, 0, 20) })
+local shoeFootNote = label(shoeFooter, "", 12, C.muted, nil, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, -392, 0, 22) })
+local shoeFootBtns = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 380, 1, 0) }, shoeFooter)
+local shoeFootBtnsLayout = make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, shoeFootBtns)
+
+local shoeBuyBtn = button(shoeFootBtns, "Buy", function()
+	local sh = Tuning.SHOES[selShoe]
+	if sh == nil then
+		return
+	end
+	if sh.robux then
+		buyWithRobux("shoe:" .. selShoe)
+	else
+		act("buyShoe", { shoeId = selShoe }, `Bought {sh.name}`)
+	end
+end, { Size = UDim2.fromOffset(136, BUTTON_H), LayoutOrder = 1 })
+setPrimary(shoeBuyBtn, true)
+
+local shoeUpgradeBtn = button(shoeFootBtns, "Upgrade", function()
+	local sh = Tuning.SHOES[selShoe]
+	if sh == nil then
+		return
+	end
+	act("upgradeShoe", { shoeId = selShoe }, `Upgraded {sh.name}`)
+end, { Size = UDim2.fromOffset(130, BUTTON_H), LayoutOrder = 2 })
+
+local shoeEquipBtn = button(shoeFootBtns, "Equip", function()
+	local sh = Tuning.SHOES[selShoe]
+	if sh == nil then
+		return
+	end
+	act("equipShoe", { shoeId = selShoe }, `Equipped {sh.name}`)
+end, { Size = UDim2.fromOffset(100, BUTTON_H), LayoutOrder = 3 })
+
+local function refreshShoes()
+	local equippedId = equippedShoeId()
+	for id: string, c in shoeCards do
+		local sh = Tuning.SHOES[id]
+		local owned = isShoeOwned(id)
+		local lv = shoeLevelOf(id)
+		local fx = Tuning.shoeEffectsAt(id, if owned then lv else 1)
+		for _, spec in SHOE_STAT_LABELS do
+			c.bars[spec.key](fx[spec.key] or 0)
+		end
+		if owned then
+			c.badge.Text = `Lv {lv}/{Tuning.SHOE_MAX_LEVEL}`
+			c.badge.TextColor3 = C.accent
+		elseif sh.robux then
+			c.badge.Text = "Robux"
+			c.badge.TextColor3 = C.muted
+		else
+			c.badge.Text = "Coins"
+			c.badge.TextColor3 = C.muted
+		end
+		if equippedId == id then
+			c.state.Text = "Equipped"
+			c.state.TextColor3 = C.accent
+		elseif owned then
+			c.state.Text = "Owned"
+			c.state.TextColor3 = C.text
+		elseif sh.robux then
+			local e = shoeRobuxEntry(id)
+			if e ~= nil and e.available then
+				c.state.Text = if e.price ~= nil then `R$ {commas(e.price)}` else "Buy with Robux"
+			else
+				c.state.Text = "Coming soon"
+			end
+			c.state.TextColor3 = C.muted
+		elseif sh.price ~= nil then
+			c.state.Text = `{commas(sh.price)} coins`
+			c.state.TextColor3 = C.muted
+		else
+			c.state.Text = "Starter"
+			c.state.TextColor3 = C.muted
+		end
+	end
+
+	local sh = Tuning.SHOES[selShoe]
+	if sh == nil then
+		selShoe = SHOE_ORDER[1]
+		sh = Tuning.SHOES[selShoe]
+		for sid, c in shoeCards do
+			setOutlined(c.btn, sid == selShoe)
+		end
+	end
+	local owned = isShoeOwned(selShoe)
+	local lv = shoeLevelOf(selShoe)
+	local equipped = equippedId == selShoe
+	shoeFootName.Text = if owned then `{sh.name} (Lv {lv}/{Tuning.SHOE_MAX_LEVEL})` else sh.name
+
+	if not owned then
+		if sh.robux then
+			local e = shoeRobuxEntry(selShoe)
+			local live = e ~= nil and e.available
+			shoeFootNote.Text = if live then "Unlock these pro shoes with Robux." else "Robux: coming soon."
+			shoeBuyBtn.inst.Text = if not live then "Coming soon" elseif e.price ~= nil then `Buy R$ {commas(e.price)}` else "Buy Robux"
+			setEnabled(shoeBuyBtn, live)
+		elseif sh.price == nil then
+			shoeFootNote.Text = "Not for sale."
+			shoeBuyBtn.inst.Text = "Buy"
+			setEnabled(shoeBuyBtn, false)
+		else
+			local missing = sh.price - profile.coins
+			shoeFootNote.Text = if missing > 0 then `You need {commas(missing)} more coins.` else `Buy for {commas(sh.price)} coins.`
+			shoeBuyBtn.inst.Text = `Buy {commas(sh.price)}`
+			setEnabled(shoeBuyBtn, missing <= 0)
+		end
+		shoeUpgradeBtn.inst.Text = "Upgrade"
+		setEnabled(shoeUpgradeBtn, false)
+		shoeEquipBtn.inst.Text = "Equip"
+		setEnabled(shoeEquipBtn, false)
+	else
+		shoeBuyBtn.inst.Text = "Owned"
+		setEnabled(shoeBuyBtn, false)
+		if lv >= Tuning.SHOE_MAX_LEVEL then
+			shoeFootNote.Text = "Max level reached."
+			shoeUpgradeBtn.inst.Text = "Max Lv"
+			setEnabled(shoeUpgradeBtn, false)
+		else
+			local cost = Tuning.SHOE_UPGRADE_COSTS[lv]
+			local missing = if cost ~= nil then cost - profile.coins else 0
+			shoeFootNote.Text = if missing > 0
+				then `Next Lv {lv + 1}: need {commas(missing)} more coins.`
+				else `Upgrade to Lv {lv + 1} for {commas(cost)} coins.`
+			shoeUpgradeBtn.inst.Text = if cost ~= nil then `Upgrade {commas(cost)}` else "Max Lv"
+			setEnabled(shoeUpgradeBtn, cost ~= nil and missing <= 0)
+		end
+		shoeEquipBtn.inst.Text = if equipped then "Equipped" else "Equip"
+		setEnabled(shoeEquipBtn, not equipped)
+	end
+end
+
+-- ---------- responsive layout (desktop 900x580 down to mobile 320x240) ----------
+local function applyResponsiveLayout()
+	local w = panel.AbsoluteSize.X
+	if w <= 0 then
+		return
+	end
+	local narrowHeader = w < 500
+	if narrowHeader then
+		local headerH = BUTTON_H * 2 + 6
+		header.Size = UDim2.new(1, 0, 0, headerH)
+		coinLabel.AnchorPoint = Vector2.new(0, 0)
+		coinLabel.Position = UDim2.fromOffset(0, 0)
+		coinLabel.Size = UDim2.new(1, -(BUTTON_H + 8), 0, BUTTON_H)
+		coinLabel.TextXAlignment = Enum.TextXAlignment.Left
+		tabs.Position = UDim2.fromOffset(0, BUTTON_H + 6)
+		tabs.Size = UDim2.new(1, 0, 0, BUTTON_H)
+		tabsLayout.Padding = UDim.new(0, 4)
+		for _, b in tabButtons do
+			b.inst.Size = UDim2.new(0.25, -3, 1, 0)
+		end
+		forgeBtn.inst.Size = UDim2.new(0.25, -3, 1, 0)
+		body.Position = UDim2.fromOffset(0, headerH + PAD)
+		body.Size = UDim2.new(1, 0, 1, -(headerH + PAD))
+	else
+		header.Size = UDim2.new(1, 0, 0, BUTTON_H)
+		coinLabel.AnchorPoint = Vector2.new(1, 0)
+		coinLabel.Position = UDim2.new(1, -(BUTTON_H + 12), 0, 0)
+		coinLabel.Size = UDim2.new(1, -(314 + BUTTON_H + 24), 0, BUTTON_H)
+		coinLabel.TextXAlignment = Enum.TextXAlignment.Right
+		tabs.Position = UDim2.fromOffset(0, 0)
+		tabs.Size = UDim2.new(0, 314, 0, BUTTON_H)
+		tabsLayout.Padding = UDim.new(0, 6)
+		for _, b in tabButtons do
+			b.inst.Size = UDim2.new(0, 74, 1, 0)
+		end
+		forgeBtn.inst.Size = UDim2.new(0, 74, 1, 0)
+		body.Position = UDim2.fromOffset(0, BUTTON_H + PAD)
+		body.Size = UDim2.new(1, 0, 1, -(BUTTON_H + PAD))
+	end
+
+	local narrowBox = w < 540
+	if narrowBox then
+		boxCard.Size = UDim2.new(1, 0, 0, 128)
+		boxInfo.Size = UDim2.new(1, 0, 0, 62)
+		boxBtns.AnchorPoint = Vector2.new(0, 1)
+		boxBtns.Position = UDim2.fromScale(0, 1)
+		boxBtns.Size = UDim2.new(1, 0, 0, BUTTON_H)
+		boxDetailsBtn.inst.Size = UDim2.new(0.38, -3, 0, BUTTON_H)
+		boxBuyBtn.inst.Size = UDim2.new(0.62, -3, 0, BUTTON_H)
+	else
+		boxCard.Size = UDim2.new(1, 0, 0, CARD_H)
+		boxInfo.Size = UDim2.new(1, -270, 1, 0)
+		boxBtns.AnchorPoint = Vector2.new(1, 0.5)
+		boxBtns.Position = UDim2.fromScale(1, 0.5)
+		boxBtns.Size = UDim2.new(0, 264, 0, BUTTON_H)
+		boxDetailsBtn.inst.Size = UDim2.fromOffset(96, BUTTON_H)
+		boxBuyBtn.inst.Size = UDim2.fromOffset(162, BUTTON_H)
+	end
+
+	local narrowRacketFoot = w < 640
+	if narrowRacketFoot then
+		local footH = 104
+		footer.Size = UDim2.new(1, 0, 0, footH)
+		racketList.Size = UDim2.new(1, 0, 1, -(footH + PAD))
+		footName.Size = UDim2.new(1, 0, 0, 20)
+		footNote.Size = UDim2.new(1, 0, 0, 18)
+		footBtns.AnchorPoint = Vector2.new(0, 1)
+		footBtns.Position = UDim2.fromScale(0, 1)
+		footBtns.Size = UDim2.new(1, 0, 0, BUTTON_H)
+		footBtnsLayout.Padding = UDim.new(0, 4)
+		buyBtn.inst.Size = UDim2.new(0.31, -3, 0, BUTTON_H)
+		for _, slot in SLOTS do
+			equipBtns[slot].inst.Size = UDim2.new(0.23, -3, 0, BUTTON_H)
+		end
+	else
+		footer.Size = UDim2.new(1, 0, 0, 60)
+		racketList.Size = UDim2.new(1, 0, 1, -(60 + PAD))
+		footName.Size = UDim2.new(1, -474, 0, 20)
+		footNote.Size = UDim2.new(1, -474, 0, 22)
+		footBtns.AnchorPoint = Vector2.new(1, 0)
+		footBtns.Position = UDim2.fromScale(1, 0)
+		footBtns.Size = UDim2.new(0, 462, 1, 0)
+		footBtnsLayout.Padding = UDim.new(0, 6)
+		buyBtn.inst.Size = UDim2.fromOffset(150, BUTTON_H)
+		for _, slot in SLOTS do
+			equipBtns[slot].inst.Size = UDim2.fromOffset(96, BUTTON_H)
+		end
+	end
+
+	local narrowShoeFoot = w < 540
+	if narrowShoeFoot then
+		local footH = 104
+		shoeFooter.Size = UDim2.new(1, 0, 0, footH)
+		shoeList.Size = UDim2.new(1, 0, 1, -(footH + PAD))
+		shoeFootName.Size = UDim2.new(1, 0, 0, 20)
+		shoeFootNote.Size = UDim2.new(1, 0, 0, 18)
+		shoeFootBtns.AnchorPoint = Vector2.new(0, 1)
+		shoeFootBtns.Position = UDim2.fromScale(0, 1)
+		shoeFootBtns.Size = UDim2.new(1, 0, 0, BUTTON_H)
+		shoeFootBtnsLayout.Padding = UDim.new(0, 6)
+		shoeBuyBtn.inst.Size = UDim2.new(1 / 3, -4, 0, BUTTON_H)
+		shoeUpgradeBtn.inst.Size = UDim2.new(1 / 3, -4, 0, BUTTON_H)
+		shoeEquipBtn.inst.Size = UDim2.new(1 / 3, -4, 0, BUTTON_H)
+	else
+		shoeFooter.Size = UDim2.new(1, 0, 0, 60)
+		shoeList.Size = UDim2.new(1, 0, 1, -(60 + PAD))
+		shoeFootName.Size = UDim2.new(1, -392, 0, 20)
+		shoeFootNote.Size = UDim2.new(1, -392, 0, 22)
+		shoeFootBtns.AnchorPoint = Vector2.new(1, 0)
+		shoeFootBtns.Position = UDim2.fromScale(1, 0)
+		shoeFootBtns.Size = UDim2.new(0, 380, 1, 0)
+		shoeFootBtnsLayout.Padding = UDim.new(0, 6)
+		shoeBuyBtn.inst.Size = UDim2.fromOffset(136, BUTTON_H)
+		shoeUpgradeBtn.inst.Size = UDim2.fromOffset(130, BUTTON_H)
+		shoeEquipBtn.inst.Size = UDim2.fromOffset(100, BUTTON_H)
+	end
+end
+panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyResponsiveLayout)
+
 -- ---------- refresh, open and close ----------
 refresh = function()
 	if profile == nil then
@@ -736,6 +1230,7 @@ refresh = function()
 	refreshRackets()
 	refreshBox()
 	refreshStrings()
+	refreshShoes()
 end
 
 local function onCloseKey(_name: string, state: Enum.UserInputState, _input: InputObject): Enum.ContextActionResult
@@ -768,6 +1263,7 @@ setOpen = function(v: boolean)
 		if UserInputService.GamepadEnabled then
 			GuiService.SelectedObject = closeBtn.inst
 		end
+		applyResponsiveLayout()
 		refresh()
 		fetchStore()
 	else
@@ -786,6 +1282,7 @@ end
 
 showTab("rackets")
 selectRacket(RACKET_ORDER[1])
+selectShoe(SHOE_ORDER[1])
 
 fetchStore = function()
 	if storeInfo == nil then
@@ -812,7 +1309,7 @@ fetchStore = function()
 	end)
 end
 
--- a racket that arrives through ProfileChanged and was not owned before came from a purchase (or a tournament)
+-- a racket or shoe that arrives through ProfileChanged and was not owned before came from a purchase (or a tournament)
 profileChanged.OnClientEvent:Connect(function(p: any)
 	local before = profile
 	profile = p
@@ -820,6 +1317,13 @@ profileChanged.OnClientEvent:Connect(function(p: any)
 		for id, r in Tuning.RACKETS do
 			if r.robux and p.owned[id] and not before.owned[id] then
 				toast(`You got {r.name}!`, false)
+			end
+		end
+		local beforeShoes = before.ownedShoes or {}
+		local nextShoes = p.ownedShoes or {}
+		for id, sh in Tuning.SHOES do
+			if sh.robux and nextShoes[id] and not beforeShoes[id] then
+				toast(`You got {sh.name}!`, false)
 			end
 		end
 		fetchStore() -- the box odds follow what is owned
@@ -849,7 +1353,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 	end
 	setOpen(true)
 	local id = prompt:GetAttribute("RacketId")
-	if type(id) == "string" and Tuning.RACKETS[id] ~= nil then
+	if type(id) == "string" and racketDef(id) ~= nil then
 		showTab("rackets")
 		selectRacket(id)
 		racketList.CanvasPosition = Vector2.new(0, yOf[id] or 0)

@@ -34,11 +34,13 @@ local COACH_SHOES = Color3.fromRGB(38, 40, 46)
 local BOT_PANTS = Color3.fromRGB(38, 44, 54)
 local BOT_SHOES = Color3.fromRGB(232, 236, 242)
 
+export type JointInstance = Motor6D | AnimationConstraint
+
 export type JointSet = {
-	leftShoulder: Motor6D?,
-	rightShoulder: Motor6D?,
-	leftElbow: Motor6D?,
-	rightElbow: Motor6D?,
+	leftShoulder: JointInstance?,
+	rightShoulder: JointInstance?,
+	leftElbow: JointInstance?,
+	rightElbow: JointInstance?,
 	baseLS: CFrame?,
 	baseRS: CFrame?,
 	baseLE: CFrame?,
@@ -68,9 +70,34 @@ local function hashName(s: string): number
 	return h
 end
 
-local function findMotor(model: Model, motorName: string): Motor6D?
-	local found = model:FindFirstChild(motorName, true)
-	return if found ~= nil and found:IsA("Motor6D") then found else nil
+local function findJoint(model: Model, jointName: string): JointInstance?
+	for _, d in model:GetDescendants() do
+		if d.Name == jointName and (d:IsA("Motor6D") or d:IsA("AnimationConstraint")) then
+			return d :: JointInstance
+		end
+	end
+	return nil
+end
+
+local function getJointRestCF(joint: JointInstance): CFrame?
+	if joint:IsA("Motor6D") then
+		return joint.C0
+	elseif joint:IsA("AnimationConstraint") then
+		local a0 = joint.Attachment0
+		return if a0 ~= nil then a0.CFrame else nil
+	end
+	return nil
+end
+
+local function setJointRestCF(joint: JointInstance, cf: CFrame)
+	if joint:IsA("Motor6D") then
+		joint.C0 = cf
+	elseif joint:IsA("AnimationConstraint") then
+		local a0 = joint.Attachment0
+		if a0 ~= nil then
+			a0.CFrame = cf
+		end
+	end
 end
 
 local function paintPart(model: Model, partName: string, color: Color3)
@@ -187,9 +214,10 @@ function Rigs.createBot(parent: Instance, name: string, shirtColor: Color3, rack
 
 	-- Align feet to y = 0 when HRP is placed at BOT_HALF_HEIGHT by compensating the Root joint from the rig itself.
 	local rigFootOffset = hum.HipHeight + hrp.Size.Y / 2
-	local rootMotor = findMotor(model, "Root")
-	if rootMotor ~= nil then
-		rootMotor.C0 = CFrame.new(0, rigFootOffset - BOT_HALF_HEIGHT, 0) * rootMotor.C0
+	local rootJoint = findJoint(model, "Root")
+	local rootCF = if rootJoint ~= nil then getJointRestCF(rootJoint) else nil
+	if rootJoint ~= nil and rootCF ~= nil then
+		setJointRestCF(rootJoint, CFrame.new(0, rigFootOffset - BOT_HALF_HEIGHT, 0) * rootCF)
 	end
 
 	hrp.Name = name .. "Player"
@@ -226,54 +254,64 @@ function Rigs.createBot(parent: Instance, name: string, shirtColor: Color3, rack
 	}
 end
 
--- Applies the resting, IN, or OUT arm pose to a seated rig's shoulder/elbow Motor6D C0s.
+-- Applies the resting, IN, or OUT arm pose to a seated rig's shoulder/elbow joint rest CFrames.
 function Rigs.poseArms(joints: JointSet, kind: "rest" | "in" | "out")
 	local ls, rs = joints.leftShoulder, joints.rightShoulder
 	local le, re = joints.leftElbow, joints.rightElbow
 	if kind == "out" then
 		-- Both arms straight out sideways
 		if ls ~= nil and joints.baseLS ~= nil then
-			ls.C0 = joints.baseLS * CFrame.Angles(0, 0, math.rad(-90))
+			setJointRestCF(ls, joints.baseLS * CFrame.Angles(0, 0, math.rad(-92)))
 		end
 		if rs ~= nil and joints.baseRS ~= nil then
-			rs.C0 = joints.baseRS * CFrame.Angles(0, 0, math.rad(90))
+			setJointRestCF(rs, joints.baseRS * CFrame.Angles(0, 0, math.rad(92)))
 		end
 		if le ~= nil and joints.baseLE ~= nil then
-			le.C0 = joints.baseLE
+			setJointRestCF(le, joints.baseLE)
 		end
 		if re ~= nil and joints.baseRE ~= nil then
-			re.C0 = joints.baseRE
+			setJointRestCF(re, joints.baseRE)
 		end
 	elseif kind == "in" then
-		-- Right arm straight down pointing at the floor; left arm resting on lap
+		-- Right arm pointing clearly down & slightly forward at the line; left arm resting on lap
 		if rs ~= nil and joints.baseRS ~= nil then
-			rs.C0 = joints.baseRS * CFrame.Angles(math.rad(25), 0, math.rad(10))
+			setJointRestCF(rs, joints.baseRS * CFrame.Angles(math.rad(40), 0, math.rad(10)))
 		end
 		if re ~= nil and joints.baseRE ~= nil then
-			re.C0 = joints.baseRE
+			setJointRestCF(re, joints.baseRE)
 		end
 		if ls ~= nil and joints.baseLS ~= nil then
-			ls.C0 = joints.baseLS * CFrame.Angles(math.rad(35), 0, 0)
+			setJointRestCF(ls, joints.baseLS * CFrame.Angles(math.rad(38), 0, 0))
 		end
 		if le ~= nil and joints.baseLE ~= nil then
-			le.C0 = joints.baseLE * CFrame.Angles(math.rad(55), 0, 0)
+			setJointRestCF(le, joints.baseLE * CFrame.Angles(math.rad(58), 0, 0))
 		end
 	else
 		-- Hands resting on lap
 		if ls ~= nil and joints.baseLS ~= nil then
-			ls.C0 = joints.baseLS * CFrame.Angles(math.rad(35), 0, 0)
+			setJointRestCF(ls, joints.baseLS * CFrame.Angles(math.rad(38), 0, 0))
 		end
 		if rs ~= nil and joints.baseRS ~= nil then
-			rs.C0 = joints.baseRS * CFrame.Angles(math.rad(35), 0, 0)
+			setJointRestCF(rs, joints.baseRS * CFrame.Angles(math.rad(38), 0, 0))
 		end
 		if le ~= nil and joints.baseLE ~= nil then
-			le.C0 = joints.baseLE * CFrame.Angles(math.rad(55), 0, 0)
+			setJointRestCF(le, joints.baseLE * CFrame.Angles(math.rad(58), 0, 0))
 		end
 		if re ~= nil and joints.baseRE ~= nil then
-			re.C0 = joints.baseRE * CFrame.Angles(math.rad(55), 0, 0)
+			setJointRestCF(re, joints.baseRE * CFrame.Angles(math.rad(58), 0, 0))
 		end
 	end
 end
+
+local DISABLED_SEATED_STATES: { Enum.HumanoidStateType } = {
+	Enum.HumanoidStateType.Running,
+	Enum.HumanoidStateType.RunningNoPhysics,
+	Enum.HumanoidStateType.Jumping,
+	Enum.HumanoidStateType.GettingUp,
+	Enum.HumanoidStateType.Climbing,
+	Enum.HumanoidStateType.FallingDown,
+	Enum.HumanoidStateType.Freefall,
+}
 
 -- Builds a seated R15 figure (official or coach) on a chair at (x, seatY, z) facing (lookX, lookZ).
 -- Returns nil if CreateHumanoidModelFromDescriptionAsync fails (caller falls back to block figure).
@@ -292,8 +330,8 @@ function Rigs.createSeated(
 	local pants = if role == "coach" then COACH_PANTS else OFFICIAL_PANTS
 	local shoes = if role == "coach" then COACH_SHOES else OFFICIAL_SHOES
 	local seed = hashName(name) + (seedOffset or 0)
-	local model, hrp = buildR15(name, shirt, pants, shoes, seed)
-	if model == nil or hrp == nil then
+	local model, hrp, hum = buildR15(name, shirt, pants, shoes, seed)
+	if model == nil or hrp == nil or hum == nil then
 		return nil
 	end
 
@@ -303,36 +341,53 @@ function Rigs.createSeated(
 		return nil
 	end
 
-	local yaw = math.atan2(-(lookX - x), -(lookZ - z))
-	hrp.CFrame = CFrame.new(x, seatY + 0.65, z) * CFrame.Angles(0, yaw, 0)
+	hum.Sit = true
+	hum.PlatformStand = true
+	for _, state in DISABLED_SEATED_STATES do
+		hum:SetStateEnabled(state, false)
+	end
+	pcall(function()
+		(hum :: any).EvaluateStateMachine = false
+	end)
 
-	-- Apply seated hip and knee angles via Motor6D C0
+	-- Measure LowerTorso bottom relative to HRP before bending joints (verified 1.00 studs on default R15).
+	local lowerTorso = model:FindFirstChild("LowerTorso")
+	local yOffset = if lowerTorso ~= nil and lowerTorso:IsA("BasePart")
+		then math.abs(lowerTorso.Position.Y - hrp.Position.Y) + lowerTorso.Size.Y * 0.5 + 0.08
+		else 1.08
+
+	-- Apply seated hip and knee angles (supports both Motor6D and modern R15 AnimationConstraint)
 	for _, hipName in { "LeftHip", "RightHip" } do
-		local hip = findMotor(model, hipName)
-		if hip ~= nil then
-			hip.C0 = hip.C0 * CFrame.Angles(math.rad(85), 0, 0)
+		local hip = findJoint(model, hipName)
+		local cf = if hip ~= nil then getJointRestCF(hip) else nil
+		if hip ~= nil and cf ~= nil then
+			setJointRestCF(hip, cf * CFrame.Angles(math.rad(88), 0, 0))
 		end
 	end
 	for _, kneeName in { "LeftKnee", "RightKnee" } do
-		local knee = findMotor(model, kneeName)
-		if knee ~= nil then
-			knee.C0 = knee.C0 * CFrame.Angles(math.rad(-85), 0, 0)
+		local knee = findJoint(model, kneeName)
+		local cf = if knee ~= nil then getJointRestCF(knee) else nil
+		if knee ~= nil and cf ~= nil then
+			setJointRestCF(knee, cf * CFrame.Angles(math.rad(-88), 0, 0))
 		end
 	end
 
-	local ls = findMotor(model, "LeftShoulder")
-	local rs = findMotor(model, "RightShoulder")
-	local le = findMotor(model, "LeftElbow")
-	local re = findMotor(model, "RightElbow")
+	local yaw = math.atan2(-(lookX - x), -(lookZ - z))
+	hrp.CFrame = CFrame.new(x, seatY + yOffset, z) * CFrame.Angles(0, yaw, 0) * CFrame.new(0, 0, -0.05)
+
+	local ls = findJoint(model, "LeftShoulder")
+	local rs = findJoint(model, "RightShoulder")
+	local le = findJoint(model, "LeftElbow")
+	local re = findJoint(model, "RightElbow")
 	local joints: JointSet = {
 		leftShoulder = ls,
 		rightShoulder = rs,
 		leftElbow = le,
 		rightElbow = re,
-		baseLS = if ls ~= nil then ls.C0 else nil,
-		baseRS = if rs ~= nil then rs.C0 else nil,
-		baseLE = if le ~= nil then le.C0 else nil,
-		baseRE = if re ~= nil then re.C0 else nil,
+		baseLS = if ls ~= nil then getJointRestCF(ls) else nil,
+		baseRS = if rs ~= nil then getJointRestCF(rs) else nil,
+		baseLE = if le ~= nil then getJointRestCF(le) else nil,
+		baseRE = if re ~= nil then getJointRestCF(re) else nil,
 	}
 	Rigs.poseArms(joints, "rest")
 	model.Parent = parent

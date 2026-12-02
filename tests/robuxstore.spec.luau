@@ -218,3 +218,77 @@ T.describe("RobuxStore.grant keeps the rest of the profile", function()
 		end
 	end)
 end)
+
+T.describe("RobuxStore shoes and craftRacket", function()
+	local CustomRacket = require("../src/shared/CustomRacket")
+	local function sampleBp(name: string?): CustomRacket.Blueprint
+		return {
+			name = name or "Volt Custom",
+			spec = { weightClass = "4U", balance = "headLight", flex = "stiff", shaftMm = 6.5, profile = "aero", maxTension = 30 },
+			colors = {
+				primary = { r = 28, g = 30, b = 38 },
+				accent = { r = 190, g = 238, b = 42 },
+				grip = { r = 242, g = 244, b = 248 },
+			},
+		}
+	end
+
+	T.it("shoeIds lists only Robux shoes and keyOf formats shoe and craftRacket", function()
+		local shoes = RobuxStore.shoeIds()
+		T.eq(#shoes, 2)
+		T.eq(shoes[1], "phantomCourtPro")
+		T.eq(shoes[2], "voltGlidePro")
+		T.eq(RobuxStore.keyOf({ kind = "shoe", shoeId = "phantomCourtPro" }), "shoe:phantomCourtPro")
+		T.eq(RobuxStore.keyOf({ kind = "craftRacket", blueprint = sampleBp() }), "craftRacket")
+	end)
+
+	T.it("grants Robux shoes, deduplicates PurchaseId, and rejects non-Robux shoes", function()
+		local p = Economy.newProfile()
+		T.eq(RobuxStore.grant(p, "s0", { kind = "shoe", shoeId = "strideClub" }, 0).ok, false)
+		T.eq(RobuxStore.grant(p, "s0", { kind = "shoe", shoeId = "courtBasic" }, 0).ok, false)
+
+		local g = RobuxStore.grant(p, "s1", { kind = "shoe", shoeId = "phantomCourtPro" }, 0)
+		T.eq(g.ok, true)
+		T.eq(g.alreadyOwned, false)
+		T.eq(g.shoe, "phantomCourtPro")
+		T.eq((g.profile.ownedShoes :: Economy.Owned).phantomCourtPro, true)
+		T.eq((g.profile.shoeLevels :: { [string]: number }).phantomCourtPro, 1)
+		T.eq(Economy.validProfile(g.profile), true)
+
+		local dup = RobuxStore.grant(g.profile, "s1", { kind = "shoe", shoeId = "phantomCourtPro" }, 0)
+		T.eq(dup.duplicate, true)
+		T.eq(dup.profile, g.profile)
+
+		local again = RobuxStore.grant(g.profile, "s2", { kind = "shoe", shoeId = "phantomCourtPro" }, 0)
+		T.eq(again.ok, true)
+		T.eq(again.alreadyOwned, true)
+	end)
+
+	T.it("grants craftRacket up to MAX_CUSTOM_RACKETS, deduplicates PurchaseId, and rejects bad blueprints", function()
+		local p = Economy.newProfile()
+		local bad = RobuxStore.grant(p, "c0", { kind = "craftRacket", blueprint = sampleBp("   ") }, 0)
+		T.eq(bad.ok, false)
+
+		local g1 = RobuxStore.grant(p, "c1", { kind = "craftRacket", blueprint = sampleBp("One") }, 0)
+		T.eq(g1.ok, true)
+		T.eq(g1.customId, "custom_1")
+		T.eq(g1.profile.owned.custom_1, true)
+		T.eq((g1.profile.customRackets :: any).custom_1.name, "One")
+		T.eq(Economy.validProfile(g1.profile), true)
+		T.eq(Economy.validSave(g1.profile), true)
+
+		local dup = RobuxStore.grant(g1.profile, "c1", { kind = "craftRacket", blueprint = sampleBp("Dup") }, 0)
+		T.eq(dup.duplicate, true)
+		T.eq((dup.profile.customRackets :: any).custom_2, nil)
+
+		local cur = g1.profile
+		for i = 2, CustomRacket.MAX_CUSTOM_RACKETS do
+			local gi = RobuxStore.grant(cur, "c" .. i, { kind = "craftRacket", blueprint = sampleBp("R" .. i) }, 0)
+			T.eq(gi.ok, true, "craft " .. i)
+			T.eq(gi.customId, "custom_" .. i)
+			cur = gi.profile
+		end
+		local over = RobuxStore.grant(cur, "c-over", { kind = "craftRacket", blueprint = sampleBp("Over") }, 0)
+		T.eq(over.ok, false)
+	end)
+end)

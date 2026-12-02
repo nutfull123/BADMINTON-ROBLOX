@@ -19,7 +19,7 @@ export type Avatar = {
 	player: Player,
 	alive: () -> boolean, -- the character, its root and a positive health are all still there
 	draw: (court: any, p: any) -> (), -- stand at the sim player state `p` of the court and walk when it moves
-	wear: (racketId: string?) -> (), -- the racket in hand; nil or "" puts it away
+	wear: (racketId: string?, customDef: any?) -> (), -- the racket in hand; nil or "" puts it away
 	release: (reason: string?, exit: CFrame?) -> (), -- restores the humanoid; teleports to `exit` unless the player left
 }
 
@@ -56,12 +56,23 @@ function Avatar.take(player: Player, onGone: (reason: string) -> ()): Avatar?
 	local avatar: Avatar
 
 	-- Racket model on the right hand. Local racket axes: +Y grip -> head, +Z face. It points forward and up, face to the side.
-	local function wear(id: string?)
+	local function wear(id: string?, customDef: any?)
 		local want = id or ""
-		if want == racketId then
+		local wantKey: string
+		if want == "" then
+			wantKey = ""
+		elseif customDef ~= nil and type(customDef) == "table" and type(customDef.colors) == "table" and type(customDef.colors.primary) == "table" then
+			local p = customDef.colors.primary
+			local a = customDef.colors.accent or p
+			local g = customDef.colors.grip or p
+			wantKey = `{want}:{p.r},{p.g},{p.b}|{a.r},{a.g},{a.b}|{g.r},{g.g},{g.b}`
+		else
+			wantKey = want
+		end
+		if wantKey == racketId then
 			return
 		end
-		racketId = want
+		racketId = wantKey
 		if racketModel then
 			racketModel:Destroy()
 			racketModel = nil
@@ -70,7 +81,7 @@ function Avatar.take(player: Player, onGone: (reason: string) -> ()): Avatar?
 		if want == "" or hand == nil or not hand:IsA("BasePart") then
 			return
 		end
-		local model = RacketModel.build(want, CFrame.new())
+		local model = RacketModel.build(want, CFrame.new(), customDef)
 		local grip = model.PrimaryPart :: BasePart
 		local inHand = CFrame.new(0, -0.15, 0) * CFrame.Angles(-math.rad(65), 0, 0) * CFrame.Angles(0, math.rad(90), 0)
 		model:PivotTo(hand.CFrame * inHand * CFrame.Angles(0, 0, math.pi / 2)) -- the grip part is a cylinder turned onto Y

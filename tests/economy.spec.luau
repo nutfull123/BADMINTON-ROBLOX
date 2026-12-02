@@ -414,3 +414,117 @@ T.describe("Economy.validSave", function()
 		T.eq(Economy.validSave(nil), false, "nil")
 	end)
 end)
+
+T.describe("shoes and custom rackets in Economy", function()
+	local function ok(change: (p: any) -> ()): boolean
+		local p: any = Economy.newProfile()
+		change(p)
+		return Economy.validProfile(p)
+	end
+
+	T.it("newProfile initializes starter shoe and empty customRackets", function()
+		local p = Economy.newProfile()
+		T.eq((p.ownedShoes :: Economy.Owned).courtBasic, true)
+		T.eq(p.equippedShoe, "courtBasic")
+		T.eq((p.shoeLevels :: { [string]: number }).courtBasic, 1)
+		T.eq(next(p.customRackets :: { [string]: any }), nil)
+	end)
+
+	T.it("buyShoe, upgradeShoe, and equipShoe work cleanly and refuse bad requests", function()
+		local p = Economy.newProfile() -- 500 coins
+		T.eq(Economy.buyShoe(p, "courtBasic").ok, false)
+		T.eq(Economy.buyShoe(p, "phantomCourtPro").ok, false)
+		T.eq(Economy.buyShoe(p, "bogus" :: any).ok, false)
+
+		local b1 = Economy.buyShoe(p, "strideClub") -- 180 coins
+		T.eq(b1.ok, true)
+		T.eq(b1.profile.coins, 320)
+		T.eq((b1.profile.ownedShoes :: Economy.Owned).strideClub, true)
+		T.eq((b1.profile.shoeLevels :: { [string]: number }).strideClub, 1)
+		T.eq((p.ownedShoes :: Economy.Owned).strideClub == nil, true) -- input untouched
+
+		T.eq(Economy.buyShoe(b1.profile, "aeroStep").ok, false) -- 320 < 450
+		T.eq(Economy.equipShoe(p, "strideClub").ok, false) -- not owned
+		local eq = Economy.equipShoe(b1.profile, "strideClub")
+		T.eq(eq.ok, true)
+		T.eq(eq.profile.equippedShoe, "strideClub")
+
+		-- upgrade strideClub from lv 1 to lv 5 (100 + 180 + 280 + 420 = 980)
+		local rich = table.clone(eq.profile)
+		rich.coins = 1000
+		local cur = rich
+		for lv = 2, Tuning.SHOE_MAX_LEVEL do
+			local up = Economy.upgradeShoe(cur, "strideClub")
+			T.eq(up.ok, true, `lv {lv}`)
+			T.eq((up.profile.shoeLevels :: { [string]: number }).strideClub, lv)
+			cur = up.profile
+		end
+		T.eq(cur.coins, 20)
+		T.eq(Economy.upgradeShoe(cur, "strideClub").ok, false) -- max level
+		T.eq(Economy.upgradeShoe(rich, "aeroStep").ok, false) -- not owned
+		T.eq(Economy.upgradeShoe(eq.profile, "strideClub").ok, true) -- 320 >= 100
+		local broke = table.clone(eq.profile)
+		broke.coins = 50
+		T.eq(Economy.upgradeShoe(broke, "strideClub").ok, false)
+	end)
+
+	T.it("equip and restring support custom rackets and enforce maxTension", function()
+		local CustomRacket = require("../src/shared/CustomRacket")
+		local cr = CustomRacket.create("custom_1", {
+			name = "Forge Lite",
+			spec = { weightClass = "5U", balance = "headLight", flex = "medium", shaftMm = 6.5, profile = "aero", maxTension = 27 },
+			colors = {
+				primary = { r = 28, g = 30, b = 38 },
+				accent = { r = 52, g = 211, b = 168 },
+				grip = { r = 242, g = 244, b = 248 },
+			},
+		}) :: CustomRacket.CustomRacket
+		local p = Economy.newProfile()
+		p.customRackets = { custom_1 = cr }
+		p.owned.custom_1 = true
+
+		local eq = Economy.equip(p, "custom_1", "main")
+		T.eq(eq.ok, true)
+		T.eq((eq.profile.bag.main :: Equipment.Strung).racket, "custom_1")
+		T.eq(Economy.restring(eq.profile, "main", "allcourt68", "high").ok, false) -- 29 > 27
+		local rs = Economy.restring(eq.profile, "main", "steelcore68", "low")
+		T.eq(rs.ok, true)
+		T.eq(Economy.validProfile(rs.profile), true)
+		T.eq(Economy.validSave(rs.profile), true)
+	end)
+
+	T.it("validProfile allows legacy nil shoe/custom fields and rejects invalid ones", function()
+		T.eq(ok(function(p) p.ownedShoes, p.equippedShoe, p.shoeLevels, p.customRackets = nil, nil, nil, nil end), true)
+		T.eq(ok(function(p) p.ownedShoes.bogus = true end), false)
+		T.eq(ok(function(p) p.ownedShoes.strideClub = false end), false)
+		T.eq(ok(function(p) p.equippedShoe = "strideClub" end), false) -- unowned
+		T.eq(ok(function(p) p.equippedShoe = "bogus" end), false)
+		T.eq(ok(function(p) p.shoeLevels.courtBasic = 0 end), false)
+		T.eq(ok(function(p) p.shoeLevels.courtBasic = 6 end), false)
+		T.eq(ok(function(p) p.shoeLevels.courtBasic = 2.5 end), false)
+		T.eq(ok(function(p) p.shoeLevels.strideClub = 1 end), false) -- unowned
+		T.eq(ok(function(p) p.owned.custom_99 = true end), false) -- missing from customRackets
+		local CustomRacket = require("../src/shared/CustomRacket")
+		local cr = CustomRacket.create("custom_1", {
+			name = "Test",
+			spec = { weightClass = "4U", balance = "even", flex = "medium", shaftMm = 6.8, profile = "hybrid", maxTension = 28 },
+			colors = {
+				primary = { r = 0, g = 0, b = 0 },
+				accent = { r = 255, g = 255, b = 255 },
+				grip = { r = 128, g = 128, b = 128 },
+			},
+		}) :: CustomRacket.CustomRacket
+		T.eq(ok(function(p) p.customRackets.custom_2 = cr end), false) -- key mismatch
+		T.eq(ok(function(p)
+			for i = 1, CustomRacket.MAX_CUSTOM_RACKETS + 1 do
+				local id = "custom_" .. i
+				p.customRackets[id] = CustomRacket.create(id, {
+					name = "R" .. i,
+					spec = cr.spec,
+					colors = cr.colors,
+				})
+				p.owned[id] = true
+			end
+		end), false)
+	end)
+end)

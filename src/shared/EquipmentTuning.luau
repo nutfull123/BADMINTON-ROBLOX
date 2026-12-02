@@ -47,12 +47,21 @@ export type Racket = {
 }
 export type StringSpec = { id: StringId, name: string, gauge: number, baseWear: number, restringCost: number, effects: Effects }
 export type Tension = { lbs: number, wearMult: number, effects: Effects }
+export type ShoeId = "courtBasic" | "strideClub" | "gripDash" | "aeroStep" | "phantomCourtPro" | "voltGlidePro"
+export type ShoeEffects = { speed: number, recovery: number, stamina: number, grip: number }
+export type Shoe = { id: ShoeId, name: string, role: string, baseEffects: ShoeEffects, perLevel: ShoeEffects, price: number?, robux: boolean }
 
 local function fx(power: number, control: number, sweetSpot: number, swing: number, touch: number): Effects
 	return table.freeze({ power = power, control = control, sweetSpot = sweetSpot, swing = swing, touch = touch })
 end
 
-local K = {}
+local function sfx(speed: number, recovery: number, stamina: number, grip: number): ShoeEffects
+	return table.freeze({ speed = speed, recovery = recovery, stamina = stamina, grip = grip })
+end
+
+local K = {
+	SHOE_STARTER = "courtBasic" :: ShoeId,
+}
 
 K.EFFECT_PCT_PER_POINT = 2
 K.EFFECT_CLAMP = 4 -- total points per key, racket + string + tension: +-4 points (+-8%)
@@ -265,6 +274,57 @@ K.STRINGS = table.freeze(stringMap)
 K.TENSIONS = table.freeze(tension)
 for _, t in tension do
 	table.freeze(t)
+end
+
+-- ---------- shoes ----------
+K.SHOE_KEYS = table.freeze({ "speed", "recovery", "stamina", "grip" })
+K.SHOE_MAX_LEVEL = 5
+K.SHOE_EFFECT_CLAMP = 5
+K.SHOE_UPGRADE_COSTS = table.freeze({ 100, 180, 280, 420 }) -- lv1->2, 2->3, 3->4, 4->5
+
+local function shoe(id: ShoeId, name: string, role: string, price: number?, robux: boolean, baseEffects: ShoeEffects, perLevel: ShoeEffects): Shoe
+	return table.freeze({
+		id = id,
+		name = name,
+		role = role,
+		baseEffects = baseEffects,
+		perLevel = perLevel,
+		price = price,
+		robux = robux,
+	})
+end
+
+local shoes: { Shoe } = {
+	shoe("courtBasic", "Court Basic", "Reliable starter indoor court shoe.", nil, false, sfx(0, 0, 0, 0), sfx(0.5, 0.5, 0.5, 0.5)),
+	shoe("strideClub", "Stride Club", "Light breathable mesh built for steady rallies.", 180, false, sfx(1, 0, 1, 0), sfx(0.5, 0.25, 0.5, 0.25)),
+	shoe("gripDash", "Grip Dash", "High-traction gum sole for sharp split steps and cuts.", 320, false, sfx(0, 1, 0, 2), sfx(0.25, 0.5, 0.25, 0.5)),
+	shoe("aeroStep", "Aero Step", "Featherweight racer for fast court coverage.", 450, false, sfx(2, 1, 0, 1), sfx(0.5, 0.5, 0.25, 0.5)),
+	shoe("phantomCourtPro", "Phantom Court Pro", "Pro carbon-plate court shoe with rapid recovery.", nil, true, sfx(2, 2, 1, 1), sfx(0.5, 0.5, 0.5, 0.5)),
+	shoe("voltGlidePro", "Volt Glide Pro", "Pro cushioned endurance runner built for long sets.", nil, true, sfx(2, 1, 2, 1), sfx(0.5, 0.5, 0.5, 0.5)),
+}
+
+local shoeMap: { [string]: Shoe } = {}
+local shoeOrder: { ShoeId } = {}
+for _, sh in shoes do
+	shoeMap[sh.id] = sh
+	table.insert(shoeOrder, sh.id)
+end
+K.SHOES = table.freeze(shoeMap)
+K.SHOE_ORDER = table.freeze(shoeOrder)
+
+function K.shoeEffectsAt(id: ShoeId, level: number): ShoeEffects
+	local sh = K.SHOES[id]
+	if sh == nil then
+		return sfx(0, 0, 0, 0)
+	end
+	local lv = math.clamp(math.floor(level), 1, K.SHOE_MAX_LEVEL)
+	local steps = lv - 1
+	local out = { speed = 0, recovery = 0, stamina = 0, grip = 0 }
+	for _, key: string in K.SHOE_KEYS do
+		local raw = (sh.baseEffects :: any)[key] + (sh.perLevel :: any)[key] * steps
+		;(out :: any)[key] = math.clamp(roundAway(raw), -K.SHOE_EFFECT_CLAMP, K.SHOE_EFFECT_CLAMP)
+	end
+	return table.freeze(out) :: ShoeEffects
 end
 
 return table.freeze(K)
