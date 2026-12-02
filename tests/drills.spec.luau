@@ -169,10 +169,12 @@ T.describe("tutorial state machine", function()
 		T.eq(t.target(), nil)
 	end)
 
-	T.it("every drill has a coach tip and a Thai instruction", function()
+	T.it("every drill has a coach tip, Thai instruction, and updated shot button keys", function()
 		for _, d in Drills.DRILLS do
 			T.truthy(#d.tip > 10 and #d.tip < 200, `{d.id} tip`)
 			T.truthy(#d.instruction > 0, `{d.id} instruction`)
+			T.eq(string.find(d.keys, "Alt", 1, true), nil, `{d.id} must not reference Alt`)
+			T.eq(string.find(d.keys, "LMB tap", 1, true), nil, `{d.id} must not reference LMB tap`)
 		end
 	end)
 end)

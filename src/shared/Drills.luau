@@ -165,9 +165,9 @@ Drills.DRILLS = {
 	drill({
 		id = "move",
 		title = "เคลื่อนที่ (Move)",
-		instruction = "เดินไปแตะจุดที่ทำเครื่องหมายไว้ด้วย WASD ให้ครบ 3 จุด",
+		instruction = "เดินไปแตะจุดที่ทำเครื่องหมายไว้ด้วย WASD หรือก้านโยกซ้าย ให้ครบ 3 จุด",
 		tip = "Stay light on your feet. Move early, then split-step so you can go either way.",
-		keys = "WASD",
+		keys = "WASD / Left Stick",
 		target = function(successes: number): Vec3?
 			return MOVE_SPOTS[successes + 1]
 		end,
@@ -177,12 +177,12 @@ Drills.DRILLS = {
 	}),
 	drill({
 		id = "basic",
-		title = "ตีพื้นฐาน (Basic)",
-		instruction = "คลิกซ้ายสั้นๆ ตีลูกพื้นฐานให้ลงคอร์ตฝั่งตรงข้าม: เล็งขวาตัว = ฟอร์แฮนด์, เล็งซ้ายตัว = แบ็คแฮนด์",
-		tip = "Forehand when the shuttle is on your racket side, backhand when it is on the other. The wrong side gives a weak shot.",
-		keys = "LMB tap",
+		title = "ตีไดร์ฟ (Drive)",
+		instruction = "กดปุ่ม Attack (คลิกซ้าย / RT) รับลูกต่ำเพื่อตีไดร์ฟ: ระบบเลือกฟอร์แฮนด์/แบ็คแฮนด์ตามข้างที่ลูกผ่านตัว",
+		tip = "Press Attack on a low shuttle for a drive; forehand or backhand is picked from which side it passes. Hold 0.25 s and release just before contact for perfect.",
+		keys = "Attack (LMB / RT)",
 		feedSpec = { shot = "drop", y = 2, z = -2, charge = 0.8 },
-		hint = hintOf("เล็งไปทางขวาตัว (ฟอร์แฮนด์)", "เล็งไปทางซ้ายตัว (แบ็คแฮนด์)", "ใช้ได้ทั้งสองข้าง"),
+		hint = hintOf("ขยับซ้ายนิดหน่อยให้ลูกผ่านขวาตัว (ฟอร์แฮนด์)", "ขยับขวานิดหน่อยให้ลูกผ่านซ้ายตัว (แบ็คแฮนด์)", "ใช้ได้ทั้งสองข้าง"),
 		passes = function(a: Attempt, successes: number): boolean
 			local want = wantsForehand(successes)
 			return a.hit ~= nil and a.hit.shot == "basic" and inFarCourt(a.landing) and (want == nil or a.basicSide == want)
@@ -191,9 +191,9 @@ Drills.DRILLS = {
 	drill({
 		id = "clear",
 		title = "ลูกเคลียร์ (Clear)",
-		instruction = "กด Shift ค้างแล้วปล่อย เพื่อตีลูกเคลียร์ให้ลอยลึกไปท้ายคอร์ตฝั่งตรงข้าม",
-		tip = "Hold the button a little longer for more power. Aim for the back two metres of their court.",
-		keys = "Shift",
+		instruction = "กดปุ่ม Lift (Shift / RB) ค้างแล้วปล่อยจังหวะลูกถึงไม้ เพื่อตีเคลียร์โด่งไปท้ายคอร์ตฝั่งตรงข้าม",
+		tip = "Hold Lift longer for deeper power, then release 0.04-0.20 s before contact for a perfect clear to the back two metres.",
+		keys = "Lift (Shift / RB)",
 		feedSpec = { shot = "clear", y = 1.9, z = -2.5, charge = 0.5 },
 		passes = function(a: Attempt): boolean
 			return a.hit ~= nil and a.hit.shot == "clear" and a.landing ~= nil and inFarCourt(a.landing) and depth(a.landing) >= COURT.halfLength - 2
@@ -202,9 +202,9 @@ Drills.DRILLS = {
 	drill({
 		id = "drop",
 		title = "ลูกหยอด (Drop)",
-		instruction = "คลิกขวาค้างแล้วปล่อย เพื่อตีลูกหยอดให้ตกลงใกล้เน็ตฝั่งตรงข้าม",
-		tip = "A drop is soft: a short charge, then let go. It should die just over the net.",
-		keys = "Right click",
+		instruction = "กดปุ่ม Soft (คลิกขวา / LT) ค้างสั้นๆ แล้วปล่อย เพื่อตีลูกหยอดให้ตกลงใกล้เน็ตฝั่งตรงข้าม",
+		tip = "Hold Soft briefly so the drop stays short; release in the perfect window just before contact for a tighter drop.",
+		keys = "Soft (RMB / LT)",
 		feedSpec = { shot = "clear", y = 1.9, z = -2, charge = 0.4 },
 		passes = function(a: Attempt): boolean
 			return a.hit ~= nil and a.hit.shot == "drop" and a.landing ~= nil and inFarCourt(a.landing) and depth(a.landing) <= 3.2
@@ -213,9 +213,9 @@ Drills.DRILLS = {
 	drill({
 		id = "smash",
 		title = "กระโดดตบ (Jump Smash)",
-		instruction = "กด Space ค้างแล้วปล่อยเพื่อกระโดด แล้วคลิกซ้ายค้างปล่อยเพื่อตบ",
-		tip = "Jump first, hit at the top. A smash from the ground is just a push.",
-		keys = "Space + Left click",
+		instruction = "กด Space / A ค้างแล้วปล่อยเพื่อกระโดด แล้วกดปุ่ม Attack (คลิกซ้าย / RT) ตบลูกเหนือศีรษะ",
+		tip = "Jump first, then meet the shuttle above your head with Attack. Release in the perfect window for extra speed.",
+		keys = "Jump + Attack (Space + LMB)",
 		feedSpec = { shot = "clear", y = 1.9, z = -1.5, charge = 0.2 },
 		passes = function(a: Attempt): boolean
 			return a.hit ~= nil and a.hit.shot == "smash" and a.airborne == true and inFarCourt(a.landing)
@@ -224,9 +224,9 @@ Drills.DRILLS = {
 	drill({
 		id = "net",
 		title = "ลูกหน้าเน็ต (Net Shot)",
-		instruction = "กด Alt เพื่อตีลูกหน้าเน็ต ให้ลูกลงในคอร์ตฝั่งตรงข้าม",
-		tip = "Reach forward and just kiss the shuttle over the tape. Gentle hands win the net.",
-		keys = "Alt",
+		instruction = "ขยับเข้าหน้าเน็ตแล้วกดปุ่ม Soft (คลิกขวา / LT) เมื่อลูกอยู่ต่ำกว่าแถบเน็ต ให้ลงฝั่งตรงข้าม",
+		tip = "Move inside the front service line and press Soft on a low shuttle below the tape for a tight net shot.",
+		keys = "Soft (RMB / LT)",
 		feedSpec = { shot = "drop", y = 1.8, z = -0.8, charge = 0 },
 		passes = function(a: Attempt): boolean
 			return a.hit ~= nil and a.hit.shot == "net" and inFarCourt(a.landing)
@@ -235,9 +235,9 @@ Drills.DRILLS = {
 	drill({
 		id = "dive",
 		title = "พุ่งรับและลุก (Dive & Get Up)",
-		instruction = "กด C เพื่อพุ่งรับ แล้วกด C รัว ๆ เพื่อลุกขึ้น",
+		instruction = "กดปุ่ม Dive (C / B) เพื่อพุ่งรับ แล้วกดรัว ๆ เพื่อลุกขึ้น",
 		tip = "Dive only for shuttles you cannot reach by running. Then mash the button to get back up fast.",
-		keys = "C (mash)",
+		keys = "Dive (C / B)",
 		feedSpec = { shot = "drop", y = 1.8, z = -1.5, charge = 0.3, flickX = -2.2 },
 		passes = function(a: Attempt): boolean
 			return a.dived == true and a.gotUp == true
@@ -246,10 +246,10 @@ Drills.DRILLS = {
 	drill({
 		id = "serve",
 		title = "เสิร์ฟ (Serve)",
-		instruction = "เสิร์ฟให้ลงกล่องทแยงมุม: คลิกขวา = เสิร์ฟสั้น, Shift = เสิร์ฟยาว",
-		tip = "Serve to the diagonal box. Short serves stay low over the net, long serves go deep to the back line.",
-		keys = "Right click / Shift",
-		hint = hintOf("เสิร์ฟสั้นก่อน (คลิกขวา)", "เสิร์ฟยาว (Shift)", "เสิร์ฟได้ทั้งสองแบบ"),
+		instruction = "เสิร์ฟให้ลงกล่องทแยงมุม: กดปล่อย Soft (คลิกขวา / LT) = เสิร์ฟสั้น, Lift (Shift / RB) = เสิร์ฟยาว",
+		tip = "Hold and release Soft for a low short serve or Lift for a deep long serve into the diagonal box.",
+		keys = "Soft / Lift (RMB / Shift)",
+		hint = hintOf("เสิร์ฟสั้นก่อน (กดปล่อย Soft / คลิกขวา)", "เสิร์ฟยาว (กดปล่อย Lift / Shift)", "เสิร์ฟสั้นหรือยาวก็ได้"),
 		passes = function(a: Attempt, successes: number): boolean
 			local shot: ShotType? = if a.hit then a.hit.shot else nil
 			local short, long = shot == "serveShort", shot == "serveLong"
