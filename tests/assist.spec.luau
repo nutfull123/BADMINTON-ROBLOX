@@ -150,6 +150,21 @@ T.describe("assist", function()
 		T.eq(n.racket.x, auto.x)
 		T.eq(n.racket.y, auto.y)
 	end)
+
+	T.it("intercept returns nil when shuttle moves away, and point + time when incoming", function()
+		local p = createPlayer(stats, "near", { x = 0, y = 0, z = 3.5 })
+		T.eq(Assist.intercept(p, { pos = incoming.pos, vel = { x = 0, y = 0, z = -10 } }), nil)
+		T.eq(Assist.intercept(p, { pos = incoming.pos, vel = { x = 0, y = 0, z = 0 } }), nil)
+		local ic = Assist.intercept(p, incoming)
+		T.truthy(ic ~= nil, "expected intercept for incoming shuttle")
+		local hit = ic :: Assist.Intercept
+		T.truthy(hit.time > 0, `expected positive time, got {hit.time}`)
+		T.near(hit.pos.z, p.pos.z - 0.5, 1e-4, "crosses near racket plane")
+		-- already at/past the racket plane: time is 0
+		local past = Assist.intercept(p, { pos = { x = 0, y = 1.5, z = p.pos.z - 0.4 }, vel = { x = 0, y = -1, z = 8 } })
+		T.truthy(past ~= nil)
+		T.eq((past :: Assist.Intercept).time, 0)
+	end)
 end)
 
 T.describe("racketFromAim", function()

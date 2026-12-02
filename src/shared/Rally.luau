@@ -55,6 +55,7 @@ export type RallyEquipment = {
 	shuttle: Equipment.Shuttle,
 	shoes: { near: { ShoeSlot? }?, far: { ShoeSlot? }? }?,
 	customRackets: Equipment.CustomMap?,
+	snapFloors: { near: { [number]: number }?, far: { [number]: number }? }?,
 }
 
 export type Rally = {
@@ -203,7 +204,14 @@ function Rally.startRally(
 				end
 			end
 		end
-		r.equipment = { bags = bags, shuttle = equipment.shuttle, shoes = shoesCopy, customRackets = equipment.customRackets }
+		local snapCopy: { near: { [number]: number }?, far: { [number]: number }? }? = nil
+		if equipment.snapFloors ~= nil then
+			snapCopy = {
+				near = if equipment.snapFloors.near ~= nil then table.clone(equipment.snapFloors.near) else nil,
+				far = if equipment.snapFloors.far ~= nil then table.clone(equipment.snapFloors.far) else nil,
+			}
+		end
+		r.equipment = { bags = bags, shuttle = equipment.shuttle, shoes = shoesCopy, customRackets = equipment.customRackets, snapFloors = snapCopy }
 		r.gear = gear
 	end
 	return r
@@ -219,7 +227,9 @@ local function wear(r: Rally, h: Hit)
 	local quality: Equipment.Quality = if h.perfect then "perfect" elseif h.weak then "weak" else "normal"
 	local bag = eq.bags[h.side][h.slot]
 	if bag ~= nil and bag.main ~= nil then
-		local res = Equipment.hit(bag.main, h.shot, h.charge, quality, Shots.random)
+		local sideFloors = if eq.snapFloors ~= nil then eq.snapFloors[h.side] else nil
+		local safeAbove = if sideFloors ~= nil then sideFloors[h.slot] else nil
+		local res = Equipment.hit(bag.main, h.shot, h.charge, quality, Shots.random, safeAbove)
 		bag.main = res.strung
 		if res.snapped then
 			gear[h.side][h.slot].repulsion = Equipment.repulsion(res.strung)
@@ -260,6 +270,7 @@ function Rally.nextEquipment(
 		shuttle = if fresh then Equipment.newShuttle() else eq.shuttle,
 		shoes = eq.shoes,
 		customRackets = eq.customRackets,
+		snapFloors = eq.snapFloors,
 	}
 end
 

@@ -120,29 +120,33 @@ function Equipment.wearFor(s: Strung, shot: HitShot, charge: number, quality: Qu
 end
 
 -- Chance this hit snaps the string, from the condition before the hit.
-function Equipment.snapChance(s: Strung, shot: HitShot, charge: number, quality: Quality): number
+-- Spec §7: only mishits (weak quality) can snap a string; safeAbove defaults to SNAP_SAFE_ABOVE (25),
+-- raised to 40 when a player mishit 3 times within 10 s.
+function Equipment.snapChance(s: Strung, _shot: HitShot, _charge: number, quality: Quality, safeAbove: number?): number
 	local c = s.condition
-	if c > Tuning.SNAP_SAFE_ABOVE then
+	local floor = safeAbove or Tuning.SNAP_SAFE_ABOVE
+	if c > floor then
 		return 0
 	end
 	if c <= 0 then
 		return 1
 	end
-	if not (quality == "weak" or (shot == "smash" and charge > Tuning.SNAP_SMASH_CHARGE)) then
+	if quality ~= "weak" then
 		return 0
 	end
-	-- 0 at condition 25 rising linearly to SNAP_MAX_CHANCE at condition 1
-	local t = math.min((Tuning.SNAP_SAFE_ABOVE - c) / (Tuning.SNAP_SAFE_ABOVE - 1), 1)
+	-- 0 at condition `floor` rising linearly to SNAP_MAX_CHANCE at condition 1
+	local denom = math.max(1, floor - 1)
+	local t = math.min((floor - c) / denom, 1)
 	return Tuning.SNAP_MAX_CHANCE * t
 end
 
 -- One swing: the string may snap (rolled before the wear), then loses condition. A broken string stays
 -- as it is. `charge` is 0..1 (only smashes use it).
-function Equipment.hit(s: Strung, shot: HitShot, charge: number, quality: Quality, rng: () -> number): HitResult
+function Equipment.hit(s: Strung, shot: HitShot, charge: number, quality: Quality, rng: () -> number, safeAbove: number?): HitResult
 	if s.broken then
 		return { strung = table.clone(s), snapped = false }
 	end
-	local snapped = rng() < Equipment.snapChance(s, shot, charge, quality)
+	local snapped = rng() < Equipment.snapChance(s, shot, charge, quality, safeAbove)
 	local out = table.clone(s)
 	out.condition = math.max(0, s.condition - Equipment.wearFor(s, shot, charge, quality))
 	out.broken = snapped

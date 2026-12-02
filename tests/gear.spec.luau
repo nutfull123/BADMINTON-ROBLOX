@@ -228,6 +228,31 @@ T.describe("equipment in a rally", function()
 		Shots.setRandom(Shots.defaultRandom)
 	end)
 
+	T.it("respects per-player snapFloors (40 on mishit streak) on weak hits in a rally", function()
+		Shots.setRandom(constant(0))
+		local eq = newEquipment()
+		local weakRacket = strung("courtline", "ironweave70", "medium")
+		weakRacket.condition = 35 -- safe under 25, vulnerable under 40
+		eq.bags.near[1] = { main = weakRacket }
+		eq.snapFloors = { near = { [1] = 40 } }
+		local out = Rally.runRally({
+			match = Rules.createMatch(Rules.FORMAT_3X15, "near"),
+			players = singles(),
+			equipment = eq,
+			maxSeconds = 1,
+			intent = function(side, _, r, t)
+				if side == "near" then
+					local i = scriptedServe(t, r.players.near[1])
+					i.grade = "mishit"
+					return i
+				end
+				return idle()
+			end,
+		})
+		T.eq(((out.rally.equipment :: Rally.RallyEquipment).bags.near[1].main :: Equipment.Strung).broken, true)
+		Shots.setRandom(Shots.defaultRandom)
+	end)
+
 	local function bots(): { near: Bot.Bot, far: Bot.Bot }
 		return { near = Bot.createBot("medium", seeded(2)), far = Bot.createBot("medium", seeded(3)) }
 	end

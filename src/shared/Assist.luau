@@ -16,6 +16,7 @@ local predictLanding, stepShuttle = Physics.predictLanding, Physics.stepShuttle
 local T = Tuning
 
 export type AssistMode = "easy" | "normal" | "pro" | "timing"
+export type Intercept = { pos: Vec3, time: number }
 
 local Assist = {}
 
@@ -66,8 +67,9 @@ local function incoming(p: PlayerState, s: ShuttleState): boolean
 	return sgnOf(p.side) * s.vel.z > T.ASSIST_INCOMING_SPEED
 end
 
--- Where the incoming shuttle crosses the racket plane (stepShuttle look-ahead), nil when nothing is coming.
-local function intercept(p: PlayerState, shuttle: ShuttleState): Vec3?
+-- Where the incoming shuttle crosses the racket plane (stepShuttle look-ahead) and predicted seconds until
+-- crossing, or nil when nothing is coming.
+function Assist.intercept(p: PlayerState, shuttle: ShuttleState): Intercept?
 	if not incoming(p, shuttle) then
 		return nil
 	end
@@ -77,7 +79,7 @@ local function intercept(p: PlayerState, shuttle: ShuttleState): Vec3?
 		return sgn * (planeZ - z)
 	end
 	if gap(shuttle.pos.z) <= 0 then
-		return shuttle.pos
+		return { pos = shuttle.pos, time = 0 }
 	end
 	local s = shuttle
 	local t = 0
@@ -85,21 +87,25 @@ local function intercept(p: PlayerState, shuttle: ShuttleState): Vec3?
 		local r = stepShuttle(s, T.ASSIST_LOOKAHEAD_STEP)
 		local state = r.state
 		if r.event.kind ~= "none" then
-			return state.pos -- shortcut: lands or hits the net first, aim at the end point
+			return { pos = state.pos, time = t + T.ASSIST_LOOKAHEAD_STEP } -- shortcut: lands or hits the net first
 		end
 		if gap(state.pos.z) <= 0 then
 			local f = gap(s.pos.z) / (gap(s.pos.z) - gap(state.pos.z))
 			return {
-				x = s.pos.x + (state.pos.x - s.pos.x) * f,
-				y = s.pos.y + (state.pos.y - s.pos.y) * f,
-				z = planeZ,
+				pos = {
+					x = s.pos.x + (state.pos.x - s.pos.x) * f,
+					y = s.pos.y + (state.pos.y - s.pos.y) * f,
+					z = planeZ,
+				},
+				time = t + f * T.ASSIST_LOOKAHEAD_STEP,
 			}
 		end
 		s = state
 		t += T.ASSIST_LOOKAHEAD_STEP
 	end
-	return s.pos
+	return { pos = s.pos, time = t }
 end
+local intercept = Assist.intercept
 
 -- On-screen racket aid: racket.x > 0 (own right for near, own right for far) is the forehand side. The target is
 -- the live shuttle while it travels toward this player (not a prediction), so it can be met anywhere in the air.
@@ -121,8 +127,8 @@ function Assist.aimView(p: PlayerState, shuttle: ShuttleState, assist: number): 
 end
 
 function Assist.autoRacket(p: PlayerState, shuttle: ShuttleState): { x: number, y: number }
-	local at = intercept(p, shuttle)
-	return if at then racketInputFor(p, at) else { x = 0, y = 0 }
+	local hit = intercept(p, shuttle)
+	return if hit then racketInputFor(p, hit.pos) else { x = 0, y = 0 }
 end
 
 function Assist.moveToward(p: PlayerState, target: Vec3, strength: number): { x: number, z: number }

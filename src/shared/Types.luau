@@ -70,6 +70,8 @@ export type Stats = {
 }
 
 export type ShotType = "basic" | "smash" | "drop" | "clear" | "net" | "serveShort" | "serveLong"
+export type ShotButton = "attack" | "soft" | "lift"
+export type TimingGrade = "perfect" | "normal" | "mishit"
 
 -- One frame of player intent. Produced by input for the human and by the bot.
 export type Intent = {
@@ -84,6 +86,7 @@ export type Intent = {
 	jumpRelease: boolean, -- jump released this frame
 	dive: boolean, -- dive pressed this frame (also mash to get up)
 	netShot: boolean, -- net shot pressed this frame
+	grade: TimingGrade?, -- server timing grade for human swings; nil for bots
 }
 
 export type PlayerAction = "idle" | "moving" | "charging" | "swinging" | "airborne" | "diving" | "down"
