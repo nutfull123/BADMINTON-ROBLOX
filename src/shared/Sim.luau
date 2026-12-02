@@ -18,6 +18,7 @@ type ShuttleState = Types.ShuttleState
 type Side = Types.Side
 type Slot = Types.Slot
 type Stats = Types.Stats
+type TimingGrade = Types.TimingGrade
 type Vec3 = Types.Vec3
 
 local COURT, predictLanding = Physics.COURT, Physics.predictLanding
@@ -87,6 +88,7 @@ export type Swing = {
 	basic: ("forehand" | "backhand")?,
 	lift: boolean, -- the one-chance lift from a dive
 	best: Contact?, -- closest approach inside the hit radius so far
+	grade: TimingGrade?, -- explicit timing grade from server for human swings; nil uses geometric sweet spot
 }
 
 -- Hidden bookkeeping carried on the player between frames. Optional so a plain PlayerState still works.
@@ -215,7 +217,14 @@ end
 local function makeHit(p: PlayerState, swing: Swing, c: Contact, doubles: boolean, gear: Types.Gear?): HitResult
 	local wrongSide = (swing.basic == "forehand" and c.rx < -T.WRONG_SIDE_DEADZONE)
 		or (swing.basic == "backhand" and c.rx > T.WRONG_SIDE_DEADZONE)
-	local perfect = not wrongSide and not swing.lift and c.d < T.SWEET_RADIUS * (if gear then 1 + gear.sweetSpot else 1)
+	local weak = wrongSide
+	local perfect: boolean
+	if swing.grade ~= nil then
+		weak = wrongSide or swing.grade == "mishit"
+		perfect = not weak and not swing.lift and swing.grade == "perfect"
+	else
+		perfect = not wrongSide and not swing.lift and c.d < T.SWEET_RADIUS * (if gear then 1 + gear.sweetSpot else 1)
+	end
 	local shot: ShotType = if swing.lift then "clear" else swing.shot
 	-- BWF Law 9.1.6: a serve must be struck with the whole shuttle below SERVE_MAX_CONTACT. The racket head is
 	-- clamped for a serve, but the contact is wherever the shuttle is inside the hit radius (larger with hit assist),
@@ -228,12 +237,12 @@ local function makeHit(p: PlayerState, swing: Swing, c: Contact, doubles: boolea
 		flick = c.flick,
 		charge = swing.charge,
 		perfect = perfect,
-		weak = wrongSide,
+		weak = weak,
 		stats = p.stats,
 		doubles = doubles,
 		gear = gear,
 	})
-	return { shot = shot, perfect = perfect, launch = launch, charge = swing.charge, weak = wrongSide }
+	return { shot = shot, perfect = perfect, launch = launch, charge = swing.charge, weak = weak }
 end
 
 function Sim.stepPlayer(
@@ -459,6 +468,7 @@ function Sim.stepPlayer(
 				best = nil,
 				charge = if diving then T.DIVE_LIFT_CHARGE elseif flat then 0 else chargeLevel(p, intent.chargeTime),
 				basic = if shot == "basic" and not diving then intent.basicSwing else nil,
+				grade = if diving then nil else intent.grade,
 			}
 			swing = started
 			if diving then

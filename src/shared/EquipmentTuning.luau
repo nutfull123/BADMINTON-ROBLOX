@@ -218,6 +218,7 @@ K.SMASH_CHARGE_WEAR = 0.8
 K.QUALITY_WEAR = table.freeze({ perfect = 1.0, normal = 1.0, weak = 3.0 }) :: { [string]: number }
 K.TENSION_DRIFT_LBS = 1.5 -- lost over the string's life, linear with lost condition
 K.SNAP_SAFE_ABOVE = 25 -- no snap while condition > 25
+K.SNAP_STREAK_SAFE_ABOVE = 40 -- raised snap floor after 3 mishits within 10 s
 K.SNAP_MAX_CHANCE = 0.02 -- per eligible hit at condition 1
 K.SNAP_SMASH_CHARGE = 0.5 -- smashes above this charge (and weak hits) can snap
 K.BROKEN_REPULSION = 0.4 -- repulsion multiplier of a broken string until the rally ends

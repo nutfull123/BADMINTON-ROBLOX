@@ -1,14 +1,17 @@
 --!strict
 -- Client-side 3D spatial audio for court impacts, racket swings, footsteps, shoe squeaks, and ambient walking.
 -- Decodes ReplicatedStorage.Remotes[Snapshot.REMOTE] directly so audio fires without waiting on Interp delay.
+local HapticService = game:GetService("HapticService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local SoundAssets = require(Shared:WaitForChild("SoundAssets")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
+local ControlState = require(script.Parent:WaitForChild("ControlState")) :: any
 
 type SoundSpec = {
 	id: string,
@@ -20,10 +23,29 @@ type SoundSpec = {
 
 local SCALE: number = Venue.SCALE
 local HIT_KIND = SoundAssets.HIT_KIND
+local GRADES = Snapshot.GRADES
 local SOUNDS = SoundAssets.SOUNDS
 
 local localPlayer = Players.LocalPlayer
 local localUserId = if localPlayer ~= nil then localPlayer.UserId else 0
+
+local function pulsePerfectHaptic()
+	if not UserInputService.TouchEnabled then
+		return
+	end
+	local inputType = Enum.UserInputType.Touch
+	local motor = Enum.VibrationMotor.Small
+	local okSup, supported = pcall(HapticService.IsMotorSupported, HapticService, inputType, motor)
+	if not okSup or not supported then
+		return
+	end
+	local ok = pcall(HapticService.SetMotor, HapticService, inputType, motor, 0.55)
+	if ok then
+		task.delay(0.06, function()
+			pcall(HapticService.SetMotor, HapticService, inputType, motor, 0)
+		end)
+	end
+end
 
 local HIT_SOUNDS: { [number]: SoundSpec } = {
 	[HIT_KIND.LIGHT] = SOUNDS.hitLight,
@@ -119,9 +141,22 @@ local function onSnapshot(payload: any)
 			lastHitSeq[courtId] = hitSeq
 		elseif hitSeq > 0 and hitSeq ~= prevHit then
 			lastHitSeq[courtId] = hitSeq
+			local hitPos = v3(court, snap.sx, snap.sy, snap.sz)
 			local hitKind = if type(snap.hitKind) == "number" then snap.hitKind else HIT_KIND.LIGHT
 			local spec = HIT_SOUNDS[hitKind] or SOUNDS.hitLight
-			playAt(v3(court, snap.sx, snap.sy, snap.sz), spec)
+			playAt(hitPos, spec)
+			local hitGrade = if type(snap.hitGrade) == "number" then snap.hitGrade else 0
+			if hitGrade == GRADES.perfect then
+				playAt(hitPos, SOUNDS.hitPerfect)
+				if courtId == ControlState.courtId then
+					pulsePerfectHaptic()
+				end
+			elseif hitGrade == GRADES.mishit then
+				playAt(hitPos, SOUNDS.hitMishit)
+			end
+			if courtId == ControlState.courtId and ControlState.last ~= nil and (os.clock() - ControlState.last.at) < 0.35 then
+				ControlState.last.grade = hitGrade
+			end
 		end
 	end
 

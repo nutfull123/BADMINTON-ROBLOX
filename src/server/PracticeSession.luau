@@ -8,13 +8,14 @@ local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Assist = require(Shared:WaitForChild("Assist")) :: any
 local Drills = require(Shared:WaitForChild("Drills")) :: any
 local Equipment = require(Shared:WaitForChild("Equipment")) :: any
 local MatchProtocol = require(Shared:WaitForChild("MatchProtocol")) :: any
 local Physics = require(Shared:WaitForChild("Physics")) :: any
 local Rally = require(Shared:WaitForChild("Rally")) :: any
+local ShotControl = require(Shared:WaitForChild("ShotControl")) :: any
 local Sim = require(Shared:WaitForChild("Sim")) :: any
+local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local Tuning = require(Shared:WaitForChild("Tuning")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
 local Avatar = require(script.Parent:WaitForChild("Avatar")) :: any
@@ -58,6 +59,20 @@ local function still(p: any, at: any): any -- a player put back at a spot with s
 	local q = Sim.recoverBetweenPoints(p, at)
 	q.staminaNow, q.fatigue = 1, 0
 	return q
+end
+
+local function pingSeconds(player: Player): number
+	local ok, v = pcall(player.GetNetworkPing, player)
+	return if ok and type(v) == "number" and v == v and v >= 0 then v else 0
+end
+
+local function gradeIdOf(perfect: boolean, weak: boolean): number
+	if perfect then
+		return Snapshot.GRADES.perfect
+	elseif weak then
+		return Snapshot.GRADES.mishit
+	end
+	return Snapshot.GRADES.normal
 end
 
 function PracticeSession.start(player: Player, profile: any, court: any): Session?
@@ -104,10 +119,13 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 	ring.Shape = Enum.PartType.Cylinder
 	ring.Transparency = 1
 
+	local practiceSweetSpot = 0
+	local rtt = pingSeconds(player)
 	do -- the practice racket never wears: the best intact racket of the bag
 		local bag: any = Equipment.endRally(table.clone((if profile then profile.bag else nil) or {}))
 		local customRackets: any = if profile then profile.customRackets else nil
 		local customDef = if bag.main and customRackets then customRackets[bag.main.racket] else nil
+		practiceSweetSpot = if bag.main ~= nil then Equipment.effectPct(Equipment.effects(bag.main, customRackets).sweetSpot) else 0
 		avatar.wear(if bag.main then bag.main.racket else nil, customDef)
 	end
 
@@ -136,7 +154,7 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 		return {
 			matchId = matchId,
 			court = court.court.id,
-			you = { side = "near", slot = 1, stats = near.stats },
+			you = { side = "near", slot = 1, stats = near.stats, sweetSpot = practiceSweetSpot },
 			score = { near = 0, far = 0 },
 			games = { near = 0, far = 0 },
 			server = "near",
@@ -178,6 +196,7 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 	end
 
 	local function startDrill()
+		queue.clear()
 		local d = tut.current()
 		near = still(near, START)
 		far = still(far, FEEDER)
@@ -204,6 +223,7 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 
 	-- the attempt is judged; `flying`: the shuttle is still in the air and the next feed waits for it to land
 	local function finishAttempt(p: any, flying: boolean)
+		queue.clear()
 		feedback, feedbackLeft = p.message, 1.4
 		attemptRecorded = true
 		if p.done then
@@ -236,7 +256,7 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 		end
 	end
 
-	local function advance(human: any)
+	local function advance(qs: any)
 		if stage == "complete" then
 			flyShuttle()
 			timer -= STEP
@@ -256,17 +276,16 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 			return
 		end
 
-		if human.basicSwing then
-			pendingBasic, pendingBasicLeft = human.basicSwing, 0.3
-		end
-		pendingBasicLeft = math.max(0, pendingBasicLeft - STEP)
-		if pendingBasicLeft == 0 then
-			pendingBasic = nil
-		end
 		local id: string = tut.current().id
+		local now = os.clock()
 
 		if stage == "move" then
-			near = Sim.stepPlayer(near, human, shuttle, STEP, ASSIST).player
+			local moveIntent = MatchProtocol.idleIntent()
+			moveIntent.move = { x = qs.move.x, z = qs.move.z }
+			moveIntent.jumpCharge = qs.jumpCharge
+			moveIntent.jumpRelease = qs.jumpRelease
+			moveIntent.dive = qs.dive
+			near = Sim.stepPlayer(near, moveIntent, shuttle, STEP, ASSIST).player
 			timer -= STEP
 			if target and math.sqrt((near.pos.x - target.x) ^ 2 + (near.pos.z - target.z) ^ 2) <= REACH_M then
 				local p = tut.recordAttempt({ reached = true })
@@ -284,9 +303,31 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 		end
 
 		if stage == "serve" then
-			local out = Sim.stepPlayer(near, Rally.aimServe(human, near), shuttle, STEP, ASSIST)
-			near = Rally.serveStance(out.player, near, "right", human)
+			local built = ShotControl.buildHumanStepIntent({
+				player = near,
+				shuttle = shuttle,
+				move = qs.move,
+				jumpCharge = qs.jumpCharge,
+				jumpRelease = qs.jumpRelease,
+				dive = qs.dive,
+				armed = qs.armed,
+				lastActiveAge = qs.lastActiveAge,
+				now = now,
+				rttSeconds = rtt,
+				sweetSpot = practiceSweetSpot,
+				assist = ASSIST,
+				stage = "serve",
+				isServer = true,
+				ranked = false,
+				allowAutoReturn = false,
+			})
+			if built.swung then
+				queue.consumeArmed()
+			end
+			local out = Sim.stepPlayer(near, Rally.aimServe(built.intent, near), shuttle, STEP, ASSIST)
+			near = Rally.serveStance(out.player, near, "right", built.intent)
 			if out.hit then
+				SnapshotSender.emitHitGrade(court.court.id, gradeIdOf(out.hit.perfect, out.hit.weak))
 				shuttle = out.hit.launch
 				finishAttempt(tut.recordAttempt({ hit = out.hit, landing = Physics.predictLanding(out.hit.launch), court = "right" }), true)
 			else
@@ -295,13 +336,42 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 			return
 		end
 
-		-- flight: the coach's shuttle is on its way and may be hit at any time. The dive drill stays manual, auto-move
-		-- would play it for the player.
-		local mine = if id == "dive" then human else Assist.applyAssist(human, near, shuttle, "normal")
+		-- flight: the coach's shuttle is on its way and may be hit at any time. No auto-return in practice
+		-- so drills require pressing the taught button (diving still auto-lifts in the dive drill).
+		local built = ShotControl.buildHumanStepIntent({
+			player = near,
+			shuttle = shuttle,
+			move = qs.move,
+			jumpCharge = qs.jumpCharge,
+			jumpRelease = qs.jumpRelease,
+			dive = qs.dive,
+			armed = qs.armed,
+			lastActiveAge = qs.lastActiveAge,
+			now = now,
+			rttSeconds = rtt,
+			sweetSpot = practiceSweetSpot,
+			assist = ASSIST,
+			stage = "rally",
+			isServer = false,
+			ranked = false,
+			allowAutoReturn = false,
+		})
+		if built.swung then
+			queue.consumeArmed()
+		end
+		local mine = built.intent
+		if mine.basicSwing then
+			pendingBasic, pendingBasicLeft = mine.basicSwing, 0.3
+		end
+		pendingBasicLeft = math.max(0, pendingBasicLeft - STEP)
+		if pendingBasicLeft == 0 then
+			pendingBasic = nil
+		end
 		local out = Sim.stepPlayer(near, mine, shuttle, STEP, ASSIST)
 		near = out.player
 		trackDive()
 		if out.hit and not attemptRecorded then
+			SnapshotSender.emitHitGrade(court.court.id, gradeIdOf(out.hit.perfect, out.hit.weak))
 			shuttle = out.hit.launch
 			if id ~= "dive" then
 				finishAttempt(tut.recordAttempt({
@@ -385,10 +455,11 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 			if not avatar.alive() then
 				return stop("gone")
 			end
+			rtt = pingSeconds(player)
 			acc = math.min(acc + dt, MAX_CATCHUP)
 			local first = true
 			while acc >= STEP and not session.finished do
-				advance(queue.get(first))
+				advance(queue.step(first))
 				first = false
 				acc -= STEP
 			end

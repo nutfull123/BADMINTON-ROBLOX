@@ -1,47 +1,43 @@
 --!strict
--- Match camera, two aim modes (ControlState). 'shoulder': over the player's shoulder, turned by the mouse (the look
--- MatchInput updates), the racket follows the screen centre. 'cursor' (and touch-only devices): fixed height, behind
--- and above the player's baseline, looking over the net, following the player sideways; the racket follows the
--- mouse cursor. Every frame it publishes the aim ray (ControlState.aimOrigin/aimDir, sim metres) MatchInput aims
--- the racket with. The default camera comes back when the match ends. Court: net on the plane z = 0 of the court's
--- own origin (Venue.court(view.court), the court centre in the world), the near end at +z, so the near player looks
--- toward -z and the far player toward +z.
+-- Match camera (Spec §11, §13): follow camera by default with zoom (wheel, pinch, D-pad), plus a first-person view
+-- (full zoom-in or F) that turns smoothly toward the shuttle without mouse look and hides your own body locally.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Protocol = require(Shared:WaitForChild("MatchProtocol")) :: any
-local Venue = require(Shared:WaitForChild("Venue")) :: any
 local Tuning = require(Shared:WaitForChild("Tuning")) :: any
-local ShoulderCam = require(Shared:WaitForChild("ShoulderCam")) :: any
+local Venue = require(Shared:WaitForChild("Venue")) :: any
 local ControlState = require(script.Parent:WaitForChild("ControlState")) :: any
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild(Protocol.REMOTES.state) :: RemoteEvent
 local endedRemote = remotes:WaitForChild(Protocol.REMOTES.ended) :: RemoteEvent
 
-local HEIGHT = 17 -- studs above the floor, fixed
-local BEHIND = 11 -- studs behind the player
-local MIN_Z, MAX_Z = 18, 34 -- the camera stays near the baseline however deep the player stands
-local LOOK_Z = 9 -- aim point on the opponent's half
-local FOV = 62
-local SHOULDER_FOV = 70
-local FEET_RATE = 14 -- shoulder camera: how fast it follows the feet (per second)
+local LOOK_Z = 9 -- aim point on the opponent's half in follow cam
+local FIRST_PERSON_FOV = 72
+local EYE_HEIGHT_FACTOR = 0.92
+local FP_TURN_RATE = 10
+local FEET_RATE = 14
 local SCALE: number = Venue.SCALE
-local X_RATE, Z_RATE = 5, 1.5 -- smoothing speeds per second: sideways follow, depth follow
+local X_RATE, Z_RATE = 5, 1.5
 
 local active = false
 local matchId = ""
 local endedId = ""
-local sign = 1 -- +1 near side (camera at +z), -1 far side
-local originX, originZ = 0, 0 -- centre of this match's court, in studs
-local camX, camZ = 0, MAX_Z
+local sign = 1 -- +1 near side (+z), -1 far side (-z)
+local originX, originZ = 0, 0
+local camX, camZ = 0, 26
 local conn: RBXScriptConnection? = nil
 local saved: { type: Enum.CameraType, subject: Instance?, fov: number }? = nil
-local bodyHeight = 1.75 -- m, from MatchView.you.stats
-local feet: Vector3? = nil -- smoothed, sim metres
+local bodyHeight = 1.78
+local feet: Vector3? = nil
+local fpDir: Vector3? = nil
+
+local function lerp(a: number, b: number, t: number): number
+	return a + (b - a) * t
+end
 
 local function playerPosition(): Vector3?
 	local char = player.Character
@@ -49,7 +45,6 @@ local function playerPosition(): Vector3?
 	return if root and root:IsA("BasePart") then root.Position else nil
 end
 
--- the player's feet in sim metres (court-relative), from the replicated character
 local function feetNow(): Vector3?
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -62,26 +57,22 @@ local function feetNow(): Vector3?
 	return Vector3.new((p.X - originX) / SCALE, math.max(0, y / SCALE), (p.Z - originZ) / SCALE)
 end
 
-local function toSim(world: Vector3): Vector3
-	return Vector3.new((world.X - originX) / SCALE, world.Y / SCALE, (world.Z - originZ) / SCALE)
-end
-
--- In the shoulder view your own body sits right under the crosshair: draw it see-through on this client only.
-local SEE_THROUGH = 0.6
-local function seeThrough(amount: number)
+-- Hides the player's own body locally in first-person (1) and restores it otherwise (0).
+local function setBodyHidden(hidden: boolean)
 	local char = player.Character
 	if char == nil then
 		return
 	end
+	local modifier = if hidden then 1 else 0
 	for _, d in char:GetDescendants() do
 		if d:IsA("BasePart") then
-			d.LocalTransparencyModifier = amount
+			d.LocalTransparencyModifier = modifier
 		end
 	end
 end
 
-local function shoulderPlace(camera: Camera, dt: number?)
-	seeThrough(SEE_THROUGH)
+local function firstPersonPlace(camera: Camera, dt: number?)
+	setBodyHidden(true)
 	local now = feetNow()
 	if now ~= nil then
 		feet = if feet == nil or dt == nil then now else feet:Lerp(now, 1 - math.exp(-FEET_RATE * dt))
@@ -89,30 +80,38 @@ local function shoulderPlace(camera: Camera, dt: number?)
 	if feet == nil then
 		return
 	end
-	local look = ControlState.look
-	local f = ShoulderCam.framing({ x = feet.X, y = feet.Y, z = feet.Z }, bodyHeight, look.yaw, look.pitch, sign)
-	local eye = Vector3.new(originX + f.pos.x * SCALE, f.pos.y * SCALE, originZ + f.pos.z * SCALE)
-	local dir = Vector3.new(f.dir.x, f.dir.y, f.dir.z)
-	camera.FieldOfView = SHOULDER_FOV
-	camera.CFrame = CFrame.lookAt(eye, eye + dir)
-	ControlState.aimOrigin, ControlState.aimDir = Vector3.new(f.pos.x, f.pos.y, f.pos.z), dir
+	local eye = Vector3.new(
+		originX + feet.X * SCALE,
+		(feet.Y + bodyHeight * EYE_HEIGHT_FACTOR) * SCALE,
+		originZ + feet.Z * SCALE
+	)
+	local target = ControlState.shuttleWorldPos
+		or Vector3.new(originX, Tuning.NET_TAPE_HEIGHT * SCALE, originZ - sign * 2 * SCALE)
+	local raw = target - eye
+	local wantDir = if raw.Magnitude > 1e-3 then raw.Unit else Vector3.new(0, 0, -sign)
+	if fpDir == nil or dt == nil then
+		fpDir = wantDir
+	else
+		fpDir = (fpDir :: Vector3):Lerp(wantDir, 1 - math.exp(-FP_TURN_RATE * dt)).Unit
+	end
+	camera.FieldOfView = FIRST_PERSON_FOV
+	camera.CFrame = CFrame.lookAt(eye, eye + (fpDir :: Vector3))
 end
 
-local function place(dt: number?, snap: boolean)
-	local camera = workspace.CurrentCamera
-	if camera == nil then
-		return
-	end
-	ControlState.feet = feetNow() -- MatchInput aims the racket from here
-	if ControlState.mode == "shoulder" and ControlState.aims() then
-		shoulderPlace(camera, if snap then nil else dt)
-		return
-	end
-	camera.FieldOfView = FOV
-	seeThrough(0)
+local function followPlace(camera: Camera, dt: number?, snap: boolean)
+	setBodyHidden(false)
+	fpDir = nil
+	local z = math.clamp(ControlState.zoom, 0.15, 1)
+	local t = (z - 0.15) / 0.85
+	local height = lerp(11.5, 24, t)
+	local behind = lerp(6.5, 16, t)
+	local minZ = lerp(11, 24, t)
+	local maxZ = lerp(24, 42, t)
+	camera.FieldOfView = lerp(56, 68, t)
+
 	local pos = playerPosition()
 	if pos ~= nil then
-		local targetZ = math.clamp(math.abs(pos.Z - originZ) + BEHIND, MIN_Z, MAX_Z)
+		local targetZ = math.clamp(math.abs(pos.Z - originZ) + behind, minZ, maxZ)
 		if snap or dt == nil then
 			camX, camZ = pos.X - originX, targetZ
 		else
@@ -121,12 +120,19 @@ local function place(dt: number?, snap: boolean)
 		end
 	end
 	local origin = Vector3.new(originX, 0, originZ)
-	local eye = origin + Vector3.new(camX, HEIGHT, sign * camZ)
+	local eye = origin + Vector3.new(camX, height, sign * camZ)
 	camera.CFrame = CFrame.lookAt(eye, origin + Vector3.new(camX * 0.6, 0, -sign * LOOK_Z))
-	if ControlState.aims() then -- cursor mode: the ray through the mouse cursor
-		local m = UserInputService:GetMouseLocation()
-		local ray = camera:ViewportPointToRay(m.X, m.Y)
-		ControlState.aimOrigin, ControlState.aimDir = toSim(ray.Origin), ray.Direction.Unit
+end
+
+local function place(dt: number?, snap: boolean)
+	local camera = workspace.CurrentCamera
+	if camera == nil then
+		return
+	end
+	if ControlState.firstPerson then
+		firstPersonPlace(camera, if snap then nil else dt)
+	else
+		followPlace(camera, dt, snap)
 	end
 end
 
@@ -135,8 +141,8 @@ local function stop()
 		return
 	end
 	active = false
-	ControlState.aimOrigin, ControlState.aimDir, ControlState.feet, feet = nil, nil, nil, nil
-	seeThrough(0)
+	feet, fpDir = nil, nil
+	setBodyHidden(false)
 	if conn ~= nil then
 		conn:Disconnect()
 		conn = nil
@@ -159,7 +165,6 @@ local function start()
 	active = true
 	saved = { type = camera.CameraType, subject = camera.CameraSubject, fov = camera.FieldOfView }
 	camera.CameraType = Enum.CameraType.Scriptable
-	camera.FieldOfView = FOV
 	place(nil, true)
 	conn = RunService.RenderStepped:Connect(function(dt: number)
 		place(dt, false)

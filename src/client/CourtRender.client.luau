@@ -8,12 +8,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Assist = require(Shared:WaitForChild("Assist")) :: any
 local Interp = require(Shared:WaitForChild("Interp")) :: any
+local ShotControl = require(Shared:WaitForChild("ShotControl")) :: any
 local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local SoundAssets = require(Shared:WaitForChild("SoundAssets")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
 local ControlState = require(script.Parent:WaitForChild("ControlState")) :: any
 
+local localPlayer = Players.LocalPlayer
 local SWING_KIND = SoundAssets.SWING_KIND
 
 local SCALE: number = Venue.SCALE
@@ -225,17 +228,133 @@ local function v3(court: any, x: number, y: number, z: number): Vector3
 	return Vector3.new(court.x + x * SCALE, y * SCALE, court.z + z * SCALE)
 end
 
-local function applyPose(court: any, pose: any)
+local SHUTTLE_COLOR_SMASH = Color3.fromRGB(255, 68, 68)
+local SHUTTLE_COLOR_DRIVE = Color3.fromRGB(245, 248, 255)
+local ringGui: BillboardGui? = nil
+local ringOuterStroke: UIStroke? = nil
+local ringInner: Frame? = nil
+local ringTicks: { Frame } = {}
+local ringTargetPart: BasePart? = nil
+
+local function ensureRing(part: BasePart)
+	if ringGui == nil then
+		local bg = Instance.new("BillboardGui")
+		bg.Name = "ShuttleAttackRing"
+		bg.AlwaysOnTop = true
+		bg.Size = UDim2.fromScale(1.6, 1.6)
+		bg.LightInfluence = 0
+		bg.Enabled = false
+
+		local outer = Instance.new("Frame")
+		outer.Name = "Outer"
+		outer.AnchorPoint = Vector2.new(0.5, 0.5)
+		outer.Position = UDim2.fromScale(0.5, 0.5)
+		outer.Size = UDim2.fromScale(0.84, 0.84)
+		outer.BackgroundTransparency = 1
+		outer.Parent = bg
+		local c1 = Instance.new("UICorner")
+		c1.CornerRadius = UDim.new(1, 0)
+		c1.Parent = outer
+		local s1 = Instance.new("UIStroke")
+		s1.Thickness = 3
+		s1.Color = SHUTTLE_COLOR_DRIVE
+		s1.Parent = outer
+
+		-- Inner circle and 4 cardinal ticks provide a non-color smash indicator (WCAG 1.4.1).
+		local inner = Instance.new("Frame")
+		inner.Name = "Inner"
+		inner.AnchorPoint = Vector2.new(0.5, 0.5)
+		inner.Position = UDim2.fromScale(0.5, 0.5)
+		inner.Size = UDim2.fromScale(0.56, 0.56)
+		inner.BackgroundTransparency = 1
+		inner.Visible = false
+		inner.Parent = bg
+		local c2 = Instance.new("UICorner")
+		c2.CornerRadius = UDim.new(1, 0)
+		c2.Parent = inner
+		local s2 = Instance.new("UIStroke")
+		s2.Thickness = 2
+		s2.Color = SHUTTLE_COLOR_SMASH
+		s2.Parent = inner
+
+		local tickPos: { Vector2 } = {
+			Vector2.new(0.5, 0.04),
+			Vector2.new(0.5, 0.96),
+			Vector2.new(0.04, 0.5),
+			Vector2.new(0.96, 0.5),
+		}
+		for _, tp in tickPos do
+			local tick = Instance.new("Frame")
+			tick.AnchorPoint = Vector2.new(0.5, 0.5)
+			tick.Position = UDim2.fromScale(tp.X, tp.Y)
+			tick.Size = UDim2.fromScale(0.12, 0.12)
+			tick.Rotation = 45
+			tick.BorderSizePixel = 0
+			tick.BackgroundColor3 = SHUTTLE_COLOR_SMASH
+			tick.Visible = false
+			tick.Parent = bg
+			table.insert(ringTicks, tick)
+		end
+
+		ringGui, ringOuterStroke, ringInner = bg, s1, inner
+	end
+	if ringTargetPart ~= part and ringGui ~= nil then
+		ringTargetPart = part
+		ringGui.Adornee = part
+		ringGui.Parent = part
+	end
+end
+
+local function updateShuttleRing(smash: boolean?)
+	local bg = ringGui
+	if bg == nil or ringOuterStroke == nil or ringInner == nil then
+		return
+	end
+	if smash == nil then
+		bg.Enabled = false
+		return
+	end
+	bg.Enabled = true
+	if smash then
+		bg.Size = UDim2.fromScale(2.3, 2.3)
+		ringOuterStroke.Color = SHUTTLE_COLOR_SMASH
+		ringOuterStroke.Thickness = 3.5
+		ringInner.Visible = true
+		for _, t in ringTicks do
+			t.Visible = true
+		end
+	else
+		bg.Size = UDim2.fromScale(1.45, 1.45)
+		ringOuterStroke.Color = SHUTTLE_COLOR_DRIVE
+		ringOuterStroke.Thickness = 2
+		ringInner.Visible = false
+		for _, t in ringTicks do
+			t.Visible = false
+		end
+	end
+end
+
+local function applyPose(court: any, pose: any, latestSnap: any)
 	local courtId: number = pose.court
+	local isLocalCourt = ControlState.courtId == courtId
+	local localShuttlePart: BasePart? = nil
 
 	-- 1. Shuttle part tagged Snapshot.TAG_SHUTTLE for this court
 	if pose.shuttleVisible then
 		local shuttlePos = v3(court, pose.sx, pose.sy, pose.sz)
+		if isLocalCourt then
+			ControlState.shuttleWorldPos = shuttlePos
+		end
 		for part in shuttles do
 			if part.Parent ~= nil and part:GetAttribute("Court") == courtId then
 				part.CFrame = CFrame.new(shuttlePos) * part.CFrame.Rotation -- keep the mesh upright (set by CourtView)
+				if isLocalCourt then
+					localShuttlePart = part
+				end
 			end
 		end
+	elseif isLocalCourt then
+		ControlState.shuttleWorldPos = nil
 	end
 
 	-- 2. Bot actor parts tagged Snapshot.TAG_ACTOR by Court / Index / Kind
@@ -263,6 +382,7 @@ local function applyPose(court: any, pose: any)
 	end
 
 	-- 3. Human players' HumanoidRootPart for any non-zero UserId in the snapshot
+	local localPose: any = nil
 	for idx, p in pose.players do
 		if p.userId ~= 0 then
 			local plr = Players:GetPlayerByUserId(p.userId)
@@ -276,10 +396,69 @@ local function applyPose(court: any, pose: any)
 					* CFrame.Angles(0, yaw, 0)
 				checkSwing(courtId, idx, char, p)
 				aimAt(char, v3(court, p.rx, p.ry, p.rz))
-				if plr == Players.LocalPlayer then -- the power bar's stamina cap
+				if plr == localPlayer then -- the power bar's stamina cap and incoming prediction
 					ControlState.stamina, ControlState.fatigue = p.stamina or 1, p.fatigue or 0
+					ControlState.playerPos = { x = p.x, y = p.y, z = p.z }
+					ControlState.racketHead = { x = p.rx, y = p.ry, z = p.rz }
+					if type(p.swingSeq) == "number" and p.swingSeq > 0 then
+						ControlState.localSwingSeq = p.swingSeq
+					end
+					localPose = p
 				end
 			end
+		end
+	end
+
+	-- 4. Local incoming shuttle prediction & accessible attack ring (smash vs drive + 0.1 m hysteresis)
+	if isLocalCourt then
+		if
+			localPose ~= nil
+			and ControlState.stats ~= nil
+			and not ControlState.serving
+			and pose.shuttleVisible
+			and latestSnap ~= nil
+			and localShuttlePart ~= nil
+		then
+			local me = {
+				side = ControlState.side,
+				slot = 1,
+				stats = ControlState.stats,
+				pos = { x = localPose.x, y = localPose.y, z = localPose.z },
+				vel = { x = 0, y = 0, z = 0 },
+				facing = localPose.facing,
+				racketHead = { x = localPose.rx, y = localPose.ry, z = localPose.rz },
+				action = "idle",
+				staminaNow = localPose.stamina or 1,
+				fatigue = localPose.fatigue or 0,
+				getUpPressesLeft = 0,
+			}
+			local shuttleState = {
+				pos = { x = pose.sx, y = pose.sy, z = pose.sz },
+				vel = { x = latestSnap.vx, y = latestSnap.vy, z = latestSnap.vz },
+				drag = latestSnap.drag,
+			}
+			local ic = Assist.intercept(me, shuttleState)
+			if ic ~= nil then
+				ControlState.timeToContact = ic.time
+				ControlState.interceptPos = ic.pos
+				local res = ShotControl.resolveShot("attack", me, ic.pos, false, ControlState.wasSmash)
+				ControlState.wasSmash = res.wasSmash
+				ControlState.incomingAttackSmash = res.shot == "smash"
+				ensureRing(localShuttlePart)
+				updateShuttleRing(ControlState.incomingAttackSmash)
+			else
+				ControlState.timeToContact = nil
+				ControlState.interceptPos = nil
+				ControlState.wasSmash = nil
+				ControlState.incomingAttackSmash = nil
+				updateShuttleRing(nil)
+			end
+		else
+			ControlState.timeToContact = nil
+			ControlState.interceptPos = nil
+			ControlState.wasSmash = nil
+			ControlState.incomingAttackSmash = nil
+			updateShuttleRing(nil)
 		end
 	end
 end
@@ -347,8 +526,13 @@ RunService.RenderStepped:Connect(function()
 		if pose ~= nil then
 			local court = Venue.court(courtId)
 			if court ~= nil then
-				applyPose(court, pose)
+				local latestSnap = buf.snaps[#buf.snaps]
+				applyPose(court, pose, latestSnap)
 			end
+		elseif ControlState.courtId == courtId then
+			ControlState.timeToContact = nil
+			ControlState.incomingAttackSmash = nil
+			updateShuttleRing(nil)
 		end
 	end
 end)

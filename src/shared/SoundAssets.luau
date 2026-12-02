@@ -47,6 +47,8 @@ SoundAssets.SOUNDS = table.freeze({
 	shoeSqueak = spec("rbxasset://sounds/action_footsteps_plastic.mp3", 0.32, 2.60, 0.12, 65),
 	swingWhoosh = spec("rbxasset://sounds/action_jump.mp3", 0.35, 1.50, 0.12, 70),
 	stringSnap = spec("rbxasset://sounds/volume_slider.ogg", 0.85, 2.00, 0.05, 90),
+	hitPerfect = spec("rbxasset://sounds/volume_slider.ogg", 0.72, 1.85, 0.03, 110),
+	hitMishit = spec("rbxasset://sounds/action_jump_land.mp3", 0.65, 0.62, 0.06, 95),
 })
 
 return SoundAssets

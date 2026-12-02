@@ -11,8 +11,8 @@ type ShuttleState = Types.ShuttleState
 type Stats = Types.Stats
 type Vec3 = Types.Vec3
 
-local aimReach, aimView, applyAssist, autoRacket, moveToward, racketFromAim, racketInputFor, reachCentre =
-	Assist.aimReach, Assist.aimView, Assist.applyAssist, Assist.autoRacket, Assist.moveToward, Assist.racketFromAim, Assist.racketInputFor, Assist.reachCentre
+local applyAssist, autoRacket, moveToward, racketInputFor =
+	Assist.applyAssist, Assist.autoRacket, Assist.moveToward, Assist.racketInputFor
 local createPlayer, racketHeadFor, stepPlayer = Sim.createPlayer, Sim.racketHeadFor, Sim.stepPlayer
 local predictLanding, stepShuttle = Physics.predictLanding, Physics.stepShuttle
 
@@ -61,30 +61,6 @@ local function landingOf(s: ShuttleState): Vec3
 end
 -- a clear coming from the far end, landing in the near half
 local incoming: ShuttleState = { pos = { x = 0.5, y = 2.6, z = -2 }, vel = { x = 0.5, y = 4, z = 14 } }
-
-T.describe("aimView", function()
-	T.it("reports forehand/backhand from the racket side, for both players", function()
-		for _, side in { "near", "far" } do
-			local p = createPlayer(stats, side :: Types.Side, { x = 0, y = 0, z = if side == "near" then 3.5 else -3.5 })
-			T.eq(aimView(merge(p, { racketHead = racketHeadFor(p, 0.8, 0, false, false) }), incoming, 0).side, "forehand")
-			T.eq(aimView(merge(p, { racketHead = racketHeadFor(p, -0.8, 0, false, false) }), incoming, 0).side, "backhand")
-		end
-	end)
-
-	T.it("marks the live shuttle while it heads toward the player, and onTarget when the racket can reach it now", function()
-		local p = createPlayer(stats, "near", { x = 0, y = 0, z = 3.5 })
-		local away = aimView(p, { pos = incoming.pos, vel = merge(incoming.vel, { z = -14 }) }, 0.7) -- the player's own shot leaving
-		T.eq(away.target, nil)
-		T.eq(away.onTarget, false)
-		T.eq(aimView(p, { pos = incoming.pos, vel = { x = 0, y = 0, z = 0 } }, 0.7).target, nil, "held for a serve")
-		T.eq(aimView(p, incoming, 0.7).target, incoming.pos, "where the shuttle is right now")
-		T.eq(aimView(p, incoming, 0.7).onTarget, false, "still across the net")
-		local atRacket: ShuttleState = { pos = merge(p.racketHead, { y = p.racketHead.y + 0.2 }), vel = { x = 0, y = -2, z = 3 } }
-		T.eq(aimView(p, atRacket, 0).onTarget, true)
-		local offRacket: ShuttleState = { pos = merge(atRacket.pos, { x = atRacket.pos.x + 1.5 }), vel = atRacket.vel }
-		T.eq(aimView(p, offRacket, 0).onTarget, false)
-	end)
-end)
 
 T.describe("assist", function()
 	T.it("racketInputFor round-trips to within 5 cm for reachable targets", function()
@@ -150,38 +126,19 @@ T.describe("assist", function()
 		T.eq(n.racket.x, auto.x)
 		T.eq(n.racket.y, auto.y)
 	end)
-end)
 
-T.describe("racketFromAim", function()
-	local p = createPlayer(stats, "near", { x = 0, y = 0, z = 3.5 })
-	local c = reachCentre(p)
-	local down = { x = 0, y = 0, z = -1 }
-
-	T.it("a ray whose closest point is inside reach gives racketInputFor at that point", function()
-		local point = { x = 0.5, y = c.y + 0.4, z = c.z } -- ray runs along -z through this point
-		local r = racketFromAim(p, { x = 0.5, y = c.y + 0.4, z = 6 }, down)
-		local expected = racketInputFor(p, point)
-		T.eq(r.x, expected.x)
-		T.eq(r.y, expected.y)
-	end)
-
-	T.it("aiming right gives x > 0, left x < 0, up y > 0, down y < 0 for a near-side player", function()
-		T.truthy(racketFromAim(p, { x = 0.7, y = c.y, z = 6 }, down).x > 0, "right")
-		T.truthy(racketFromAim(p, { x = -0.7, y = c.y, z = 6 }, down).x < 0, "left")
-		T.truthy(racketFromAim(p, { x = 0, y = c.y + 0.7, z = 6 }, down).y > 0, "up")
-		T.truthy(racketFromAim(p, { x = 0, y = c.y - 0.7, z = 6 }, down).y < 0, "down")
-	end)
-
-	T.it("a far-away aim is pulled back to the reach distance", function()
-		local r = racketFromAim(p, { x = 10, y = c.y, z = 6 }, down)
-		local expected = racketInputFor(p, { x = c.x + aimReach(p), y = c.y, z = c.z })
-		T.eq(r.x, expected.x)
-		T.eq(r.y, expected.y)
-	end)
-
-	T.it("works for the far side too (own right = world -x)", function()
-		local f = createPlayer(stats, "far", { x = 0, y = 0, z = -3.5 })
-		local fc = reachCentre(f)
-		T.truthy(racketFromAim(f, { x = -0.7, y = fc.y, z = -6 }, { x = 0, y = 0, z = 1 }).x > 0, "far right")
+	T.it("intercept returns nil when shuttle moves away, and point + time when incoming", function()
+		local p = createPlayer(stats, "near", { x = 0, y = 0, z = 3.5 })
+		T.eq(Assist.intercept(p, { pos = incoming.pos, vel = { x = 0, y = 0, z = -10 } }), nil)
+		T.eq(Assist.intercept(p, { pos = incoming.pos, vel = { x = 0, y = 0, z = 0 } }), nil)
+		local ic = Assist.intercept(p, incoming)
+		T.truthy(ic ~= nil, "expected intercept for incoming shuttle")
+		local hit = ic :: Assist.Intercept
+		T.truthy(hit.time > 0, `expected positive time, got {hit.time}`)
+		T.near(hit.pos.z, p.pos.z - 0.5, 1e-4, "crosses near racket plane")
+		-- already at/past the racket plane: time is 0
+		local past = Assist.intercept(p, { pos = { x = 0, y = 1.5, z = p.pos.z - 0.4 }, vel = { x = 0, y = -1, z = 8 } })
+		T.truthy(past ~= nil)
+		T.eq((past :: Assist.Intercept).time, 0)
 	end)
 end)

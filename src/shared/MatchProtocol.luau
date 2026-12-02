@@ -2,9 +2,12 @@
 -- Lead contract between the match server (src/server/Match*) and the match client (src/client/Match*).
 -- Remote names, message shapes, and the server's check of client intents (a trust boundary).
 local Officials = require("./Officials")
+local ShotControl = require("./ShotControl")
+local Tuning = require("./Tuning")
 local Types = require("./Types")
 
 type Intent = Types.Intent
+type ShotButton = Types.ShotButton
 type ShotType = Types.ShotType
 type Side = Types.Side
 
@@ -44,7 +47,7 @@ export type Drill = {
 export type MatchView = {
 	matchId: string,
 	court: number?, -- Venue court id the match is on (the camera centres on it)
-	you: { side: Side, slot: number, stats: Types.Stats? }, -- stats: your body (height) for aiming from the camera
+	you: { side: Side, slot: number, stats: Types.Stats?, sweetSpot: number? }, -- stats: body height, sweetSpot: racket timing window widening
 	score: { near: number, far: number },
 	games: { near: number, far: number },
 	server: Side,
@@ -80,21 +83,49 @@ export type MatchResult = {
 -- only, skip the current drill.
 export type Request = { kind: "newShuttle" } | { kind: "leave" } | { kind: "challenge" } | { kind: "skip" }
 
-local SHOTS: { [string]: true } = {
-	basic = true,
-	smash = true,
-	drop = true,
-	clear = true,
-	net = true,
-	serveShort = true,
-	serveLong = true,
+local BUTTONS: { [string]: true } = {
+	attack = true,
+	soft = true,
+	lift = true,
 }
 
-local function num(v: any, lo: number, hi: number): number?
+export type ControlInput = {
+	move: { x: number, z: number },
+	held: ShotButton?,
+	pressed: ShotButton?,
+	released: boolean,
+	jumpCharge: number,
+	jumpRelease: boolean,
+	dive: boolean,
+}
+
+export type QueueStep = {
+	move: { x: number, z: number },
+	jumpCharge: number,
+	jumpRelease: boolean,
+	dive: boolean,
+	armed: ShotControl.ArmedState,
+	lastActiveAge: number,
+}
+
+local function finiteNum(v: any): number?
 	if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then
 		return nil
 	end
-	return math.clamp(v, lo, hi)
+	return v
+end
+
+local function num(v: any, lo: number, hi: number): number?
+	local n = finiteNum(v)
+	return if n ~= nil then math.clamp(n, lo, hi) else nil
+end
+
+local function exactNum(v: any, lo: number, hi: number): number?
+	local n = finiteNum(v)
+	if n == nil or n < lo or n > hi then
+		return nil
+	end
+	return n
 end
 
 local function pair(v: any, keyA: string, keyB: string, lo: number, hi: number): { [string]: number }?
@@ -108,62 +139,59 @@ local function pair(v: any, keyA: string, keyB: string, lo: number, hi: number):
 	return { [keyA] = a, [keyB] = b }
 end
 
-local function shot(v: any): (boolean, ShotType?)
+local function button(v: any): (boolean, ShotButton?)
 	if v == nil then
 		return true, nil
 	end
-	if type(v) == "string" and SHOTS[v] then
-		return true, v :: ShotType
+	if type(v) == "string" and BUTTONS[v] then
+		return true, v :: ShotButton
 	end
 	return false, nil
 end
 
--- Rebuilds an Intent from untrusted client data: every field typed and clamped, unknown fields dropped.
--- Returns nil when the shape is wrong, so the server keeps the player's previous (or idle) intent.
-function MatchProtocol.sanitizeIntent(raw: any): Intent?
+-- Rebuilds a ControlInput from untrusted client data: every field typed and bounded, unknown fields dropped.
+-- Returns nil when the shape, types, range, or button names are invalid.
+function MatchProtocol.sanitizeInput(raw: any): ControlInput?
 	if type(raw) ~= "table" then
 		return nil
 	end
 	local move = pair(raw.move, "x", "z", -1, 1)
-	local racket = pair(raw.racket, "x", "y", -1, 1)
-	local racketVel = pair(raw.racketVel, "x", "y", -50, 50)
-	local okC, charging = shot(raw.charging)
-	local okR, release = shot(raw.release)
-	local chargeTime = num(raw.chargeTime, 0, MatchProtocol.MAX_CHARGE_SECONDS)
-	local jumpCharge = num(raw.jumpCharge, 0, MatchProtocol.MAX_JUMP_SECONDS)
-	local basic = raw.basicSwing
-	if basic ~= nil and basic ~= "forehand" and basic ~= "backhand" then
-		return nil
-	end
+	local okHeld, held = button(raw.held)
+	local okPressed, pressed = button(raw.pressed)
+	local jumpCharge = exactNum(raw.jumpCharge, 0, MatchProtocol.MAX_JUMP_SECONDS)
 	if
 		move == nil
-		or racket == nil
-		or racketVel == nil
-		or not okC
-		or not okR
-		or chargeTime == nil
+		or not okHeld
+		or not okPressed
+		or type(raw.released) ~= "boolean"
 		or jumpCharge == nil
 		or type(raw.jumpRelease) ~= "boolean"
 		or type(raw.dive) ~= "boolean"
-		or type(raw.netShot) ~= "boolean"
 	then
 		return nil
 	end
-	-- every field below was checked above; the cast only narrows the analyzer's widened string unions
 	local out: any = {
 		move = { x = move.x, z = move.z },
-		racket = { x = racket.x, y = racket.y },
-		racketVel = { x = racketVel.x, y = racketVel.y },
-		charging = charging,
-		chargeTime = chargeTime,
-		release = release,
-		basicSwing = basic,
+		held = held,
+		pressed = pressed,
+		released = raw.released,
 		jumpCharge = jumpCharge,
 		jumpRelease = raw.jumpRelease,
 		dive = raw.dive,
-		netShot = raw.netShot,
 	}
-	return out :: Intent
+	return out :: ControlInput
+end
+
+function MatchProtocol.idleInput(): ControlInput
+	return {
+		move = { x = 0, z = 0 },
+		held = nil,
+		pressed = nil,
+		released = false,
+		jumpCharge = 0,
+		jumpRelease = false,
+		dive = false,
+	}
 end
 
 function MatchProtocol.idleIntent(): Intent
@@ -179,61 +207,109 @@ function MatchProtocol.idleIntent(): Intent
 		jumpRelease = false,
 		dive = false,
 		netShot = false,
+		grade = nil,
 	}
 end
 
-local function dropEdges(i: Intent): Intent
-	local c = table.clone(i)
-	c.release, c.basicSwing, c.jumpRelease, c.dive, c.netShot = nil, nil, false, false, false
-	return c
-end
-
-local function hasEdges(i: Intent): boolean
-	return i.release ~= nil or i.basicSwing ~= nil or i.jumpRelease or i.dive or i.netShot
-end
-
 export type InputQueue = {
-	feed: (seq: any, raw: any) -> (), -- untrusted client message: stale seq or a bad shape is ignored
-	get: (first: boolean) -> Intent, -- the intent for one simulation step; `first` of this frame's steps consumes the edge presses
-	clear: () -> (), -- drop pending edge presses (a press from a pause must not act at once)
+	feed: (seq: any, raw: any) -> (), -- untrusted client message: stale seq or invalid shape is ignored
+	step: (first: boolean) -> QueueStep, -- state for one simulation step; `first` consumes jumpRelease/dive edges
+	armed: () -> ShotControl.ArmedState,
+	consumeArmed: () -> (),
+	clear: () -> (), -- drop pending edges and armed state between rallies/drills
 }
 
--- One player's input between frames and simulation steps. Edge presses (release, basic swing, jump release, dive, net
--- shot) act in the first step after they arrive and are not repeated; a held intent goes stale after IDLE_AFTER.
+-- Server-side queue for one human player. Stamps press, shot switch, and release arrival times from `clock()`
+-- so the client cannot forge timing or charge durations, and recovers missed edges from `held` transitions.
 function MatchProtocol.newInputQueue(clock: (() -> number)?): InputQueue
 	local now = clock or os.clock
-	local intent: Intent = MatchProtocol.idleIntent()
-	local edgesPending = false
-	local lastSeq, lastInput = -math.huge, now()
+	local initTime = now()
+	local current: ControlInput = MatchProtocol.idleInput()
+	local armedState = ShotControl.newArmed()
+	local prevHeld: ShotButton? = nil
+	local pendingJumpRelease = false
+	local pendingDive = false
+	local lastSeq = -math.huge
+	local lastInputAt = initTime
+	local lastActiveAt = initTime
+
 	return {
 		feed = function(seq: any, raw: any)
 			if type(seq) ~= "number" or seq ~= seq or seq <= lastSeq then
 				return
 			end
-			local new = MatchProtocol.sanitizeIntent(raw)
+			local new = MatchProtocol.sanitizeInput(raw)
 			if new == nil then
 				return
 			end
-			lastSeq, lastInput = seq, now()
-			if edgesPending then -- keep presses that arrived since the last simulation step
-				new.release = new.release or intent.release
-				new.basicSwing = new.basicSwing or intent.basicSwing
-				new.jumpRelease = new.jumpRelease or intent.jumpRelease
-				new.dive = new.dive or intent.dive
-				new.netShot = new.netShot or intent.netShot
+			local t = now()
+			lastSeq, lastInputAt = seq, t
+
+			if
+				math.abs(new.move.x) >= Tuning.MOVE_DEADZONE
+				or math.abs(new.move.z) >= Tuning.MOVE_DEADZONE
+				or new.held ~= nil
+				or new.pressed ~= nil
+				or new.released
+				or new.jumpCharge > 0
+				or new.jumpRelease
+				or new.dive
+			then
+				lastActiveAt = t
 			end
-			intent, edgesPending = new, hasEdges(new)
+
+			if new.pressed ~= nil then
+				ShotControl.press(armedState, new.pressed, t)
+				if new.released and new.held == nil then
+					ShotControl.release(armedState, t)
+				end
+			elseif new.held ~= nil and (new.held ~= prevHeld or armedState.button == nil) then
+				ShotControl.press(armedState, new.held, t)
+			elseif new.released or (new.held == nil and prevHeld ~= nil) then
+				ShotControl.release(armedState, t)
+			end
+
+			prevHeld = new.held
+			pendingJumpRelease = pendingJumpRelease or new.jumpRelease
+			pendingDive = pendingDive or new.dive
+			current = new
 		end,
-		get = function(first: boolean): Intent
-			local cur = if now() - lastInput > MatchProtocol.IDLE_AFTER then MatchProtocol.idleIntent() else intent
+		step = function(first: boolean): QueueStep
+			local t = now()
+			local stale = (t - lastInputAt) > MatchProtocol.IDLE_AFTER
+			local move = if stale then { x = 0, z = 0 } else { x = current.move.x, z = current.move.z }
+			local jumpCharge = if stale then 0 else current.jumpCharge
+			local jr = if stale then false else pendingJumpRelease
+			local dv = if stale then false else pendingDive
 			if first then
-				intent, edgesPending = dropEdges(intent), false
-				return cur
+				pendingJumpRelease = false
+				pendingDive = false
 			end
-			return dropEdges(cur)
+			return {
+				move = move,
+				jumpCharge = jumpCharge,
+				jumpRelease = jr,
+				dive = dv,
+				armed = armedState,
+				lastActiveAge = math.max(0, t - lastActiveAt),
+			}
+		end,
+		armed = function(): ShotControl.ArmedState
+			return armedState
+		end,
+		consumeArmed = function()
+			ShotControl.clearArmed(armedState, true)
 		end,
 		clear = function()
-			intent, edgesPending = dropEdges(intent), false
+			pendingJumpRelease = false
+			pendingDive = false
+			prevHeld = nil
+			current.held = nil
+			current.pressed = nil
+			current.released = false
+			current.jumpRelease = false
+			current.dive = false
+			ShotControl.clearArmed(armedState, false)
 		end,
 	}
 end

@@ -10,7 +10,6 @@ local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Assist = require(Shared:WaitForChild("Assist")) :: any
 local Bot = require(Shared:WaitForChild("Bot")) :: any
 local Economy = require(Shared:WaitForChild("Economy")) :: any
 local Equipment = require(Shared:WaitForChild("Equipment")) :: any
@@ -19,7 +18,9 @@ local EquipmentTuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
 local MatchProtocol = require(Shared:WaitForChild("MatchProtocol")) :: any
 local Rally = require(Shared:WaitForChild("Rally")) :: any
 local Rules = require(Shared:WaitForChild("Rules")) :: any
+local ShotControl = require(Shared:WaitForChild("ShotControl")) :: any
 local Sim = require(Shared:WaitForChild("Sim")) :: any
+local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local SoundAssets = require(Shared:WaitForChild("SoundAssets")) :: any
 local Teams = require(Shared:WaitForChild("Teams")) :: any
 local Avatar = require(script.Parent:WaitForChild("Avatar")) :: any
@@ -51,6 +52,7 @@ export type Options = {
 	botNames: { near: { string }?, far: { string }? }?, -- by slot, default "Bot"
 	stats: { near: { any }?, far: { any }? }?, -- Stats by slot for humans and bots, default the balanced preset (CareerTuning-style stats go here)
 	rewards: boolean?, -- coins for a finished match, default false
+	ranked: boolean?, -- true in ranked matches: disables auto-return
 	resultCard: boolean?, -- false when the caller shows its own result screen (career); default true
 	onEnd: ((result: Result) -> ())?,
 }
@@ -101,6 +103,8 @@ type Human = {
 	seat: any,
 	avatar: any,
 	queue: any,
+	mishitTracker: any,
+	rtt: number,
 	left: boolean,
 	won: boolean,
 	coins: number,
@@ -108,6 +112,20 @@ type Human = {
 	sentPhase: string,
 	sentGear: string,
 }
+
+local function pingSeconds(player: Player): number
+	local ok, v = pcall(player.GetNetworkPing, player)
+	return if ok and type(v) == "number" and v == v and v >= 0 then v else 0
+end
+
+local function gradeIdOf(perfect: boolean, weak: boolean): number
+	if perfect then
+		return Snapshot.GRADES.perfect
+	elseif weak then
+		return Snapshot.GRADES.mishit
+	end
+	return Snapshot.GRADES.normal
+end
 
 local function other(s: string): string
 	return if s == "near" then "far" else "near"
@@ -213,6 +231,8 @@ function MatchSession.start(opts: Options): Session?
 			seat = seat,
 			avatar = nil :: any,
 			queue = MatchProtocol.newInputQueue(),
+			mishitTracker = ShotControl.newMishitTracker(),
+			rtt = pingSeconds(spec.player),
 			left = false,
 			won = false,
 			coins = 0,
@@ -251,9 +271,11 @@ function MatchSession.start(opts: Options): Session?
 		end
 	end
 
-	local equipment: any = { bags = bags, shoes = shoes, shuttle = Equipment.newShuttle(), customRackets = customRackets }
+	local ranked = opts.ranked == true
+	local equipment: any = { bags = bags, shoes = shoes, shuttle = Equipment.newShuttle(), customRackets = customRackets, snapFloors = { near = {}, far = {} } }
 	local prevBroken: { [number]: boolean } = {}
 	local r: any = nil -- the rally in play (nil between a point and the next serve)
+	local lastRecordedHitSeq = 0
 	local rallyTime, acc = 0, 0
 	local pointTimer: number? = nil
 	local endTimer: number? = nil
@@ -333,10 +355,11 @@ function MatchSession.start(opts: Options): Session?
 		end
 		local def = if main then Equipment.racketDef(main.racket, eq.customRackets) else nil
 		local racketName = if def then def.name elseif main then main.racket else nil
+		local sweetSpot = if main ~= nil then Equipment.effectPct(Equipment.effects(main, eq.customRackets).sweetSpot) else 0
 		return {
 			matchId = matchId,
 			court = court.court.id,
-			you = { side = seat.side, slot = seat.slot, stats = players[seat.side][seat.slot].stats },
+			you = { side = seat.side, slot = seat.slot, stats = players[seat.side][seat.slot].stats, sweetSpot = sweetSpot },
 			score = { near = score.near, far = score.far },
 			games = { near = match.gamesWon.near, far = match.gamesWon.far },
 			server = match.server,
@@ -466,7 +489,21 @@ function MatchSession.start(opts: Options): Session?
 	end
 
 	-- ---------- the rally loop ----------
+	local function syncSnapFloors(now: number)
+		local floors = if r and r.equipment then r.equipment.snapFloors else equipment.snapFloors
+		if floors == nil then
+			return
+		end
+		for _, h in present() do
+			if floors[h.seat.side] == nil then
+				floors[h.seat.side] = {}
+			end
+			floors[h.seat.side][h.seat.slot] = ShotControl.snapFloor(h.mishitTracker, now)
+		end
+	end
+
 	local function startRally()
+		local now = os.clock()
 		if wantsNewShuttle then -- asked during the pause after the point
 			wantsNewShuttle = false
 			equipment = {
@@ -474,14 +511,17 @@ function MatchSession.start(opts: Options): Session?
 				shoes = equipment.shoes,
 				shuttle = Equipment.newShuttle(),
 				customRackets = equipment.customRackets,
+				snapFloors = equipment.snapFloors,
 			}
 		end
+		syncSnapFloors(now)
 		for _, seat in seats do
 			if seat.human == nil then
 				seat.bot = Bot.createBot(botLevel, botRng)
 			end
 		end
 		r = Rally.startRally(match, players, equipment)
+		lastRecordedHitSeq = 0
 		rallyTime, acc = 0, 0
 		pointTimer, lastCall = nil, nil
 		table.clear(prevBroken)
@@ -522,19 +562,58 @@ function MatchSession.start(opts: Options): Session?
 	end
 
 	local function stepOnce(first: boolean)
+		local now = os.clock()
+		syncSnapFloors(now)
 		local intents: any = { near = {}, far = {} }
 		for _, seat in seats do
 			local me = r.players[seat.side][seat.slot]
 			local h: Human? = seat.human
 			if h then
-				local mine = h.queue.get(first)
+				local qs = h.queue.step(first)
 				local serving = r.stage == "serve" and r.server == seat.side and r.serverSlot == seat.slot
-				intents[seat.side][seat.slot] = if serving then Rally.aimServe(mine, me) else Assist.applyAssist(mine, me, r.shuttle, "normal")
+				local eq = r.equipment or equipment
+				local bag = eq.bags[seat.side][seat.slot]
+				local main = if bag then bag.main else nil
+				local sweetSpot = if main ~= nil then Equipment.effectPct(Equipment.effects(main, eq.customRackets).sweetSpot) else 0
+				local built = ShotControl.buildHumanStepIntent({
+					player = me,
+					shuttle = r.shuttle,
+					move = qs.move,
+					jumpCharge = qs.jumpCharge,
+					jumpRelease = qs.jumpRelease,
+					dive = qs.dive,
+					armed = qs.armed,
+					lastActiveAge = qs.lastActiveAge,
+					now = now,
+					rttSeconds = h.rtt,
+					sweetSpot = sweetSpot,
+					assist = ASSIST,
+					stage = r.stage,
+					isServer = serving,
+					ranked = ranked,
+					allowAutoReturn = true,
+				})
+				if built.swung then
+					h.queue.consumeArmed()
+				end
+				intents[seat.side][seat.slot] = if serving then Rally.aimServe(built.intent, me) else built.intent
 			else
 				intents[seat.side][seat.slot] = Bot.botIntent(seat.bot, me, Rally.botContext(r, seat.side, seat.slot), r.shuttle, Rally.STEP)
 			end
 		end
 		Rally.stepRally(r, intents, Rally.STEP, ASSIST)
+		if r.lastHit ~= nil and r.lastHit.seq ~= lastRecordedHitSeq then
+			local lh = r.lastHit
+			lastRecordedHitSeq = lh.seq
+			SnapshotSender.emitHitGrade(court.court.id, gradeIdOf(lh.perfect, lh.weak))
+			local hitterSeat = seatAt[lh.side][lh.slot]
+			local hh: Human? = if hitterSeat then hitterSeat.human else nil
+			if hh ~= nil then
+				local gStr = if lh.perfect then "perfect" elseif lh.weak then "mishit" else "normal"
+				ShotControl.recordHitGrade(hh.mishitTracker, gStr, now)
+				syncSnapFloors(now)
+			end
+		end
 		checkSnaps()
 		rallyTime += Rally.STEP
 	end
@@ -642,6 +721,7 @@ function MatchSession.start(opts: Options): Session?
 		equipment = Rally.nextEquipment(r, { near = want, far = false }, botSide) or equipment
 		r = nil
 		for _, h in present() do
+			h.queue.clear()
 			saveProfile(h, nil)
 		end
 		lastCall = call
@@ -764,6 +844,8 @@ function MatchSession.start(opts: Options): Session?
 			for _, h in present() do
 				if not h.avatar.alive() then
 					dropHuman(h, "gone")
+				else
+					h.rtt = pingSeconds(h.player)
 				end
 			end
 			if session.finished then

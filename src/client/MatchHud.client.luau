@@ -9,7 +9,10 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
-local Protocol = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchProtocol")) :: any
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Protocol = require(Shared:WaitForChild("MatchProtocol")) :: any
+local ShotControl = require(Shared:WaitForChild("ShotControl")) :: any
+local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local ControlState = require(script.Parent:WaitForChild("ControlState")) :: any
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild(Protocol.REMOTES.state) :: RemoteEvent
@@ -143,26 +146,22 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 		end)
 	end
 
-	-- the power bar, bottom centre above the subtitle: the shot held and its charge, then the swing that started
-	local SHOT_NAMES: { [string]: string } = {
-		smash = "ตบ Smash", drop = "หยอด Drop", clear = "เคลียร์ Clear", serveShort = "เสิร์ฟสั้น Short serve",
-		serveLong = "เสิร์ฟยาว Long serve", basic_forehand = "ตีธรรมดา โฟร์แฮนด์", basic_backhand = "ตีธรรมดา แบ็คแฮนด์",
-		net = "หน้าเน็ต Net",
-	}
-	local SHOW_LAST = 1.2 -- s the started swing stays on the bar
-	local gauge = corner({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -140), Size = UDim2.fromOffset(300, 52) })
+	-- Power bar, bottom centre: names the armed shot as it resolves now, charge, tired cap, and timing marker.
+	local TIMING_SPAN = 0.60 -- s window shown left-to-right before contact (right edge = 0 s)
+	local SHOW_LAST = 1.2 -- s the completed swing badge stays visible
+	local gauge = corner({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -136), Size = UDim2.fromOffset(316, 72) })
 	gauge.Visible = false
 	local shotLabel = make("TextLabel", {
-		Size = UDim2.new(1, -60, 0, 24), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 17,
+		Size = UDim2.new(1, -66, 0, 22), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 16,
 		TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0.5, Text = "",
 	}, gauge)
 	local pct = make("TextLabel", {
-		AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(60, 24), BackgroundTransparency = 1,
-		Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = C.accent, TextXAlignment = Enum.TextXAlignment.Right,
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(66, 22), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = C.accent, TextXAlignment = Enum.TextXAlignment.Right,
 		TextStrokeTransparency = 0.5, Text = "",
 	}, gauge)
 	local track = make("Frame", {
-		Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 14), BackgroundColor3 = Color3.fromRGB(21, 24, 32),
+		Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 14), BackgroundColor3 = Color3.fromRGB(21, 24, 32),
 		BackgroundTransparency = 0.15, BorderSizePixel = 0,
 	}, gauge)
 	make("UICorner", { CornerRadius = UDim.new(0, 7) }, track)
@@ -174,64 +173,86 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.new(0, 3, 1, 8),
 		BackgroundColor3 = Color3.fromRGB(226, 92, 105), BorderSizePixel = 0, Visible = false, ZIndex = 3,
 	}, track)
+
+	-- Timing marker bar: countdown to contact with the perfect zone highlighted.
+	local timingTrack = make("Frame", {
+		Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 0, 10), BackgroundColor3 = Color3.fromRGB(21, 24, 32),
+		BackgroundTransparency = 0.15, BorderSizePixel = 0,
+	}, gauge)
+	make("UICorner", { CornerRadius = UDim.new(0, 5) }, timingTrack)
+	make("UIStroke", { Color = C.line, Thickness = 1 }, timingTrack)
+	local perfectBand = make("Frame", {
+		Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(0.25, 1), BackgroundColor3 = Color3.fromRGB(34, 197, 94),
+		BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = 2,
+	}, timingTrack)
+	make("UICorner", { CornerRadius = UDim.new(0, 4) }, perfectBand)
+	local timingPip = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(0, 4, 1, 8),
+		BackgroundColor3 = C.text, BorderSizePixel = 0, Visible = false, ZIndex = 4,
+	}, timingTrack)
+	make("UICorner", { CornerRadius = UDim.new(0, 2) }, timingPip)
+
 	local gc = RunService.RenderStepped:Connect(function()
-		local held, last = ControlState.shot, ControlState.last
-		local name: string?, level = nil, 0
-		if held ~= nil then
-			name = if ControlState.tapping then "คลิกสั้น = ตีธรรมดา, กดค้าง = ตบ" else SHOT_NAMES[held] or held
+		local armedBtn = ControlState.armedButton
+		local ttc = ControlState.timeToContact
+		local last = ControlState.last
+		local name: string? = nil
+		local level = 0
+		local noCharge = false
+		if armedBtn ~= nil then
+			name = ControlState.resolvedLabel or armedBtn
+			if ControlState.locked then
+				name = `{name} (Lock)`
+			end
 			level = ControlState.charge
 		elseif last ~= nil and os.clock() - last.at < SHOW_LAST then
-			name, level = "→ " .. (SHOT_NAMES[last.shot] or last.shot), last.level
+			name = "→ " .. last.label
+			if last.grade == Snapshot.GRADES.perfect then
+				name = `{name}  ★ PERFECT`
+			elseif last.grade == Snapshot.GRADES.mishit then
+				name = `{name}  · MISHIT`
+			end
+			level = last.level
+			noCharge = last.noCharge
 		end
-		gauge.Visible = name ~= nil
+		gauge.Visible = name ~= nil or (ttc ~= nil and ttc <= TIMING_SPAN)
 		if name ~= nil then
 			shotLabel.Text = name
-			local basic = held == nil and last ~= nil and (string.sub(last.shot, 1, 6) == "basic_" or last.shot == "net")
-			pct.Text = if basic then "" else `{math.floor(level * 100 + 0.5)}%`
-			fill.Size = UDim2.fromScale(if basic then 0 else level, 1)
+			pct.Text = if noCharge then "" else `{math.floor(level * 100 + 0.5)}%`
+			fill.Size = UDim2.fromScale(if noCharge then 0 else level, 1)
 			local cap = ControlState.cap
-			local tired = held ~= nil and cap < 0.995
+			local tired = armedBtn ~= nil and cap < 0.995
 			capLine.Visible = tired
 			capLine.Position = UDim2.fromScale(cap, 0.5)
 			if tired then
-				shotLabel.Text = `{name}  (เหนื่อย สูงสุด {math.floor(cap * 100 + 0.5)}%)`
+				shotLabel.Text = `{name} (Max {math.floor(cap * 100 + 0.5)}%)`
 			end
 			local full = level >= 0.999 or (tired and level >= cap - 0.005)
 			fill.BackgroundColor3 = if full then Color3.fromRGB(34, 197, 94) else C.accent
+		else
+			shotLabel.Text = "จังหวะตี (Timing)"
+			pct.Text = ""
+			fill.Size = UDim2.fromScale(0, 1)
+			capLine.Visible = false
+		end
+
+		local lo, hi = ShotControl.perfectWindow(ControlState.sweetSpot)
+		local bandLeft = math.clamp(1 - hi / TIMING_SPAN, 0, 1)
+		local bandRight = math.clamp(1 - lo / TIMING_SPAN, 0, 1)
+		perfectBand.Position = UDim2.fromScale(bandLeft, 0)
+		perfectBand.Size = UDim2.fromScale(math.max(0.02, bandRight - bandLeft), 1)
+		if ttc ~= nil and ttc >= 0 and ttc <= TIMING_SPAN then
+			timingPip.Visible = true
+			timingPip.Position = UDim2.fromScale(math.clamp(1 - ttc / TIMING_SPAN, 0, 1), 0.5)
+			timingPip.BackgroundColor3 = if ttc >= lo and ttc <= hi then Color3.fromRGB(34, 197, 94) else C.accent
+		else
+			timingPip.Visible = false
 		end
 	end)
 	hud.Destroying:Connect(function()
 		gc:Disconnect()
 	end)
 
-	-- aiming with a mouse (ControlState): the screen-centre crosshair of the shoulder mode (green when the incoming
-	-- shuttle is in reach of the racket) and the aim-mode switch, top centre (also the M key)
-	if ControlState.aims() then
-		local cross = make("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(18, 18),
-			BackgroundTransparency = 1, Visible = false,
-		}, root)
-		make("UICorner", { CornerRadius = UDim.new(1, 0) }, cross)
-		local ring = make("UIStroke", { Color = C.text, Thickness = 2 }, cross)
-		make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(3, 3), BackgroundColor3 = C.text, BorderSizePixel = 0 }, cross)
-		local top = corner({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(170, BUTTON_H) })
-		local modeBtn = button(top, "", { TextSize = 13 }, function()
-			ControlState.toggle()
-		end)
-		local function label()
-			modeBtn.Text = if ControlState.mode == "shoulder" then "Aim: Shoulder (M)" else "Aim: Cursor (M)"
-		end
-		label()
-		local mc = ControlState.modeChanged:Connect(label)
-		local rc = RunService.RenderStepped:Connect(function()
-			cross.Visible = ControlState.mode == "shoulder"
-			ring.Color = if ControlState.onTarget then Color3.fromRGB(34, 197, 94) else C.text
-		end)
-		hud.Destroying:Connect(function()
-			mc:Disconnect()
-			rc:Disconnect()
-		end)
-	end
 	return root, corner, fit
 end
 
@@ -354,8 +375,9 @@ local function build(): ((view: any) -> ())
 	end)
 	if UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled then
 		text(bottom, {
-			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(520, 16), TextSize = 12,
-			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, Text = "Click = basic swing, hold = smash | Ctrl frees the mouse | M aim mode | V challenge",
+			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(560, 16), TextSize = 12,
+			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center,
+			Text = "WASD: Move | LMB: Attack | RMB: Soft | Shift: Lift | Space: Jump | C: Dive | F: 1st-person | Wheel: Zoom | V: VAR",
 		})
 	end
 
@@ -480,8 +502,9 @@ local function buildPractice(): ((view: any) -> ())
 	end)
 	if UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled then
 		text(root, {
-			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.fromOffset(520, 16), TextSize = 12,
-			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, Text = "Hold Ctrl to free the mouse | M aim mode",
+			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.fromOffset(560, 16), TextSize = 12,
+			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center,
+			Text = "WASD: Move | LMB: Attack | RMB: Soft | Shift: Lift | Space: Jump | C: Dive | F: 1st-person | Wheel: Zoom",
 		})
 	end
 
