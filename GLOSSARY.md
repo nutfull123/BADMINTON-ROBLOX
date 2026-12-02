@@ -49,6 +49,16 @@ The shot a player has prepared by holding a shot button; it is played automatica
 built so far.
 _Avoid_: Queued shot, pending swing
 
+**Shot switch**:
+Changing the armed shot to another shot button before contact; the charge carries over, and a switch made too
+close to contact is a mishit. It is how a player disguises a shot.
+_Avoid_: Feint button, cancel
+
+**Placement**:
+Where a shot goes left or right on the other side: across the court or straight, chosen by the direction the
+player leans when the shot is played.
+_Avoid_: Aim, direction input
+
 **Auto-return**:
 The gentle basic drive the game plays for an active player who has armed nothing when the shuttle reaches them;
 never in ranked.
