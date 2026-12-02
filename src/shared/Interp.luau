@@ -13,6 +13,8 @@ export type Pose = {
 	sx: number,
 	sy: number,
 	sz: number,
+	hitSeq: number?,
+	hitKind: number?,
 	players: { SnapPlayer },
 }
 
@@ -104,6 +106,8 @@ local function copyPlayer(p: SnapPlayer): SnapPlayer
 		rx = p.rx,
 		ry = p.ry,
 		rz = p.rz,
+		swingSeq = p.swingSeq,
+		swingKind = p.swingKind,
 	}
 end
 
@@ -147,6 +151,8 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 			sx = first.sx,
 			sy = first.sy,
 			sz = first.sz,
+			hitSeq = first.hitSeq,
+			hitKind = first.hitKind,
 			players = copyPlayers(first.players),
 		}
 	end
@@ -178,6 +184,8 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 						rx = lerp(pa.rx, pb.rx, alpha),
 						ry = lerp(pa.ry, pb.ry, alpha),
 						rz = lerp(pa.rz, pb.rz, alpha),
+						swingSeq = pb.swingSeq,
+						swingKind = pb.swingKind,
 					}
 				else
 					players[idx] = copyPlayer(pb)
@@ -189,6 +197,8 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 				sx = sx,
 				sy = sy,
 				sz = sz,
+				hitSeq = b.hitSeq,
+				hitKind = b.hitKind,
 				players = players,
 			}
 		end
@@ -216,6 +226,8 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 				rx = pb.rx + (pb.rx - pa.rx) * scale,
 				ry = math.max(0, pb.ry + (pb.ry - pa.ry) * scale),
 				rz = pb.rz + (pb.rz - pa.rz) * scale,
+				swingSeq = pb.swingSeq,
+				swingKind = pb.swingKind,
 			}
 		else
 			players[idx] = copyPlayer(pb)
@@ -228,6 +240,8 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 		sx = sx,
 		sy = sy,
 		sz = sz,
+		hitSeq = curr.hitSeq,
+		hitKind = curr.hitKind,
 		players = players,
 	}
 end

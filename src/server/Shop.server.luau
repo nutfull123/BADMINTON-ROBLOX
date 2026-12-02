@@ -71,7 +71,9 @@ shopAction.OnServerInvoke = function(player: Player, action: any, args: any)
 		end
 		result = Economy.buy(profile, a.racketId)
 	elseif action == "equip" then
-		if not isId(Tuning.RACKETS, a.racketId) or not isSlot(a.slot) then
+		local validRacket = isId(Tuning.RACKETS, a.racketId)
+			or (type(a.racketId) == "string" and profile.customRackets ~= nil and profile.customRackets[a.racketId] ~= nil)
+		if not validRacket or not isSlot(a.slot) then
 			return reply(false, "bad racket or slot", profile)
 		end
 		result = Economy.equip(profile, a.racketId, a.slot)
@@ -82,6 +84,21 @@ shopAction.OnServerInvoke = function(player: Player, action: any, args: any)
 		result = Economy.restring(profile, a.slot, a.stringId, a.tension)
 	elseif action == "settings" then -- the aim mode the match controls start in (Economy checks the value)
 		result = Economy.setAimMode(profile, a.aimMode)
+	elseif action == "buyShoe" then
+		if not isId(Tuning.SHOES, a.shoeId) then
+			return reply(false, "bad shoe", profile)
+		end
+		result = Economy.buyShoe(profile, a.shoeId)
+	elseif action == "upgradeShoe" then
+		if not isId(Tuning.SHOES, a.shoeId) then
+			return reply(false, "bad shoe", profile)
+		end
+		result = Economy.upgradeShoe(profile, a.shoeId)
+	elseif action == "equipShoe" then
+		if not isId(Tuning.SHOES, a.shoeId) then
+			return reply(false, "bad shoe", profile)
+		end
+		result = Economy.equipShoe(profile, a.shoeId)
 	else
 		return reply(false, "unknown action", profile)
 	end

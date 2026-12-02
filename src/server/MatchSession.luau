@@ -20,6 +20,7 @@ local MatchProtocol = require(Shared:WaitForChild("MatchProtocol")) :: any
 local Rally = require(Shared:WaitForChild("Rally")) :: any
 local Rules = require(Shared:WaitForChild("Rules")) :: any
 local Sim = require(Shared:WaitForChild("Sim")) :: any
+local SoundAssets = require(Shared:WaitForChild("SoundAssets")) :: any
 local Teams = require(Shared:WaitForChild("Teams")) :: any
 local Avatar = require(script.Parent:WaitForChild("Avatar")) :: any
 local CourtView = require(script.Parent:WaitForChild("CourtView")) :: any
@@ -35,7 +36,7 @@ local SERVE_TIMEOUT, RALLY_TIMEOUT = 30, 60 -- s; a serve that never comes loses
 local CHALLENGE_WINDOW = 5 -- s after a challengeable line call in which the losing side's humans may challenge it
 local REVIEW_SECONDS = 3 -- s the server waits while the players watch the review
 local CHALLENGE_RANGE_M = 0.5 -- only a landing this close to a line can be challenged (else every out ball costs a 5 s pause)
-local SIGNAL_IN_RANGE_M = 0.5 -- a line judge signals IN only for a close ball; OUT is always signalled
+local SIGNAL_IN_RANGE_M = 1.5 -- a line judge signals IN only for a close ball; OUT is always signalled
 local BOT_CHALLENGE_CHANCE = 0.5 -- a bot side challenges a wrong call against it this often
 local SIDES: { string } = { "near", "far" }
 
@@ -178,6 +179,8 @@ function MatchSession.start(opts: Options): Session?
 	local seatAt: any = { near = {}, far = {} }
 	local players: any = { near = {}, far = {} }
 	local bags: any = { near = {}, far = {} }
+	local shoes: any = { near = {}, far = {} }
+	local customRackets: { [string]: any } = {}
 	for slot = 1, slots do
 		for _, side in SIDES do
 			local given = opts.stats and (opts.stats :: any)[side]
@@ -187,6 +190,7 @@ function MatchSession.start(opts: Options): Session?
 			seatAt[side][slot] = seat
 			players[side][slot] = Sim.createPlayer(stats, side, { x = (slot - 1) * 2, y = 0, z = if side == "near" then 3.5 else -3.5 }, slot)
 			bags[side][slot] = botBag() -- humans' bags replace theirs below
+			shoes[side][slot] = { id = EquipmentTuning.SHOE_STARTER, level = 1 }
 		end
 	end
 
@@ -231,6 +235,14 @@ function MatchSession.start(opts: Options): Session?
 		local profile = PlayerData.get(spec.player)
 		-- endRally puts the loaner in as main when the bag has no intact racket, so a short bag still plays
 		bags[spec.side][spec.slot] = Equipment.endRally(copyBag((profile and profile.bag) or {}))
+		local shoeId = (profile and profile.equippedShoe) or EquipmentTuning.SHOE_STARTER
+		local shoeLv = (profile and profile.shoeLevels and profile.shoeLevels[shoeId]) or 1
+		shoes[spec.side][spec.slot] = { id = shoeId, level = shoeLv }
+		if profile and type(profile.customRackets) == "table" then
+			for cid, cdef in profile.customRackets do
+				customRackets[cid] = cdef
+			end
+		end
 		table.insert(humans, h)
 	end
 	for _, seat in seats do
@@ -239,7 +251,8 @@ function MatchSession.start(opts: Options): Session?
 		end
 	end
 
-	local equipment: any = { bags = bags, shuttle = Equipment.newShuttle() }
+	local equipment: any = { bags = bags, shoes = shoes, shuttle = Equipment.newShuttle(), customRackets = customRackets }
+	local prevBroken: { [number]: boolean } = {}
 	local r: any = nil -- the rally in play (nil between a point and the next serve)
 	local rallyTime, acc = 0, 0
 	local pointTimer: number? = nil
@@ -318,6 +331,8 @@ function MatchSession.start(opts: Options): Session?
 		for slot = 1, slots do
 			table.insert(opponents, seatAt[other(seat.side)][slot].name)
 		end
+		local def = if main then Equipment.racketDef(main.racket, eq.customRackets) else nil
+		local racketName = if def then def.name elseif main then main.racket else nil
 		return {
 			matchId = matchId,
 			court = court.court.id,
@@ -327,7 +342,7 @@ function MatchSession.start(opts: Options): Session?
 			server = match.server,
 			phase = phase,
 			lastPoint = lastPoint,
-			racket = if main then { name = EquipmentTuning.RACKETS[main.racket].name, condition = main.condition, broken = main.broken } else nil,
+			racket = if main then { name = racketName, condition = main.condition, broken = main.broken } else nil,
 			spares = spares,
 			shuttle = eq.shuttle.condition,
 			caption = h.caption,
@@ -435,11 +450,31 @@ function MatchSession.start(opts: Options): Session?
 		end
 	end
 
+	local function checkSnaps()
+		if r == nil or r.equipment == nil then
+			return
+		end
+		for _, seat in seats do
+			local bag = r.equipment.bags[seat.side][seat.slot]
+			local main = if bag then bag.main else nil
+			local brokenNow = main ~= nil and main.broken == true
+			if brokenNow and not prevBroken[seat.key] then
+				prevBroken[seat.key] = true
+				SnapshotSender.emitHit(court.court.id, SoundAssets.HIT_KIND.SNAP)
+			end
+		end
+	end
+
 	-- ---------- the rally loop ----------
 	local function startRally()
 		if wantsNewShuttle then -- asked during the pause after the point
 			wantsNewShuttle = false
-			equipment = { bags = equipment.bags, shuttle = Equipment.newShuttle() }
+			equipment = {
+				bags = equipment.bags,
+				shoes = equipment.shoes,
+				shuttle = Equipment.newShuttle(),
+				customRackets = equipment.customRackets,
+			}
 		end
 		for _, seat in seats do
 			if seat.human == nil then
@@ -449,10 +484,39 @@ function MatchSession.start(opts: Options): Session?
 		r = Rally.startRally(match, players, equipment)
 		rallyTime, acc = 0, 0
 		pointTimer, lastCall = nil, nil
+		table.clear(prevBroken)
+		for _, seat in seats do
+			local bag = equipment.bags[seat.side][seat.slot]
+			local main = if bag then bag.main else nil
+			prevBroken[seat.key] = main ~= nil and main.broken == true
+		end
 		for _, h in present() do
 			h.queue.clear() -- a press from the pause must not serve at once
 			local main = bagOf(h).main
-			h.avatar.wear(if main then main.racket else nil) -- a snapped string swaps the racket between rallies
+			local customDef = if main and equipment.customRackets then equipment.customRackets[main.racket] else nil
+			h.avatar.wear(if main then main.racket else nil, customDef) -- a snapped string swaps the racket between rallies
+		end
+		for _, side in SIDES do
+			local sideBag: any = equipment.bags[side][1]
+			for _, h in present() do
+				if h.seat.side == side then
+					sideBag = bagOf(h)
+					break
+				end
+			end
+			local spareList: { any } = {}
+			if sideBag ~= nil then
+				for _, slotName in { "spare1", "spare2" } do
+					local s = sideBag[slotName]
+					if s ~= nil then
+						table.insert(spareList, {
+							id = s.racket,
+							custom = if equipment.customRackets then equipment.customRackets[s.racket] else nil,
+						})
+					end
+				end
+			end
+			officials.setSideBox(side :: "near" | "far", spareList)
 		end
 		sendView(true)
 	end
@@ -471,6 +535,7 @@ function MatchSession.start(opts: Options): Session?
 			end
 		end
 		Rally.stepRally(r, intents, Rally.STEP, ASSIST)
+		checkSnaps()
 		rallyTime += Rally.STEP
 	end
 
@@ -536,6 +601,10 @@ function MatchSession.start(opts: Options): Session?
 	end
 
 	local function endRally()
+		checkSnaps()
+		if r and r.result and r.result.reason == "net" then
+			SnapshotSender.emitHit(court.court.id, SoundAssets.HIT_KIND.NET)
+		end
 		local winner: string, reason: string
 		local floor: any = nil
 		if r.result then

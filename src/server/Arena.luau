@@ -287,6 +287,23 @@ local function buildSpectatorStands(arena: Model)
 				SEAT_COLORS[t],
 				Enum.Material.SmoothPlastic
 			)
+			-- Interactive Seat instances along the bench facing the courts
+			local seatYaw = if zDir == -1 then math.pi else 0
+			local seatZ = zCenter - zDir * 0.35
+			local idx = 0
+			local sx = xMin + 3
+			while sx <= xMax - 3 do
+				idx += 1
+				local seat = Instance.new("Seat")
+				seat.Name = `{name}_Sit{t}_{idx}`
+				seat.Anchored = true
+				seat.CanCollide = false
+				seat.Transparency = 1
+				seat.Size = Vector3.new(2.2, 0.25, 1.3)
+				seat.CFrame = CFrame.new(sx, h + 0.45, seatZ) * CFrame.Angles(0, seatYaw, 0)
+				seat.Parent = stands
+				sx += 4.5
+			end
 		end
 	end
 
@@ -314,6 +331,14 @@ local function buildOfficialsDesk(arena: Model)
 		-- Official's chair behind the desk
 		part(desk, `ChairSeat{i}`, Vector3.new(1.8, 0.3, 1.8), CFrame.new(ox, 1.5, dz - 2.2), STEEL_DARK, Enum.Material.SmoothPlastic)
 		part(desk, `ChairBack{i}`, Vector3.new(1.8, 1.8, 0.3), CFrame.new(ox, 2.4, dz - 3.0), ACCENT_TEAL, Enum.Material.Fabric)
+		local seat = Instance.new("Seat")
+		seat.Name = `DeskSit{i}`
+		seat.Anchored = true
+		seat.CanCollide = false
+		seat.Transparency = 1
+		seat.Size = Vector3.new(1.8, 0.25, 1.8)
+		seat.CFrame = CFrame.new(ox, 1.7, dz - 2.2) * CFrame.Angles(0, math.pi, 0)
+		seat.Parent = desk
 	end
 end
 

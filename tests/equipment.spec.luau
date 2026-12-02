@@ -390,3 +390,129 @@ T.describe("inputs are never mutated", function()
 		T.eq(sh.condition, 80)
 	end)
 end)
+
+T.describe("shoes and custom rackets", function()
+	T.it("shoe catalog, order, and shoeEffectsAt match tuning and clamp", function()
+		T.eq(#Tuning.SHOE_ORDER, 6)
+		T.eq(Tuning.SHOE_STARTER, "courtBasic")
+		T.eq(Tuning.SHOE_MAX_LEVEL, 5)
+		T.eq(Tuning.SHOE_EFFECT_CLAMP, 5)
+		T.eq(Tuning.SHOES.courtBasic.price, nil)
+		T.eq(Tuning.SHOES.courtBasic.robux, false)
+		T.eq(Tuning.SHOES.strideClub.price, 180)
+		T.eq(Tuning.SHOES.gripDash.price, 320)
+		T.eq(Tuning.SHOES.aeroStep.price, 450)
+		T.eq(Tuning.SHOES.phantomCourtPro.robux, true)
+		T.eq(Tuning.SHOES.voltGlidePro.robux, true)
+
+		local cb1 = Tuning.shoeEffectsAt("courtBasic", 1)
+		T.eq(cb1.speed, 0)
+		T.eq(cb1.recovery, 0)
+		T.eq(cb1.stamina, 0)
+		T.eq(cb1.grip, 0)
+
+		local cb2 = Tuning.shoeEffectsAt("courtBasic", 2)
+		T.eq(cb2.speed, 1) -- roundAway(0.5) = 1
+		local cb5 = Tuning.shoeEffectsAt("courtBasic", 99) -- clamped to level 5
+		T.eq(cb5.speed, 2)
+
+		local pro5 = Tuning.shoeEffectsAt("phantomCourtPro", 5)
+		T.eq(pro5.speed, 4)
+		T.eq(pro5.recovery, 4)
+		T.eq(pro5.stamina, 3)
+		T.eq(pro5.grip, 3)
+
+		local gd1 = Tuning.shoeEffectsAt("gripDash", 0) -- clamped to level 1
+		T.eq(gd1.speed, 0)
+		T.eq(gd1.recovery, 1)
+		T.eq(gd1.stamina, 0)
+		T.eq(gd1.grip, 2)
+	end)
+
+	T.it("Equipment.shoeEffects and shoeGear scale by 2% per point and default to zero", function()
+		local nilFx = Equipment.shoeEffects(nil, nil)
+		T.eq(nilFx.speed, 0)
+		local nilGear = Equipment.shoeGear(nil, nil)
+		T.eq(nilGear.moveSpeed, 0)
+		T.eq(nilGear.shoeRecovery, 0)
+		T.eq(nilGear.shoeStamina, 0)
+		T.eq(nilGear.shoeGrip, 0)
+
+		local proGear = Equipment.shoeGear("phantomCourtPro", 5)
+		T.near(proGear.moveSpeed, 0.08, 1e-12)
+		T.near(proGear.shoeRecovery, 0.08, 1e-12)
+		T.near(proGear.shoeStamina, 0.06, 1e-12)
+		T.near(proGear.shoeGrip, 0.06, 1e-12)
+	end)
+
+	T.it("racketDef, strung, and effects support custom rackets", function()
+		local CustomRacket = require("../src/shared/CustomRacket")
+		local cr = CustomRacket.create("custom_1", {
+			name = "Power Forge",
+			spec = { weightClass = "3U", balance = "headHeavy", flex = "extraStiff", shaftMm = 6.0, profile = "hybrid", maxTension = 27 },
+			colors = {
+				primary = { r = 28, g = 30, b = 38 },
+				accent = { r = 214, g = 48, b = 56 },
+				grip = { r = 242, g = 244, b = 248 },
+			},
+		}) :: CustomRacket.CustomRacket
+		local map: Equipment.CustomMap = { custom_1 = cr }
+
+		T.eq(Equipment.racketDef("custom_1"), nil)
+		local def = Equipment.racketDef("custom_1", map)
+		T.truthy(def ~= nil)
+		T.eq((def :: any).name, "Power Forge")
+		T.eq((def :: any).maxTension, 27)
+
+		T.eq(Equipment.strung("custom_1", "allcourt68", "high", map), nil) -- 29 > 27
+		local s = Equipment.strung("custom_1", "silkweave63", "medium", map)
+		T.truthy(s ~= nil)
+		local fx = Equipment.effects(s :: Equipment.Strung, map)
+		T.eq(fx.power, 4) -- 3 + 3 clamped to 4
+		T.eq(fx.control, 2)
+	end)
+
+	T.it("Rally wires shoes and customRackets into gear and nextEquipment", function()
+		local CustomRacket = require("../src/shared/CustomRacket")
+		local Rally = require("../src/shared/Rally")
+		local Rules = require("../src/shared/Rules")
+		local Sim = require("../src/shared/Sim")
+		local Types = require("../src/shared/Types")
+
+		local cr = CustomRacket.create("custom_1", {
+			name = "Rally Forge",
+			spec = { weightClass = "3U", balance = "headHeavy", flex = "extraStiff", shaftMm = 6.0, profile = "hybrid", maxTension = 30 },
+			colors = {
+				primary = { r = 28, g = 30, b = 38 },
+				accent = { r = 214, g = 48, b = 56 },
+				grip = { r = 242, g = 244, b = 248 },
+			},
+		}) :: CustomRacket.CustomRacket
+		local customMap: Equipment.CustomMap = { custom_1 = cr }
+		local main = Equipment.strung("custom_1", "allcourt68", "medium", customMap) :: Equipment.Strung
+		local stats: Types.Stats = { gender = "male", body = "balanced", speed = 5, power = 5, recovery = 5, stamina = 5 }
+		local players = {
+			near = { Sim.createPlayer(stats, "near", { x = 0, y = 0, z = 3.5 }, 1) },
+			far = { Sim.createPlayer(stats, "far", { x = 0, y = 0, z = -3.5 }, 1) },
+		}
+		local eq: Rally.RallyEquipment = {
+			bags = { near = { { main = main } }, far = { { main = strung("courtline", "ironweave70", "medium") } } },
+			shuttle = Equipment.newShuttle(),
+			shoes = { near = { { id = "phantomCourtPro" :: Tuning.ShoeId, level = 5 } } :: { Rally.ShoeSlot? } },
+			customRackets = customMap,
+		}
+		local r = Rally.startRally(Rules.createMatch(Rules.FORMAT_3X15, "near"), players, eq)
+		local ng = (r.gear :: any).near[1] :: Types.Gear
+		local fg = (r.gear :: any).far[1] :: Types.Gear
+		T.near(ng.power, Equipment.effectPct(3), 1e-12)
+		T.near(ng.moveSpeed :: number, 0.08, 1e-12)
+		T.near(ng.shoeRecovery :: number, 0.08, 1e-12)
+		T.near(ng.shoeStamina :: number, 0.06, 1e-12)
+		T.near(ng.shoeGrip :: number, 0.06, 1e-12)
+		T.eq(fg.moveSpeed, nil)
+
+		local nxt = Rally.nextEquipment(r) :: Rally.RallyEquipment
+		T.truthy(nxt.shoes ~= nil and (nxt.shoes :: any).near[1].id == "phantomCourtPro")
+		T.truthy(nxt.customRackets == customMap)
+	end)
+end)

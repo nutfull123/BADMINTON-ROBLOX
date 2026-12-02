@@ -16,7 +16,7 @@ local Rigs = require(script.Parent:WaitForChild("Rigs")) :: any
 
 local SCALE = Venue.SCALE
 local COURT = Physics.COURT
-local SHUTTLE_LEN = 0.085 * SCALE -- real badminton shuttlecock length (~85 mm) at Venue.SCALE
+local SHUTTLE_LEN = 0.18 * SCALE -- high-visibility badminton shuttlecock length at Venue.SCALE
 
 local CourtView = {}
 CourtView.SCALE = SCALE
@@ -95,40 +95,42 @@ local function boardFace(board: Part, face: Enum.NormalId): { Row }
 end
 
 local function buildShuttle(folder: Instance): BasePart
-	local loaded = MeshCache.get(MeshAssets.SHUTTLE)
-	if loaded ~= nil then
-		local mesh: MeshPart? = nil
-		for _, d in loaded:GetDescendants() do
-			if d:IsA("MeshPart") then
-				mesh = d
-				break
+	for _, assetId in { MeshAssets.SHUTTLE_HIVIS, MeshAssets.SHUTTLE } do
+		local loaded = MeshCache.get(assetId)
+		if loaded ~= nil then
+			local mesh: MeshPart? = nil
+			for _, d in loaded:GetDescendants() do
+				if d:IsA("MeshPart") then
+					mesh = d
+					break
+				end
 			end
-		end
-		if mesh ~= nil then
-			local raw = mesh.Size
-			local maxDim = math.max(raw.X, raw.Y, raw.Z)
-			if maxDim > 1e-4 then
-				local s = SHUTTLE_LEN / maxDim
-				mesh.Size = raw * s
+			if mesh ~= nil then
+				local raw = mesh.Size
+				local maxDim = math.max(raw.X, raw.Y, raw.Z)
+				if maxDim > 1e-4 then
+					local s = SHUTTLE_LEN / maxDim
+					mesh.Size = raw * s
+				end
+				-- Server updates shuttle.Position only (no velocity CFrame), so keep the shuttle upright (cork down).
+				local rot = if raw.X >= raw.Y and raw.X >= raw.Z
+					then CFrame.Angles(0, 0, math.pi / 2)
+					elseif raw.Z >= raw.Y and raw.Z >= raw.X then CFrame.Angles(-math.pi / 2, 0, 0)
+					else CFrame.new()
+				mesh.Name = "Shuttle"
+				mesh.Anchored = true
+				mesh.CanCollide = false
+				mesh.CanQuery = false
+				mesh.Massless = true
+				mesh.CFrame = rot
+				mesh.Parent = folder
+				loaded:Destroy()
+				return mesh
 			end
-			-- Server updates shuttle.Position only (no velocity CFrame), so keep the shuttle upright (cork down).
-			local rot = if raw.X >= raw.Y and raw.X >= raw.Z
-				then CFrame.Angles(0, 0, math.pi / 2)
-				elseif raw.Z >= raw.Y and raw.Z >= raw.X then CFrame.Angles(-math.pi / 2, 0, 0)
-				else CFrame.new()
-			mesh.Name = "Shuttle"
-			mesh.Anchored = true
-			mesh.CanCollide = false
-			mesh.CanQuery = false
-			mesh.Massless = true
-			mesh.CFrame = rot
-			mesh.Parent = folder
 			loaded:Destroy()
-			return mesh
 		end
-		loaded:Destroy()
 	end
-	local fallback = part(folder, "Shuttle", Vector3.new(0.3, 0.3, 0.3), CFrame.new(), Color3.new(1, 1, 1), Enum.Material.Neon)
+	local fallback = part(folder, "Shuttle", Vector3.new(0.55, 0.55, 0.55), CFrame.new(), Color3.new(1, 1, 1), Enum.Material.Neon)
 	fallback.Shape = Enum.PartType.Ball
 	return fallback
 end
@@ -153,12 +155,12 @@ function CourtView.build(court: Court): Handle
 		return CFrame.new(cx + x * SCALE, y, cz + z * SCALE)
 	end
 
-	-- floor with its run-off, and lines (line width 4 cm); the floor top is 0.1 studs, the dome floor is at y = 0
+	-- floor with its run-off, and lines (line width 9 cm); the floor top is 0.1 studs, the dome floor is at y = 0
 	local L, W = COURT.halfLength, COURT.halfWidthDoubles
 	local fl = Venue.COURT_FLOOR_M
 	part(folder, "Floor", Vector3.new(fl.halfX * 2 * SCALE, 0.1, fl.halfZ * 2 * SCALE), at(0, 0.05, 0), Color3.fromRGB(46, 120, 84))
 	local white = Color3.new(1, 1, 1)
-	local lw = 0.04 * SCALE
+	local lw = 0.09 * SCALE
 	local function lineX(z: number, halfW: number)
 		part(folder, "Line", Vector3.new(halfW * 2 * SCALE, 0.05, lw), at(0, 0.12, z), white)
 	end
@@ -238,7 +240,7 @@ function CourtView.build(court: Court): Handle
 	CollectionService:AddTag(shuttle, Snapshot.TAG_SHUTTLE)
 	local trail = Instance.new("Trail")
 	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
-	a0.Position, a1.Position = Vector3.new(0, 0.1, 0), Vector3.new(0, -0.1, 0)
+	a0.Position, a1.Position = Vector3.new(0, 0.22, 0), Vector3.new(0, -0.22, 0)
 	a0.Parent, a1.Parent = shuttle, shuttle
 	trail.Attachment0, trail.Attachment1, trail.Lifetime = a0, a1, 0.4
 	trail.Parent = shuttle

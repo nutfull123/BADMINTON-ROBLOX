@@ -2,6 +2,7 @@
 -- Rackets, strings, tension, wear and snap, the bag of three and the shuttle's condition. Pure data and
 -- state: every function returns new tables and never mutates its inputs. Randomness comes in as `rng`.
 -- Call `hit` once per swing, `endRally` once per rally, `shuttleHit` once per shot.
+local CustomRacket = require("./CustomRacket")
 local Tuning = require("./EquipmentTuning")
 local Types = require("./Types")
 
@@ -9,12 +10,15 @@ export type RacketId = Tuning.RacketId
 export type StringId = Tuning.StringId
 export type TensionLevel = Tuning.TensionLevel
 export type Effects = Tuning.Effects
+export type ShoeId = Tuning.ShoeId
+export type ShoeEffects = Tuning.ShoeEffects
+export type CustomMap = { [string]: CustomRacket.CustomRacket }
 export type Quality = "perfect" | "normal" | "weak"
 export type HitShot = Types.ShotType | "drive" | "lift"
 
 -- A racket with its string. `loaner` marks the free club racket, which is never saved or sold.
 export type Strung = {
-	racket: RacketId,
+	racket: string,
 	string: StringId,
 	tension: TensionLevel,
 	condition: number, -- 100 new .. 0 worn out
@@ -35,9 +39,23 @@ end
 
 -- ---------- strings and effects ----------
 
+function Equipment.racketDef(id: string, customRackets: CustomMap?): { name: string, maxTension: number, effects: Effects }?
+	local r = Tuning.RACKETS[id]
+	if r ~= nil then
+		return { name = r.name, maxTension = r.maxTension, effects = r.effects }
+	end
+	if customRackets ~= nil then
+		local cr = customRackets[id]
+		if cr ~= nil then
+			return { name = cr.name, maxTension = cr.maxTension, effects = cr.effects }
+		end
+	end
+	return nil
+end
+
 -- nil when the tension is above the racket's max (or an id is unknown).
-function Equipment.strung(racket: RacketId, str: StringId, tension: TensionLevel): Strung?
-	local r, t = Tuning.RACKETS[racket], Tuning.TENSIONS[tension]
+function Equipment.strung(racket: string, str: StringId, tension: TensionLevel, customRackets: CustomMap?): Strung?
+	local r, t = Equipment.racketDef(racket, customRackets), Tuning.TENSIONS[tension]
 	if r == nil or t == nil or Tuning.STRINGS[str] == nil or t.lbs > r.maxTension then
 		return nil
 	end
@@ -45,8 +63,10 @@ function Equipment.strung(racket: RacketId, str: StringId, tension: TensionLevel
 end
 
 -- Racket + string + tension per key, clamped to +-EFFECT_CLAMP points.
-function Equipment.effects(s: Strung): Effects
-	local r, st, t = Tuning.RACKETS[s.racket].effects, Tuning.STRINGS[s.string].effects, Tuning.TENSIONS[s.tension].effects
+function Equipment.effects(s: Strung, customRackets: CustomMap?): Effects
+	local def = Equipment.racketDef(s.racket, customRackets)
+	local r = if def ~= nil then def.effects else Tuning.RACKETS[Tuning.LOANER.racket].effects
+	local st, t = Tuning.STRINGS[s.string].effects, Tuning.TENSIONS[s.tension].effects
 	local out = { power = 0, control = 0, sweetSpot = 0, swing = 0, touch = 0 }
 	for _, key: string in Tuning.KEYS do
 		local sum = (r :: any)[key] + (st :: any)[key] + (t :: any)[key]
@@ -58,6 +78,25 @@ end
 -- A point is 2%: effectPct(2) = 0.04. Multiply a base number by 1 + effectPct(points).
 function Equipment.effectPct(points: number): number
 	return points * Tuning.EFFECT_PCT_PER_POINT / 100
+end
+
+-- ---------- shoes ----------
+
+function Equipment.shoeEffects(shoeId: ShoeId?, level: number?): ShoeEffects
+	if shoeId == nil or Tuning.SHOES[shoeId] == nil then
+		return table.freeze({ speed = 0, recovery = 0, stamina = 0, grip = 0 })
+	end
+	return Tuning.shoeEffectsAt(shoeId, level or 1)
+end
+
+function Equipment.shoeGear(shoeId: ShoeId?, level: number?): { moveSpeed: number, shoeRecovery: number, shoeStamina: number, shoeGrip: number }
+	local e = Equipment.shoeEffects(shoeId, level)
+	return {
+		moveSpeed = Equipment.effectPct(e.speed),
+		shoeRecovery = Equipment.effectPct(e.recovery),
+		shoeStamina = Equipment.effectPct(e.stamina),
+		shoeGrip = Equipment.effectPct(e.grip),
+	}
 end
 
 -- Repulsion multiplier: 1 on an intact string, 0.4 on a broken one (until the rally ends).

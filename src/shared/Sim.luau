@@ -249,14 +249,16 @@ function Sim.stepPlayer(
 	local p: SimPlayer = table.clone(p0 :: any)
 	local stats = p.stats
 	local sgn = sgnOf(p.side)
-	local cost = costScale(stats.stamina)
+	local staminaCostMul = if gear ~= nil and gear.shoeStamina ~= nil then 1 - gear.shoeStamina else 1
+	local staminaRegenMul = if gear ~= nil and gear.shoeStamina ~= nil then 1 + gear.shoeStamina else 1
+	local cost = costScale(stats.stamina) * staminaCostMul
 
 	-- ----- down after a dive: only get-up presses count -----
 	if p.action == "down" then
 		p.getUpPressesLeft = math.max(0, p.getUpPressesLeft - (if intent.dive then 1 else 0))
 		p.action = if p.getUpPressesLeft == 0 then "idle" else "down"
 		p.vel = { x = 0, y = 0, z = 0 }
-		p.staminaNow = clamp(p.staminaNow + regenPerSecond(stats, p.fatigue) * dt, 0, 1)
+		p.staminaNow = clamp(p.staminaNow + regenPerSecond(stats, p.fatigue) * staminaRegenMul * dt, 0, 1)
 		p.fatigue = clamp(p.fatigue - T.FATIGUE_DECAY * dt, 0, 1)
 		p.swing = nil
 		p.fw = { kind = "none", phase = 0, dir = { x = 0, z = -sgn } }
@@ -276,7 +278,8 @@ function Sim.stepPlayer(
 	local diveDir = p.diveDir or { x = 0, z = 0 }
 	local diveSwung = p.diveSwung or false
 	local hadSwing = p.swing ~= nil
-	local recMul = 1 + ((T.STAT_MAX / 2 - stats.recovery) / (T.STAT_MAX / 2)) * T.FOOTWORK_RECOVERY_SPAN
+	local recShoeMul = if gear ~= nil and gear.shoeRecovery ~= nil then 1 - gear.shoeRecovery else 1
+	local recMul = (1 + ((T.STAT_MAX / 2 - stats.recovery) / (T.STAT_MAX / 2)) * T.FOOTWORK_RECOVERY_SPAN) * recShoeMul
 	local splitDur = p.splitDur or 0
 	local splitT = p.splitT or 0
 	local boostT = math.max(0, (p.boostT or 0) - dt)
@@ -350,7 +353,9 @@ function Sim.stepPlayer(
 			diveT = 0
 		end
 	else
-		local speedMul = 1 + ((stats.speed - T.STAT_MAX / 2) / (T.STAT_MAX / 2)) * T.SPEED_STAT_SPAN
+		local moveMul = if gear ~= nil and gear.moveSpeed ~= nil then 1 + gear.moveSpeed else 1
+		local gripMul = if grounded and gear ~= nil and gear.shoeGrip ~= nil then 1 + gear.shoeGrip else 1
+		local speedMul = (1 + ((stats.speed - T.STAT_MAX / 2) / (T.STAT_MAX / 2)) * T.SPEED_STAT_SPAN) * moveMul
 		local tiredMul = lerp(T.LOW_STAMINA_SPEED, 1, clamp(stamina / T.LOW_STAMINA, 0, 1))
 		local top = T.BASE_TOP_SPEED
 			* speedMul
@@ -363,6 +368,7 @@ function Sim.stepPlayer(
 			* T.BODY_ACCEL[stats.body]
 			* (if grounded then 1 else T.AIR_CONTROL)
 			* (if boostT > 0 then T.SPLIT_BOOST_ACCEL else 1)
+			* gripMul
 		local turnAccel = accel * T.BODY_TURN[stats.body]
 		local frozen = lungeT > 0 -- a lunge leaves the player stuck for a moment
 		local crossing = sgn * vel.z > T.CROSSOVER_MIN_SPEED and mz * sgn > 0 -- crossover steps run a little faster backward
@@ -414,7 +420,7 @@ function Sim.stepPlayer(
 		if charging then
 			stamina -= T.CHARGE_DRAIN * cost * dt
 		else
-			stamina += regenPerSecond(stats, fatigue) * dt
+			stamina += regenPerSecond(stats, fatigue) * staminaRegenMul * dt
 		end
 	end
 	if running > T.MOVING_SPEED then

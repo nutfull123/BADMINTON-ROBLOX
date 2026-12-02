@@ -12,7 +12,14 @@ Snapshot.MAX_PLAYERS = 4
 Snapshot.TAG_SHUTTLE = "SnapShuttle"
 Snapshot.TAG_ACTOR = "SnapActor"
 
-export type Player = { userId: number, x: number, y: number, z: number, facing: number, rx: number, ry: number, rz: number } -- 0 = bot; feet, facing, racket head
+export type Player = {
+	userId: number,
+	x: number, y: number, z: number,
+	facing: number,
+	rx: number, ry: number, rz: number,
+	swingSeq: number?,
+	swingKind: number?,
+} -- 0 = bot; feet, facing, racket head, optional swing pulse
 export type Snap = {
 	court: number, -- Venue court id
 	seq: number, -- 0..65535, wraps
@@ -21,11 +28,13 @@ export type Snap = {
 	sx: number, sy: number, sz: number, -- shuttle position
 	vx: number, vy: number, vz: number, -- shuttle velocity
 	drag: number, -- shuttle drag multiplier (1 = new)
+	hitSeq: number?,
+	hitKind: number?,
 	players: { Player },
 }
 
-local HEADER = 1 + 2 + 8 + 1 + 6 * 4 + 4 + 1 -- court u8, seq u16, t f64, visible u8, 6 x f32, drag f32, count u8
-local PER_PLAYER = 8 + 7 * 4
+local HEADER = 1 + 2 + 8 + 1 + 6 * 4 + 4 + 2 + 1 -- court u8, seq u16, t f64, visible u8, 6 x f32, drag f32, hitSeq u8, hitKind u8, count u8
+local PER_PLAYER = 8 + 7 * 4 + 2 -- userId f64, 7 x f32, swingSeq u8, swingKind u8
 
 function Snapshot.size(playerCount: number): number
 	return HEADER + PER_PLAYER * playerCount
@@ -43,6 +52,10 @@ function Snapshot.encode(s: Snap): buffer
 		buffer.writef32(b, o, v)
 		o += 4
 	end
+	buffer.writeu8(b, o, (s.hitSeq or 0) % 256)
+	o += 1
+	buffer.writeu8(b, o, (s.hitKind or 0) % 256)
+	o += 1
 	buffer.writeu8(b, o, n)
 	o += 1
 	for i = 1, n do
@@ -53,6 +66,10 @@ function Snapshot.encode(s: Snap): buffer
 			buffer.writef32(b, o, v)
 			o += 4
 		end
+		buffer.writeu8(b, o, (p.swingSeq or 0) % 256)
+		o += 1
+		buffer.writeu8(b, o, (p.swingKind or 0) % 256)
+		o += 1
 	end
 	return b
 end
@@ -68,6 +85,10 @@ function Snapshot.decode(b: any): Snap?
 		f[i] = buffer.readf32(b, o)
 		o += 4
 	end
+	local hitSeq = buffer.readu8(b, o)
+	o += 1
+	local hitKind = buffer.readu8(b, o)
+	o += 1
 	local n = buffer.readu8(b, o)
 	o += 1
 	if n > Snapshot.MAX_PLAYERS or buffer.len(b) ~= Snapshot.size(n) then
@@ -82,7 +103,18 @@ function Snapshot.decode(b: any): Snap?
 			v[k] = buffer.readf32(b, o)
 			o += 4
 		end
-		players[i] = { userId = userId, x = v[1], y = v[2], z = v[3], facing = v[4], rx = v[5], ry = v[6], rz = v[7] }
+		local swingSeq = buffer.readu8(b, o)
+		o += 1
+		local swingKind = buffer.readu8(b, o)
+		o += 1
+		players[i] = {
+			userId = userId,
+			x = v[1], y = v[2], z = v[3],
+			facing = v[4],
+			rx = v[5], ry = v[6], rz = v[7],
+			swingSeq = swingSeq,
+			swingKind = swingKind,
+		}
 	end
 	return {
 		court = buffer.readu8(b, 0),
@@ -92,6 +124,8 @@ function Snapshot.decode(b: any): Snap?
 		sx = f[1], sy = f[2], sz = f[3],
 		vx = f[4], vy = f[5], vz = f[6],
 		drag = f[7],
+		hitSeq = hitSeq,
+		hitKind = hitKind,
 		players = players,
 	}
 end

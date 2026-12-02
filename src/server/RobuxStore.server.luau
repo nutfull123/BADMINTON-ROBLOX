@@ -5,8 +5,11 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local PolicyService = game:GetService("PolicyService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CustomRacket = require(Shared:WaitForChild("CustomRacket")) :: any
+local _Economy = require(Shared:WaitForChild("Economy")) :: any
 local RobuxStore = require(Shared:WaitForChild("RobuxStore")) :: any
 local Tuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
 local PlayerData = require(script.Parent:WaitForChild("PlayerData")) :: any
@@ -20,16 +23,68 @@ storeInfo.Parent = remotes
 
 local rng = Random.new()
 
+local DEFAULT_CRAFT_BLUEPRINT = {
+	name = "Custom Pro",
+	spec = {
+		weightClass = "4U",
+		balance = "even",
+		flex = "medium",
+		shaftMm = 6.8,
+		profile = "hybrid",
+		maxTension = 28,
+	},
+	colors = {
+		primary = { r = 48, g = 56, b = 66 },
+		accent = { r = 52, g = 211, b = 168 },
+		grip = { r = 28, g = 30, b = 38 },
+	},
+}
+
+-- Keyed by UserId so a pending blueprint survives until ProcessReceipt; capped at 200 entries.
+local pendingCraft: { [number]: any } = {}
+
+local function storePendingCraft(userId: number, bp: any)
+	local count = 0
+	for _ in pendingCraft do
+		count += 1
+	end
+	if count >= 200 then
+		for uid in pendingCraft do
+			if Players:GetPlayerByUserId(uid) == nil then
+				pendingCraft[uid] = nil
+			end
+		end
+		local remaining = 0
+		for _ in pendingCraft do
+			remaining += 1
+		end
+		if remaining >= 200 then
+			table.clear(pendingCraft)
+		end
+	end
+	pendingCraft[userId] = bp
+end
+
 local function idOf(item: any): number
 	return if item.kind == "box" then Products.box else Products.racket[item.racketId] or 0
 end
 
-local function itemOf(productId: number): any?
+local function itemOf(productId: number, playerId: number?): any?
 	for _, item in RobuxStore.catalog() do
 		local id = idOf(item)
 		if id > 0 and id == productId then
 			return item
 		end
+	end
+	for _, shoeId in RobuxStore.shoeIds() do
+		local pid = Products.shoes[shoeId] or 0
+		if pid > 0 and pid == productId then
+			return { kind = "shoe", shoeId = shoeId }
+		end
+	end
+	if Products.craftRacket > 0 and Products.craftRacket == productId then
+		local bp = if playerId ~= nil then pendingCraft[playerId] else nil
+		return { kind = "craftRacket", blueprint = bp or DEFAULT_CRAFT_BLUEPRINT }
 	end
 	return nil
 end
@@ -42,7 +97,7 @@ local function process(info: { [string]: any }): Enum.ProductPurchaseDecision
 		warn("RobuxStore: malformed receipt")
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	local item = itemOf(info.ProductId)
+	local item = itemOf(info.ProductId, info.PlayerId)
 	if item == nil then
 		warn(`RobuxStore: unknown product {tostring(info.ProductId)}`)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
@@ -56,6 +111,9 @@ local function process(info: { [string]: any }): Enum.ProductPurchaseDecision
 	if not g.ok then
 		warn(`RobuxStore: could not grant {RobuxStore.keyOf(item)}`)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	if item.kind == "craftRacket" then
+		pendingCraft[info.PlayerId] = nil
 	end
 	if not g.duplicate then
 		if g.alreadyOwned then
@@ -122,6 +180,12 @@ local function info(player: Player, r: boolean): any?
 		local pid = Products.racket[id] or 0
 		rackets[id] = { available = pid > 0, price = priceOf(pid) }
 	end
+	local shoes: { [string]: any } = {}
+	for _, shoeId in RobuxStore.shoeIds() do
+		local pid = Products.shoes[shoeId] or 0
+		shoes[shoeId] = { available = pid > 0, price = priceOf(pid) }
+	end
+	local craftPrice = priceOf(Products.craftRacket)
 	local boxPrice = if r then nil else priceOf(Products.box)
 	local profile = PlayerData.get(player)
 	if profile == nil then
@@ -130,14 +194,29 @@ local function info(player: Player, r: boolean): any?
 	return {
 		restricted = r,
 		rackets = rackets,
+		shoes = shoes,
+		craftRacket = { available = Products.craftRacket > 0, price = craftPrice },
 		-- a restricted player gets no box and no odds; the others get the odds over what they do not own
 		box = if r then nil else { available = Products.box > 0, price = boxPrice, odds = RobuxStore.odds(profile.owned) },
 	}
 end
 
 local lastBuy: { [Player]: number } = {}
--- "get": the store info. "buy" (key = a racket id, or "box"): the server opens the purchase window itself, so a
--- restricted player or an owned racket never reaches a payment prompt.
+local function trimName(raw: string): string
+	local cleaned = string.match(raw, "^%s*(.-)%s*$") or ""
+	local len = utf8.len(cleaned)
+	if len == nil or len < 1 then
+		return "Custom Racket"
+	end
+	if len > CustomRacket.MAX_NAME_LEN then
+		local byteEnd = utf8.offset(cleaned, CustomRacket.MAX_NAME_LEN + 1)
+		cleaned = if byteEnd ~= nil then string.sub(cleaned, 1, byteEnd - 1) else string.sub(cleaned, 1, CustomRacket.MAX_NAME_LEN)
+	end
+	return cleaned
+end
+
+-- "get": the store info. "buy" (key = a racket id, "shoe:<id>", or "box"): the server opens the purchase window
+-- itself. "craft" (key = blueprint table): validates, filters the name, stores pendingCraft, and prompts purchase.
 storeInfo.OnServerInvoke = function(player: Player, action: any, key: any)
 	if PlayerData.get(player) == nil then
 		return { ok = false, reason = "loading" }
@@ -146,7 +225,7 @@ storeInfo.OnServerInvoke = function(player: Player, action: any, key: any)
 	if action == "get" then
 		local i = info(player, isRestricted)
 		return if i ~= nil then { ok = true, info = i } else { ok = false, reason = "loading" }
-	elseif action ~= "buy" or type(key) ~= "string" then
+	elseif action ~= "buy" and action ~= "craft" then
 		return { ok = false, reason = "bad request" }
 	end
 	local now = os.clock()
@@ -154,9 +233,60 @@ storeInfo.OnServerInvoke = function(player: Player, action: any, key: any)
 		return { ok = false, reason = "too fast, try again" }
 	end
 	lastBuy[player] = now
-	local profile = PlayerData.get(player) -- read after the yield, and nothing yields below
+	local profile = PlayerData.get(player) -- read after the yield
 	if profile == nil then
 		return { ok = false, reason = "loading" }
+	end
+
+	if action == "craft" then
+		local okBp, errBp = CustomRacket.validateBlueprint(key)
+		if not okBp then
+			return { ok = false, reason = errBp or "invalid blueprint" }
+		end
+		local count = 0
+		if type(profile.customRackets) == "table" then
+			for _ in profile.customRackets do
+				count += 1
+			end
+		end
+		if count >= CustomRacket.MAX_CUSTOM_RACKETS then
+			return { ok = false, reason = "custom racket limit reached" }
+		end
+		if Products.craftRacket <= 0 then
+			return { ok = false, reason = "Coming soon" }
+		end
+		local rawName = string.match(key.name, "^%s*(.-)%s*$") or ""
+		local okFilter, filtered = pcall(function(): string
+			local res = TextService:FilterStringAsync(rawName, player.UserId)
+			return res:GetNonChatStringForUserAsync(player.UserId)
+		end)
+		local finalName = if okFilter and type(filtered) == "string" then trimName(filtered) else "Custom Racket"
+		if player.Parent ~= Players then
+			return { ok = false, reason = "left" }
+		end
+		local sanitized = {
+			name = finalName,
+			spec = {
+				weightClass = key.spec.weightClass,
+				balance = key.spec.balance,
+				flex = key.spec.flex,
+				shaftMm = key.spec.shaftMm,
+				profile = key.spec.profile,
+				maxTension = key.spec.maxTension,
+			},
+			colors = {
+				primary = { r = key.colors.primary.r, g = key.colors.primary.g, b = key.colors.primary.b },
+				accent = { r = key.colors.accent.r, g = key.colors.accent.g, b = key.colors.accent.b },
+				grip = { r = key.colors.grip.r, g = key.colors.grip.g, b = key.colors.grip.b },
+			},
+		}
+		storePendingCraft(player.UserId, sanitized)
+		MarketplaceService:PromptProductPurchase(player, Products.craftRacket)
+		return { ok = true }
+	end
+
+	if type(key) ~= "string" then
+		return { ok = false, reason = "bad request" }
 	end
 	local id = 0
 	if key == "box" then
@@ -167,6 +297,15 @@ storeInfo.OnServerInvoke = function(player: Player, action: any, key: any)
 			return { ok = false, reason = "You own them all" }
 		end
 		id = Products.box
+	elseif string.sub(key, 1, 5) == "shoe:" then
+		local shoeId = string.sub(key, 6)
+		if Tuning.SHOES[shoeId] == nil or not Tuning.SHOES[shoeId].robux then
+			return { ok = false, reason = "bad shoe" }
+		end
+		if profile.ownedShoes and profile.ownedShoes[shoeId] then
+			return { ok = false, reason = "already owned" }
+		end
+		id = Products.shoes[shoeId] or 0
 	elseif Tuning.RACKETS[key] ~= nil and Tuning.RACKETS[key].robux then
 		if profile.owned[key] then
 			return { ok = false, reason = "already owned" }

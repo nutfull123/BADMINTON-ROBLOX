@@ -10,7 +10,10 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Interp = require(Shared:WaitForChild("Interp")) :: any
 local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
+local SoundAssets = require(Shared:WaitForChild("SoundAssets")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
+
+local SWING_KIND = SoundAssets.SWING_KIND
 
 local SCALE: number = Venue.SCALE
 local BOT_HALF_HEIGHT = 0.875 * SCALE
@@ -42,6 +45,146 @@ trackTag(Snapshot.TAG_ACTOR, actors)
 
 local buffers: { [number]: any } = {}
 
+type JointInstance = Motor6D | AnimationConstraint
+
+type JointRig = {
+	rs: JointInstance?,
+	re: JointInstance?,
+	ls: JointInstance?,
+	waist: JointInstance?,
+}
+
+type SwingPose = {
+	rs: Vector3,
+	re: Vector3,
+	waist: Vector3,
+	ls: Vector3,
+}
+
+type SwingAnim = {
+	start: number,
+	kind: number,
+	dur: number,
+	joints: JointRig,
+}
+
+local ZERO_POSE: SwingPose = {
+	rs = Vector3.zero,
+	re = Vector3.zero,
+	waist = Vector3.zero,
+	ls = Vector3.zero,
+}
+
+local function degPose(rs: { number }, re: { number }, waist: { number }, ls: { number }): SwingPose
+	return {
+		rs = Vector3.new(math.rad(rs[1]), math.rad(rs[2]), math.rad(rs[3])),
+		re = Vector3.new(math.rad(re[1]), math.rad(re[2]), math.rad(re[3])),
+		waist = Vector3.new(math.rad(waist[1]), math.rad(waist[2]), math.rad(waist[3])),
+		ls = Vector3.new(math.rad(ls[1]), math.rad(ls[2]), math.rad(ls[3])),
+	}
+end
+
+local SWING_POSES: { [number]: { windup: SwingPose, follow: SwingPose, dur: number } } = {
+	[SWING_KIND.FOREHAND] = {
+		dur = 0.28,
+		windup = degPose({ 70, -25, 45 }, { 45, 0, 0 }, { 4, -24, 0 }, { 35, 0, -25 }),
+		follow = degPose({ 95, 30, -42 }, { 35, 0, 0 }, { -8, 24, 0 }, { -15, 0, -18 }),
+	},
+	[SWING_KIND.BACKHAND] = {
+		dur = 0.28,
+		windup = degPose({ 75, 35, -48 }, { 70, 0, 0 }, { -4, 26, 0 }, { -15, 0, -20 }),
+		follow = degPose({ 90, -20, 52 }, { 18, 0, 0 }, { 6, -22, 0 }, { 25, 0, -35 }),
+	},
+	[SWING_KIND.SMASH] = {
+		dur = 0.34,
+		windup = degPose({ 155, -15, 25 }, { 65, 0, 0 }, { 14, -26, 0 }, { 55, 0, -35 }),
+		follow = degPose({ 25, 22, -38 }, { 15, 0, 0 }, { -18, 28, 0 }, { -20, 0, -22 }),
+	},
+	[SWING_KIND.NET] = {
+		dur = 0.24,
+		windup = degPose({ 48, 0, 12 }, { 35, 0, 0 }, { -10, -8, 0 }, { -18, 0, -22 }),
+		follow = degPose({ 78, 10, -10 }, { 12, 0, 0 }, { -16, 8, 0 }, { -24, 0, -28 }),
+	},
+	[SWING_KIND.SERVE] = {
+		dur = 0.28,
+		windup = degPose({ -15, 0, 16 }, { 25, 0, 0 }, { 2, -12, 0 }, { 38, 0, -10 }),
+		follow = degPose({ 68, 15, -18 }, { 30, 0, 0 }, { -6, 12, 0 }, { 12, 0, -15 }),
+	},
+}
+
+local lastSwingSeq: { [string]: number } = {}
+local activeSwings: { [Model]: SwingAnim } = {}
+
+local function findJoint(model: Model, jointName: string): any?
+	for _, d in model:GetDescendants() do
+		if d.Name == jointName and (d:IsA("Motor6D") or d:IsA("AnimationConstraint")) then
+			return d
+		end
+	end
+	return nil
+end
+
+local function getJoints(model: Model): JointRig
+	return {
+		rs = findJoint(model, "RightShoulder"),
+		re = findJoint(model, "RightElbow"),
+		ls = findJoint(model, "LeftShoulder"),
+		waist = findJoint(model, "Waist"),
+	}
+end
+
+local function setJointTransform(joint: JointInstance?, cf: CFrame)
+	if joint == nil then
+		return
+	end
+	if joint:IsA("Motor6D") then
+		joint.Transform = cf
+	elseif joint:IsA("AnimationConstraint") then
+		joint.Transform = cf
+	end
+end
+
+local function clearJointTransforms(j: JointRig)
+	setJointTransform(j.rs, CFrame.identity)
+	setJointTransform(j.re, CFrame.identity)
+	setJointTransform(j.ls, CFrame.identity)
+	setJointTransform(j.waist, CFrame.identity)
+end
+
+local function checkSwing(courtId: number, idx: number, model: Model, p: any)
+	local seq = p.swingSeq
+	if type(seq) ~= "number" then
+		return
+	end
+	local key = string.format("%d_%d", courtId, idx)
+	local prevSeq = lastSwingSeq[key]
+	if prevSeq == nil then
+		lastSwingSeq[key] = seq
+		return
+	end
+	if seq > 0 and seq ~= prevSeq then
+		lastSwingSeq[key] = seq
+		local kind = if type(p.swingKind) == "number" then p.swingKind else SWING_KIND.FOREHAND
+		local def = SWING_POSES[kind] or SWING_POSES[SWING_KIND.FOREHAND]
+		activeSwings[model] = {
+			start = os.clock(),
+			kind = kind,
+			dur = def.dur,
+			joints = getJoints(model),
+		}
+	end
+end
+
+local function smoothstep(t: number): number
+	local c = math.clamp(t, 0, 1)
+	return c * c * (3 - 2 * c)
+end
+
+local function anglesFrom(a: Vector3, b: Vector3, alpha: number): CFrame
+	local v = a:Lerp(b, alpha)
+	return CFrame.Angles(v.X, v.Y, v.Z)
+end
+
 local function v3(court: any, x: number, y: number, z: number): Vector3
 	return Vector3.new(court.x + x * SCALE, y * SCALE, court.z + z * SCALE)
 end
@@ -71,6 +214,9 @@ local function applyPose(court: any, pose: any)
 						local yaw = Interp.yawFor(p.z, p.facing)
 						part.CFrame = CFrame.new(v3(court, p.x, p.y, p.z) + Vector3.new(0, BOT_HALF_HEIGHT, 0))
 							* CFrame.Angles(0, yaw, 0)
+						if part.Parent:IsA("Model") then
+							checkSwing(courtId, idx, part.Parent, p)
+						end
 					elseif kind == "racket" then
 						part.CFrame = CFrame.new(v3(court, p.rx, p.ry, p.rz))
 					end
@@ -80,21 +226,52 @@ local function applyPose(court: any, pose: any)
 	end
 
 	-- 3. Human players' HumanoidRootPart for any non-zero UserId in the snapshot
-	for _, p in pose.players do
+	for idx, p in pose.players do
 		if p.userId ~= 0 then
 			local plr = Players:GetPlayerByUserId(p.userId)
 			local char = if plr ~= nil then plr.Character else nil
 			local hum = if char ~= nil then char:FindFirstChildOfClass("Humanoid") else nil
 			local hrp = if char ~= nil then char:FindFirstChild("HumanoidRootPart") else nil
-			if hrp ~= nil and hrp:IsA("BasePart") and hum ~= nil and hum.Health > 0 then
+			if hrp ~= nil and hrp:IsA("BasePart") and hum ~= nil and hum.Health > 0 and char ~= nil then
 				local hipHeight = hum.HipHeight + hrp.Size.Y / 2
 				local yaw = Interp.yawFor(p.z, p.facing)
 				hrp.CFrame = CFrame.new(v3(court, p.x, p.y, p.z) + Vector3.new(0, hipHeight, 0))
 					* CFrame.Angles(0, yaw, 0)
+				checkSwing(courtId, idx, char, p)
 			end
 		end
 	end
 end
+
+RunService.Stepped:Connect(function()
+	local now = os.clock()
+	for model, anim in activeSwings do
+		if model.Parent == nil then
+			activeSwings[model] = nil
+			continue
+		end
+		local u = (now - anim.start) / anim.dur
+		if u >= 1 then
+			clearJointTransforms(anim.joints)
+			activeSwings[model] = nil
+			continue
+		end
+		local def = SWING_POSES[anim.kind] or SWING_POSES[SWING_KIND.FOREHAND]
+		local fromPose, toPose, alpha: number
+		if u <= 0.25 then
+			fromPose, toPose, alpha = ZERO_POSE, def.windup, smoothstep(u / 0.25)
+		elseif u <= 0.58 then
+			fromPose, toPose, alpha = def.windup, def.follow, smoothstep((u - 0.25) / 0.33)
+		else
+			fromPose, toPose, alpha = def.follow, ZERO_POSE, smoothstep((u - 0.58) / 0.42)
+		end
+		local j = anim.joints
+		setJointTransform(j.rs, anglesFrom(fromPose.rs, toPose.rs, alpha))
+		setJointTransform(j.re, anglesFrom(fromPose.re, toPose.re, alpha))
+		setJointTransform(j.waist, anglesFrom(fromPose.waist, toPose.waist, alpha))
+		setJointTransform(j.ls, anglesFrom(fromPose.ls, toPose.ls, alpha))
+	end
+end)
 
 RunService.RenderStepped:Connect(function()
 	local serverNow = workspace:GetServerTimeNow()

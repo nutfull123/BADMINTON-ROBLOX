@@ -121,6 +121,10 @@ export type Gear = {
 	repulsion: number,
 	wobble: number, -- 0..1, worn shuttle
 	drag: number, -- shuttle drag multiplier
+	moveSpeed: number?,
+	shoeRecovery: number?,
+	shoeStamina: number?,
+	shoeGrip: number?,
 }
 
 -- Racket aid for the human (web src/types.ts AimView): where the racket face is, where the incoming shuttle is

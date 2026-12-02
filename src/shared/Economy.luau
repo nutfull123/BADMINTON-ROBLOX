@@ -3,6 +3,7 @@
 -- function returns new values and never mutates its inputs. No saving here (R4).
 local Career = require("./Career")
 local CareerTuning = require("./CareerTuning")
+local CustomRacket = require("./CustomRacket")
 local Equipment = require("./Equipment")
 local Ranking = require("./Ranking")
 local Tuning = require("./EquipmentTuning")
@@ -32,6 +33,10 @@ export type Profile = {
 	tournament: Types.Tournament?, -- the tournament being played; the career's own `current` stays nil
 	ratings: Ranking.Board?, -- ranked ratings per mode (K2); a save from before ranked play has none
 	settings: { aimMode: AimMode? }?, -- the player's choices (only the aim mode so far); nil = the defaults
+	ownedShoes: Owned?,
+	equippedShoe: Tuning.ShoeId?,
+	shoeLevels: { [string]: number }?,
+	customRackets: { [string]: CustomRacket.CustomRacket }?,
 }
 export type AimMode = "shoulder" | "cursor"
 export type Action = { ok: boolean, reason: string?, profile: Profile }
@@ -96,8 +101,8 @@ function Economy.buyRacket(coins: number, owned: Owned, id: RacketId): RacketPur
 end
 
 -- Fresh string (condition 100, not broken) in the same racket; refused when poor or above the racket's max.
-function Economy.restringStrung(coins: number, s: Equipment.Strung, str: StringId, tension: TensionLevel): Restring
-	local fresh = Equipment.strung(s.racket, str, tension)
+function Economy.restringStrung(coins: number, s: Equipment.Strung, str: StringId, tension: TensionLevel, customRackets: Equipment.CustomMap?): Restring
+	local fresh = Equipment.strung(s.racket, str, tension, customRackets)
 	local cost = Tuning.STRINGS[str].restringCost
 	local reason: string? = if s.loaner then "loaner cannot be restrung"
 		elseif fresh == nil then "tension above racket max"
@@ -120,8 +125,8 @@ local function isSlot(x: any): boolean
 end
 
 -- Fresh Allcourt 68 at medium, the default string for a racket that comes out of the shop.
-local function fresh(racket: RacketId): Equipment.Strung
-	local s = Equipment.strung(racket, "allcourt68", "medium")
+local function fresh(racket: string, customRackets: Equipment.CustomMap?): Equipment.Strung
+	local s = Equipment.strung(racket, "allcourt68", "medium", customRackets)
 	assert(s, "medium Allcourt 68 fits every racket")
 	return s
 end
@@ -134,6 +139,10 @@ function Economy.newProfile(): Profile
 		purchases = {},
 		career = Career.newCareer(),
 		ratings = Ranking.newBoard(),
+		ownedShoes = { [Tuning.SHOE_STARTER] = true } :: Owned,
+		equippedShoe = Tuning.SHOE_STARTER,
+		shoeLevels = { [Tuning.SHOE_STARTER] = 1 } :: { [string]: number },
+		customRackets = {},
 	}
 end
 
@@ -165,8 +174,8 @@ end
 
 -- Puts an owned racket in a slot. One already in the bag swaps places and keeps its string; a new one comes
 -- in strung fresh at medium with Allcourt 68 (the racket it replaces leaves the bag with its string).
-function Economy.equip(p: Profile, id: RacketId, slot: Slot): Action
-	if Tuning.RACKETS[id] == nil or not isSlot(slot) then
+function Economy.equip(p: Profile, id: string, slot: Slot): Action
+	if Equipment.racketDef(id, p.customRackets) == nil or not isSlot(slot) then
 		return refuse(p, "unknown racket or slot")
 	end
 	if not p.owned[id] then
@@ -186,7 +195,7 @@ function Economy.equip(p: Profile, id: RacketId, slot: Slot): Action
 	if from ~= nil then
 		bag[from], bag[slot] = bag[slot], bag[from]
 	else
-		bag[slot] = fresh(id)
+		bag[slot] = fresh(id, p.customRackets)
 	end
 	return withBag(p, bag)
 end
@@ -199,13 +208,108 @@ function Economy.restring(p: Profile, slot: Slot, str: StringId, tension: Tensio
 	if s == nil then
 		return refuse(p, "empty slot")
 	end
-	local r = Economy.restringStrung(p.coins, s, str, tension)
+	local r = Economy.restringStrung(p.coins, s, str, tension, p.customRackets)
 	if not r.ok then
 		return refuse(p, r.reason or "refused")
 	end
 	local bag: Equipment.Bag = table.clone(p.bag)
 	bag[slot] = r.strung
 	return withBag(p, bag, r.coins)
+end
+
+-- ---------- shoes ----------
+
+local function ownedShoesOrDefault(p: Profile): Owned
+	return p.ownedShoes or ({ [Tuning.SHOE_STARTER] = true } :: Owned)
+end
+
+local function shoeLevelsOrDefault(p: Profile): { [string]: number }
+	return p.shoeLevels or ({ [Tuning.SHOE_STARTER] = 1 } :: { [string]: number })
+end
+
+function Economy.buyShoe(p: Profile, id: Tuning.ShoeId): Action
+	local shoe = Tuning.SHOES[id]
+	if shoe == nil then
+		return refuse(p, "unknown shoe")
+	end
+	local ownedShoes = ownedShoesOrDefault(p)
+	if ownedShoes[id] then
+		return refuse(p, "already owned")
+	end
+	if shoe.robux then
+		return refuse(p, "get it with Robux")
+	end
+	if shoe.price == nil then
+		return refuse(p, "not for sale")
+	end
+	if p.coins < shoe.price then
+		return refuse(p, "not enough coins")
+	end
+	local nextOwned = table.clone(ownedShoes)
+	nextOwned[id] = true
+	local nextLevels = table.clone(shoeLevelsOrDefault(p))
+	nextLevels[id] = 1
+	local out = table.clone(p)
+	out.coins = p.coins - shoe.price
+	out.ownedShoes = nextOwned
+	out.shoeLevels = nextLevels
+	if out.equippedShoe == nil then
+		out.equippedShoe = Tuning.SHOE_STARTER
+	end
+	return { ok = true, reason = nil, profile = out }
+end
+
+function Economy.upgradeShoe(p: Profile, id: Tuning.ShoeId): Action
+	if Tuning.SHOES[id] == nil then
+		return refuse(p, "unknown shoe")
+	end
+	local ownedShoes = ownedShoesOrDefault(p)
+	if not ownedShoes[id] then
+		return refuse(p, "not owned")
+	end
+	local levels = shoeLevelsOrDefault(p)
+	local lv = levels[id] or 1
+	if lv >= Tuning.SHOE_MAX_LEVEL then
+		return refuse(p, "max level")
+	end
+	local cost = Tuning.SHOE_UPGRADE_COSTS[lv]
+	if cost == nil then
+		return refuse(p, "max level")
+	end
+	if p.coins < cost then
+		return refuse(p, "not enough coins")
+	end
+	local nextLevels = table.clone(levels)
+	nextLevels[id] = lv + 1
+	local out = table.clone(p)
+	out.coins = p.coins - cost
+	out.shoeLevels = nextLevels
+	if out.ownedShoes == nil then
+		out.ownedShoes = table.clone(ownedShoes)
+	end
+	if out.equippedShoe == nil then
+		out.equippedShoe = Tuning.SHOE_STARTER
+	end
+	return { ok = true, reason = nil, profile = out }
+end
+
+function Economy.equipShoe(p: Profile, id: Tuning.ShoeId): Action
+	if Tuning.SHOES[id] == nil then
+		return refuse(p, "unknown shoe")
+	end
+	local ownedShoes = ownedShoesOrDefault(p)
+	if not ownedShoes[id] then
+		return refuse(p, "not owned")
+	end
+	local out = table.clone(p)
+	out.equippedShoe = id
+	if out.ownedShoes == nil then
+		out.ownedShoes = table.clone(ownedShoes)
+	end
+	if out.shoeLevels == nil then
+		out.shoeLevels = { [Tuning.SHOE_STARTER] = 1 } :: { [string]: number }
+	end
+	return { ok = true, reason = nil, profile = out }
 end
 
 -- Stat budget of a career character: 20 new points plus what its career earned (cap 20).
@@ -268,8 +372,30 @@ function Economy.validProfile(x: any): boolean
 			return false
 		end
 	end
+	-- custom rackets: a save from before custom crafting has none
+	local custom = x.customRackets
+	if custom ~= nil then
+		if type(custom) ~= "table" then
+			return false
+		end
+		local count = 0
+		for id, cr in custom do
+			count += 1
+			if
+				count > CustomRacket.MAX_CUSTOM_RACKETS
+				or type(id) ~= "string"
+				or not CustomRacket.isCustomId(id)
+				or not CustomRacket.valid(cr)
+				or cr.id ~= id
+			then
+				return false
+			end
+		end
+	end
 	for id, v in x.owned do
-		if type(id) ~= "string" or Tuning.RACKETS[id] == nil or id == Tuning.LOANER.racket or v ~= true then
+		local isStd = Tuning.RACKETS[id] ~= nil and id ~= Tuning.LOANER.racket
+		local isCustom = custom ~= nil and custom[id] ~= nil
+		if type(id) ~= "string" or v ~= true or (not isStd and not isCustom) then
 			return false
 		end
 	end
@@ -282,13 +408,61 @@ function Economy.validProfile(x: any): boolean
 			x.owned[s.racket] ~= true
 			or type(s.string) ~= "string"
 			or type(s.tension) ~= "string"
-			or Equipment.strung(s.racket, s.string :: any, s.tension :: any) == nil
+			or Equipment.strung(s.racket, s.string :: any, s.tension :: any, custom) == nil
 			or type(c) ~= "number"
 			or not (c >= 0 and c <= Tuning.CONDITION_START)
 			or type(s.broken) ~= "boolean"
 			or s.loaner ~= nil
 		then
 			return false
+		end
+	end
+	-- shoes: a save from before shoes has none of them
+	if x.ownedShoes ~= nil then
+		if type(x.ownedShoes) ~= "table" then
+			return false
+		end
+		for id, v in x.ownedShoes do
+			if type(id) ~= "string" or Tuning.SHOES[id] == nil or v ~= true then
+				return false
+			end
+		end
+	end
+	if x.equippedShoe ~= nil then
+		if type(x.equippedShoe) ~= "string" or Tuning.SHOES[x.equippedShoe] == nil then
+			return false
+		end
+		if x.ownedShoes ~= nil then
+			if x.ownedShoes[x.equippedShoe] ~= true then
+				return false
+			end
+		elseif x.equippedShoe ~= Tuning.SHOE_STARTER then
+			return false
+		end
+	end
+	if x.shoeLevels ~= nil then
+		if type(x.shoeLevels) ~= "table" then
+			return false
+		end
+		for id, lv in x.shoeLevels do
+			if
+				type(id) ~= "string"
+				or Tuning.SHOES[id] == nil
+				or type(lv) ~= "number"
+				or lv ~= lv
+				or lv % 1 ~= 0
+				or lv < 1
+				or lv > Tuning.SHOE_MAX_LEVEL
+			then
+				return false
+			end
+			if x.ownedShoes ~= nil then
+				if x.ownedShoes[id] ~= true then
+					return false
+				end
+			elseif id ~= Tuning.SHOE_STARTER then
+				return false
+			end
 		end
 	end
 	-- ranked ratings: a save from before ranked play has none
@@ -324,7 +498,18 @@ end
 
 -- The top-level keys of a Profile (keep in step with the type above).
 local PROFILE_KEYS: { [string]: true } = {
-	coins = true, owned = true, bag = true, purchases = true, character = true, career = true, tournament = true, ratings = true,
+	coins = true,
+	owned = true,
+	bag = true,
+	purchases = true,
+	character = true,
+	career = true,
+	tournament = true,
+	ratings = true,
+	ownedShoes = true,
+	equippedShoe = true,
+	shoeLevels = true,
+	customRackets = true,
 	settings = true,
 }
 local AIM_MODES: { [string]: true } = { shoulder = true, cursor = true }

@@ -269,23 +269,15 @@ local function buildFromMesh(racketId: string, cframe: CFrame): Model?
 	return model
 end
 
--- Build a real-size badminton racket Model for `racketId`, placed at `cframe`.
-function RacketModel.build(racketId: string, cframe: CFrame): Model
-	local meshModel = buildFromMesh(racketId, cframe)
-	if meshModel ~= nil then
-		return meshModel
-	end
-
-	local scheme = SCHEMES[racketId] or SCHEMES.courtline
-	local spec = (Tuning.RACKETS[racketId] or Tuning.RACKETS.courtline).spec
+local function buildProcedural(racketId: string, spec: any, scheme: Scheme, cframe: CFrame): Model
 	local headScale = if spec.profile == "compactAero" then COMPACT_HEAD else 1
 	local HEAD_W = 0.23 * SCALE * headScale
 	local HEAD_H = 0.29 * SCALE * headScale
 	local SHAFT_LEN = TOTAL_LEN - GRIP_LEN - CONE_LEN - HEAD_H
-	local rim = RIM_BY_PROFILE[spec.profile]
+	local rim = RIM_BY_PROFILE[spec.profile] or RIM_BY_PROFILE.hybrid
 	local RIM_THICK = rim.thick * SCALE
 	local RIM_DEPTH = rim.depth * SCALE
-	local SHAFT_RADIUS = spec.shaftMm * SHAFT_RADIUS_PER_MM * SCALE
+	local SHAFT_RADIUS = (spec.shaftMm or 6.8) * SHAFT_RADIUS_PER_MM * SCALE
 	local tLen = (TJOINT_LEN + (if spec.balance == "headHeavy" then TJOINT_EXTRA_HEAD_HEAVY else 0)) * SCALE
 	local model = Instance.new("Model")
 	model.Name = `Racket_{racketId}`
@@ -410,6 +402,37 @@ function RacketModel.build(racketId: string, cframe: CFrame): Model
 	end
 
 	return model
+end
+
+local function toColor3(c: any, fallback: Color3): Color3
+	if type(c) == "table" and type(c.r) == "number" and type(c.g) == "number" and type(c.b) == "number" then
+		return Color3.fromRGB(c.r, c.g, c.b)
+	end
+	return fallback
+end
+
+-- Build a real-size badminton racket Model for `racketId`, placed at `cframe`.
+-- When `customDef` is provided, always builds procedurally with the player's crafted spec and colors.
+function RacketModel.build(racketId: string, cframe: CFrame, customDef: any?): Model
+	if customDef ~= nil and type(customDef) == "table" and customDef.spec ~= nil and customDef.colors ~= nil then
+		local primary = toColor3(customDef.colors.primary, SCHEMES.courtline.primary)
+		local scheme: Scheme = {
+			primary = primary,
+			accent = toColor3(customDef.colors.accent, SCHEMES.courtline.accent),
+			grip = toColor3(customDef.colors.grip, SCHEMES.courtline.grip),
+			strings = Color3.fromRGB(240, 244, 248):Lerp(primary, 0.08),
+		}
+		return buildProcedural(racketId, customDef.spec, scheme, cframe)
+	end
+
+	local meshModel = buildFromMesh(racketId, cframe)
+	if meshModel ~= nil then
+		return meshModel
+	end
+
+	local scheme = SCHEMES[racketId] or SCHEMES.courtline
+	local spec = (Tuning.RACKETS[racketId] or Tuning.RACKETS.courtline).spec
+	return buildProcedural(racketId, spec, scheme, cframe)
 end
 
 return RacketModel

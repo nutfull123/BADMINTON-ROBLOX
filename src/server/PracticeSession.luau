@@ -106,7 +106,9 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 
 	do -- the practice racket never wears: the best intact racket of the bag
 		local bag: any = Equipment.endRally(table.clone((if profile then profile.bag else nil) or {}))
-		avatar.wear(if bag.main then bag.main.racket else nil)
+		local customRackets: any = if profile then profile.customRackets else nil
+		local customDef = if bag.main and customRackets then customRackets[bag.main.racket] else nil
+		avatar.wear(if bag.main then bag.main.racket else nil, customDef)
 	end
 
 	local function draw()
