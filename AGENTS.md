@@ -66,6 +66,10 @@ module, as in the web version.
    `src/`, `tests/`, `docs/` and `.coord/` unless a task says otherwise.
 3. Commit small and often on your own branch; never push `main` yourself (claude merges).
 4. Secrets: none are needed; never put cookies, API keys or passwords in the repo or a prompt.
+5. Closing a place file built by rojo (`build/*.rbxl`, `local-test.rbxl`): choose **Don't Save**. The code lives in git;
+   saving writes the old session over the fresh build. Something made in Studio that must be kept (court, model, UI):
+   right-click it → Save to File (`.rbxm`) into the repo, or build it in Team Create, before closing. Anyone (agent or
+   human) who asks a teammate to close or reopen a place says this every time.
 
 ## Human AI sessions (owner & friend in VS Code)
 
