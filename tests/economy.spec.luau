@@ -550,4 +550,44 @@ T.describe("shoes and custom rackets in Economy", function()
 			end
 		end), false)
 	end)
+
+	T.it("validProfile and validSave validate pendingCraft using CustomRacket blueprint rules", function()
+		local bp = {
+			name = "Pending Flame",
+			spec = { weightClass = "4U", balance = "even", flex = "stiff", shaftMm = 6.5, profile = "aero", maxTension = 29 },
+			colors = {
+				primary = { r = 200, g = 40, b = 40 },
+				accent = { r = 240, g = 210, b = 80 },
+				grip = { r = 30, g = 30, b = 36 },
+			},
+		}
+		local withPending: any = Economy.newProfile()
+		withPending.pendingCraft = bp
+		T.eq(Economy.validProfile(withPending), true)
+		T.eq(Economy.validSave(withPending), true)
+
+		local withNil: any = Economy.newProfile()
+		withNil.pendingCraft = nil
+		T.eq(Economy.validProfile(withNil), true)
+		T.eq(Economy.validSave(withNil), true)
+
+		T.eq(ok(function(p) p.pendingCraft = "bad" end), false)
+		T.eq(ok(function(p)
+			p.pendingCraft = { name = "   ", spec = bp.spec, colors = bp.colors }
+		end), false)
+		T.eq(ok(function(p)
+			p.pendingCraft = {
+				name = "Bad Spec",
+				spec = { weightClass = "9U", balance = "even", flex = "stiff", shaftMm = 6.5, profile = "aero", maxTension = 29 },
+				colors = bp.colors,
+			}
+		end), false)
+		T.eq(ok(function(p)
+			p.pendingCraft = {
+				name = "Bad RGB",
+				spec = bp.spec,
+				colors = { primary = { r = 300, g = 0, b = 0 }, accent = bp.colors.accent, grip = bp.colors.grip },
+			}
+		end), false)
+	end)
 end)

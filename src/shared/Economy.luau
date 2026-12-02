@@ -37,6 +37,7 @@ export type Profile = {
 	equippedShoe: Tuning.ShoeId?,
 	shoeLevels: { [string]: number }?,
 	customRackets: { [string]: CustomRacket.CustomRacket }?,
+	pendingCraft: CustomRacket.Blueprint?,
 }
 export type AimMode = "shoulder" | "cursor"
 export type Action = { ok: boolean, reason: string?, profile: Profile }
@@ -475,6 +476,12 @@ function Economy.validProfile(x: any): boolean
 	if x.settings ~= nil and type(x.settings) ~= "table" then
 		return false
 	end
+	if x.pendingCraft ~= nil then
+		local okBp = CustomRacket.validateBlueprint(x.pendingCraft)
+		if not okBp then
+			return false
+		end
+	end
 	-- the career fields: a save from before the career has none of them
 	if x.character ~= nil and not Economy.validCharacter(x.character) then
 		return false
@@ -510,6 +517,7 @@ local PROFILE_KEYS: { [string]: true } = {
 	equippedShoe = true,
 	shoeLevels = true,
 	customRackets = true,
+	pendingCraft = true,
 	settings = true,
 }
 local AIM_MODES: { [string]: true } = { shoulder = true, cursor = true }

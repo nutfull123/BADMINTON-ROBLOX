@@ -8,6 +8,7 @@
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [agy] Custom racket broadcast name filter and profile-persisted pendingCraft — 2026-12-02
 - [agy] MatchAudio sound paths replaced with existing built-in Studio sounds — 2026-12-02
 - [claude] Power bar uses the server formula with stamina and fatigue from the snapshot, tired cap marked — 2026-12-02
 - [claude] The racket arm follows the aim between swings (all players, client-side from the snapshot) — 2026-12-02
@@ -60,7 +61,7 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
-- Custom racket names are filtered with GetNonChatStringForUserAsync: if other players ever see them, switch to the broadcast filter (Roblox text rules). A craft receipt that lands on another server gets the default blueprint (pendingCraft is per server). Owner's git user.email is a placeholder ("ใส่อีเมล-GitHub-ของคุณ")
+- Owner's git user.email is a placeholder ("ใส่อีเมล-GitHub-ของคุณ")
 - Aim modes: the choice is saved in the profile (settings.aimMode, 2026-12-02); shoulder mode with a real mouse needs the owner's play-test (MCP mouse moves cannot turn a locked view)
 - Meshes: every racket has its own model since 2026-12-02 (Gust Runner came out royal blue, not turquoise); shuttle cork direction only aligned by longest axis (xM4)
 - Lobby: start the session after claiming the court; one shared remotes bootstrap (xL2). Countdown griefing fixed 2026-11-30 (no joining during a countdown)
