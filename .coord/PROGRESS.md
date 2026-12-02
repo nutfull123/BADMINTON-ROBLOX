@@ -8,6 +8,7 @@
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [claude] Aim modes: shoulder (web default: mouse turns the view, crosshair aims the racket) and cursor (free mouse, racket follows the cursor), M or HUD button; racket-head marker; first spawn verified on the plaza — 2026-12-02
 - [agy+claude] 12 per-racket AI models (MeshAssets.RACKET_BY_ID), all load and stand head-up — 2026-12-02
 - [claude] Saves: RobuxStore.grant kept only 4 fields (a Robux purchase dropped career, character, tournament and ratings): fixed; PlayerData.set refuses profiles failing Economy.validSave; matchmaker edge-case tests; duo rating was already the party mean; relative requires work in Studio — 2026-12-02
 - [claude] Studio checks 2026-12-02: mesh rackets stand head-up, practice HUD fits the smallest phone (Galaxy A06 705x338), no floating coach tag
@@ -53,6 +54,7 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
+- Aim modes: the choice is per session (not saved in the profile); shoulder mode with a real mouse needs the owner's play-test (MCP mouse moves cannot turn a locked view); the avatar's arm/racket still does not follow the aim (only the marker does)
 - Meshes: every racket has its own model since 2026-12-02 (Gust Runner came out royal blue, not turquoise); shuttle cork direction only aligned by longest axis (xM4)
 - Lobby: start the session after claiming the court; one shared remotes bootstrap (xL2). Countdown griefing fixed 2026-11-30 (no joining during a countdown)
 - Ranked: quitter, stranger and stale-queue fixes merged 2026-11-30, untested until the game is published (xK2)
