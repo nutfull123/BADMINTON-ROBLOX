@@ -13,6 +13,7 @@ local Interp = require(Shared:WaitForChild("Interp")) :: any
 local ShotControl = require(Shared:WaitForChild("ShotControl")) :: any
 local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local SoundAssets = require(Shared:WaitForChild("SoundAssets")) :: any
+local Tuning = require(Shared:WaitForChild("Tuning")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
 local ControlState = require(script.Parent:WaitForChild("ControlState")) :: any
 
@@ -246,6 +247,62 @@ local function localPing(): number
 	return if ok and type(v) == "number" and v == v and v >= 0 then v else 0
 end
 
+-- Sweat drop ParticleEmitter for any player below Tuning.LOW_STAMINA (Gear spec §5; built-in texture only).
+type SweatEntry = { att: Attachment, emitter: ParticleEmitter, seen: number }
+local sweatEmitters: { [BasePart]: SweatEntry } = {}
+local SWEAT_TEXTURE = "rbxasset://textures/particles/common_alpha.dds"
+
+local function updateSweat(target: Instance?, stamina: number, hideLocal: boolean)
+	if target == nil then
+		return
+	end
+	local host: Instance? = if target:IsA("Model") then (target:FindFirstChild("Head") or target.PrimaryPart) else target
+	if host == nil or not host:IsA("BasePart") then
+		return
+	end
+	local entry = sweatEmitters[host]
+	local active = stamina < Tuning.LOW_STAMINA and not hideLocal
+	if not active then
+		if entry ~= nil then
+			entry.emitter.Enabled = false
+			entry.seen = os.clock()
+		end
+		return
+	end
+	if entry == nil then
+		local att = Instance.new("Attachment")
+		att.Name = "SweatAttachment"
+		att.Position = Vector3.new(0, 0.55, 0)
+		att.Parent = host
+
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Name = "SweatDrops"
+		emitter.Texture = SWEAT_TEXTURE
+		emitter.Color = ColorSequence.new(Color3.fromRGB(165, 224, 255))
+		emitter.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.13),
+			NumberSequenceKeypoint.new(1, 0.04),
+		})
+		emitter.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		emitter.Lifetime = NumberRange.new(0.32, 0.50)
+		emitter.Rate = 9
+		emitter.Speed = NumberRange.new(2.0, 3.4)
+		emitter.SpreadAngle = Vector2.new(60, 60)
+		emitter.EmissionDirection = Enum.NormalId.Top
+		emitter.Acceleration = Vector3.new(0, -22, 0)
+		emitter.Parent = att
+
+		entry = { att = att, emitter = emitter, seen = os.clock() }
+		sweatEmitters[host] = entry
+	end
+	local e = entry :: SweatEntry
+	e.emitter.Enabled = true
+	e.seen = os.clock()
+end
+
 local function ensureRing(part: BasePart)
 	if ringGui == nil then
 		local bg = Instance.new("BillboardGui")
@@ -388,6 +445,9 @@ local function applyPose(court: any, pose: any, latestSnap: any)
 						if part.Parent:IsA("Model") then
 							checkSwing(courtId, idx, part.Parent, p)
 							aimAt(part.Parent, v3(court, p.rx, p.ry, p.rz))
+							updateSweat(part.Parent, p.stamina or 1, false)
+						else
+							updateSweat(part, p.stamina or 1, false)
 						end
 					elseif kind == "racket" then
 						part.CFrame = CFrame.new(v3(court, p.rx, p.ry, p.rz))
@@ -412,6 +472,7 @@ local function applyPose(court: any, pose: any, latestSnap: any)
 					* CFrame.Angles(0, yaw, 0)
 				checkSwing(courtId, idx, char, p)
 				aimAt(char, v3(court, p.rx, p.ry, p.rz))
+				updateSweat(char, p.stamina or 1, plr == localPlayer and ControlState.firstPerson)
 				if plr == localPlayer then -- the power bar's stamina cap and incoming prediction
 					ControlState.stamina, ControlState.fatigue = p.stamina or 1, p.fatigue or 0
 					ControlState.playerPos = { x = p.x, y = p.y, z = p.z }
@@ -532,6 +593,14 @@ RunService.Stepped:Connect(function(_t: number, dt: number)
 					setJointTransform(a.rs, a.cf)
 				end
 			end
+		end
+	end
+	for host, entry in sweatEmitters do
+		if host.Parent == nil or now - entry.seen > AIM_STALE then
+			if entry.att.Parent ~= nil then
+				entry.att:Destroy()
+			end
+			sweatEmitters[host] = nil
 		end
 	end
 end)
