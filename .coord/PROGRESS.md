@@ -60,6 +60,7 @@
 - [claude] R0 project scaffold: Rojo project, Lune test runner, AGENTS.md, design and collaboration docs — 2026-11-23
 
 ## Next (R1, the pure Luau port, is complete)
+- [agy] Gear, stamina display, academy and outdoor courts per docs/gear-academy-outdoor.md (lead's design, owner delegated 2026-12-03); starts after agent/agy-controls is merged
 - R2 Studio: court and hall (friend), single-player match against a bot on desktop (docs/design.md)
 - opencode joins the Roblox repo: worktree `/Users/knimf/BADMINTON-ROBLOX-wt/opencode` on branch `agent/opencode`, crew-oc restarted there on `opencode/deepseek-v4.1-flash-free#medium` (owner approved effort medium); its free quota resets at 07:15
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota

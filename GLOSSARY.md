@@ -86,3 +86,62 @@ _Avoid_: Point (a point is what a rally earns)
 **Serve**:
 The first shot of a rally, played short or long from a service court.
 _Avoid_: Service hit
+
+## Gear and places
+
+**Bag**:
+Everything a player owns to play with: rackets, shoes, socks and kits. Three of the rackets sit in the match slots.
+_Avoid_: Inventory, backpack, locker
+
+**Match slots**:
+The three rackets taken onto court: the main racket and two spares. The main racket is the one in hand.
+_Avoid_: Loadout
+
+**Held racket**:
+The main racket, carried in the character's hand everywhere, on court and off.
+_Avoid_: Tool, equipped item
+
+**Kit**:
+The shirt and shorts a player wears on court. It changes looks only.
+_Avoid_: Outfit, uniform, jersey
+
+**Socks**:
+Worn on court with the kit. They change looks only.
+
+**Shoes**:
+Worn on court. They change how a player moves and tires, and can be levelled up.
+_Avoid_: Sneakers, boots
+
+**Stamina**:
+A player's energy within a session. Charging, jumping and diving use it; it refills while resting and between
+rallies. Low stamina slows the player and caps the charge.
+_Avoid_: Energy, health
+
+**Fatigue**:
+Tiredness that builds while running at full speed and slows how fast stamina refills. It fades when the player stands
+still and between rallies, and never carries over to another session.
+_Avoid_: Exhaustion
+
+**Academy**:
+The building in town where players take lessons with a coach.
+_Avoid_: School, tutorial
+
+**Lesson**:
+A guided exercise at the academy, in one of three levels, earning up to three stars.
+_Avoid_: Drill (drills are the eight practice exercises on the court pads), mission
+
+**Star**:
+The grade of a lesson: one for passing, two more for playing it well.
+_Avoid_: Medal, score
+
+**Certificate**:
+Earned by getting at least one star on every lesson of a level.
+_Avoid_: Badge, trophy
+
+**Outdoor court**:
+A walk-on court in the park where anyone can join free play.
+_Avoid_: Street court, public court
+
+**Free play**:
+Rallies with no score, no rewards and no wear on gear.
+_Avoid_: Casual match, friendly
