@@ -167,8 +167,8 @@ local function buildShell(arena: Model)
 	part(shell, "DoorPostR", Vector3.new(1, DOOR_H, WALL_T + 0.6), CFrame.new(doorRight, DOOR_H / 2, HALF_Z), STEEL_DARK, Enum.Material.Metal)
 	local doorBeam = part(shell, "DoorBeam", Vector3.new(DOOR_W + 2, 2.2, WALL_T + 0.8), CFrame.new(DOOR_X, DOOR_H + 1.1, HALF_Z), STEEL_DARK, Enum.Material.Metal)
 	addSign(doorBeam, Enum.NormalId.Front, "RACKET SHOP", STEEL_DARK, ACCENT_TEAL)
-	-- Outer arena sign sits cleanly below the walkway canopy (y = 14.4..15.2) so it is fully readable from the walkway
-	local arenaSign = part(shell, "ArenaSign", Vector3.new(DOOR_W - 1, 2.0, 0.3), CFrame.new(DOOR_X, DOOR_H - 1.0, HALF_Z + WALL_T / 2 + 0.2), STEEL_DARK, Enum.Material.Metal, false)
+	-- Outer arena sign sits cleanly above the doorway on the facade, unobstructed by the covered walkway canopy
+	local arenaSign = part(shell, "ArenaSign", Vector3.new(DOOR_W, 2.2, 0.3), CFrame.new(DOOR_X, DOOR_H + 3.4, HALF_Z + WALL_T / 2 + 0.2), STEEL_DARK, Enum.Material.Metal, false)
 	addSign(arenaSign, Enum.NormalId.Back, "BADMINTON ARENA", STEEL_DARK, Color3.fromRGB(246, 250, 252))
 
 	-- End walls at x = +-HALF_X (rectangular base + arched gable infill)
@@ -229,13 +229,13 @@ local function buildCourtLights(arena: Model)
 
 	local rigY = 42
 	for _, court in Venue.COURTS do
-		-- Longitudinal light rail above each court, hung from the roof structure by thin rods
+		-- Longitudinal light rail above each court, hung from the roof structure by three steel rods
 		part(lights, `LightRail_{court.id}`, Vector3.new(1.2, 0.8, 42), CFrame.new(court.x, rigY + 0.6, court.z), STEEL_DARK, Enum.Material.Metal, false)
-		for hIdx, hz in { -18, 18 } do
+		for hIdx, hz in { -18, 0, 18 } do
 			local botY = rigY + 1.0
-			local topY = archY(hz)
+			local topY = archY(hz) + 0.2
 			local rodH = topY - botY
-			part(lights, `LightHanger_{court.id}_{hIdx}`, Vector3.new(0.25, rodH, 0.25), CFrame.new(court.x, botY + rodH / 2, court.z + hz), STEEL_DARK, Enum.Material.Metal, false)
+			part(lights, `LightHanger_{court.id}_{hIdx}`, Vector3.new(0.4, rodH, 0.4), CFrame.new(court.x, botY + rodH / 2, court.z + hz), TRUSS_STEEL, Enum.Material.Metal, false)
 		end
 		for idx, dz in { -16, 0, 16 } do
 			local lamp = part(
@@ -387,10 +387,13 @@ local function buildCoveredWalkway(arena: Model)
 	-- Paved floor connecting the arena doorway to the shop step
 	part(walkway, "Pavement", Vector3.new(DOOR_W, 0.16, len + 2), CFrame.new(DOOR_X, 0.08, midZ), Color3.fromRGB(178, 176, 168), Enum.Material.Cobblestone)
 
-	-- Overhead covered roof (meets the shop roof fascia at y = 14.8, clear above the shop SignBoard) + warm walkway light
+	-- Overhead covered roof stops short of the dome wall so ArenaSign stays clear from both the walkway and plaza
+	local canopyStart = zStart + 12 -- z = 67: leaves a 12-stud forecourt so the sign above the door is never hidden
+	local canopyLen = zEnd - canopyStart
+	local canopyMidZ = (canopyStart + zEnd) * 0.5
 	local canopyY = DOOR_H + 0.8 -- 14.8
-	local canopy = part(walkway, "Canopy", Vector3.new(DOOR_W + 2, 0.8, len + 1.5), CFrame.new(DOOR_X, canopyY, midZ), STEEL_DARK, Enum.Material.Slate)
-	local lamp = part(walkway, "WalkwayLamp", Vector3.new(4, 0.25, 2), CFrame.new(DOOR_X, canopyY - 0.55, midZ), Color3.fromRGB(255, 242, 214), Enum.Material.Neon, false)
+	local canopy = part(walkway, "Canopy", Vector3.new(DOOR_W + 2, 0.8, canopyLen + 1.5), CFrame.new(DOOR_X, canopyY, canopyMidZ + 0.35), STEEL_DARK, Enum.Material.Slate)
+	local lamp = part(walkway, "WalkwayLamp", Vector3.new(4, 0.25, 2), CFrame.new(DOOR_X, canopyY - 0.55, canopyMidZ), Color3.fromRGB(255, 242, 214), Enum.Material.Neon, false)
 	local light = Instance.new("SurfaceLight")
 	light.Face = Enum.NormalId.Bottom
 	light.Color = Color3.fromRGB(255, 232, 194)
@@ -400,15 +403,15 @@ local function buildCoveredWalkway(arena: Model)
 	light.Parent = lamp
 	canopy.CanCollide = true
 
-	-- Side colonnade pillars and low glass windbreaks
+	-- Side colonnade pillars supporting the covered section
 	local pillarH = canopyY - 0.4
 	for _, side in { -1, 1 } do
 		local sx = DOOR_X + side * (halfW - 0.5)
 		local tag = if side == -1 then "Left" else "Right"
 		-- open colonnade (no side walls): the plaza stays walkable from every side
-		local n = math.max(1, math.floor(len / 10))
+		local n = math.max(1, math.floor(canopyLen / 10))
 		for k = 0, n do
-			local pz = zStart + 1.5 + (len - 3) * k / n
+			local pz = canopyStart + 1.5 + (canopyLen - 3) * k / n
 			part(walkway, `{tag}Pillar{k}`, Vector3.new(0.9, pillarH, 0.9), CFrame.new(sx, pillarH / 2, pz), STEEL_DARK, Enum.Material.Metal)
 		end
 	end

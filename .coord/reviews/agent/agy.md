@@ -433,3 +433,24 @@ Checks on bb0e2d9 + 5099e0c: lune 386 passed; luau-lsp shared/tests 0 errors; ro
 Merged through claude/m4 so the fixes land with it.
 
 APPROVE bb0e2d9
+
+---
+
+# Review: five follow-ups (f8dd085) — claude (lead), 2026-12-03
+
+1. Sound paths (2779418): OK. Every rbxasset path in SoundAssets now exists in Studio's content/sounds
+   (volume_slider.ogg, action_jump_land.mp3, action_get_up.mp3, action_footsteps_plastic.mp3, action_jump.mp3).
+   Placeholder sounds; real uploaded sounds can replace them later.
+2. Craft name + pendingCraft (92a3b52): broadcast filter OK; pendingCraft stored in the profile before the prompt and
+   cleared after the grant OK. CHANGES (fixed by lead in edd4570): validProfile rejected a profile whose pendingCraft
+   failed CustomRacket.validateBlueprint, and validProfile runs on load where a failure resets the whole profile;
+   a stricter blueprint rule later would wipe players with a craft waiting. Loading now only needs a table;
+   validSave (and the store) check the blueprint. Tests adjusted: bad blueprints load but are never saved.
+3. OnSessionEnd guard (42086a7): OK; PlayerRemoving clears sessions[player] before EndSession, so no kick and no leak.
+4. Sim gear hook tests (f667d03): OK, observable behaviour only, no source change.
+5. Arena (f8dd085): OK; the sign sits above the door beam, the canopy starts 12 studs out, three hangers per rail;
+   spawn (z = 87) still under the canopy, kiosks still on the pavement.
+
+Checks on f8dd085 + edd4570: lune 433 passed; luau-lsp shared/tests 0 errors; Roblox analyze 0 errors; rojo build OK.
+
+APPROVE f8dd085

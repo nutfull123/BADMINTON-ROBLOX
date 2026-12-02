@@ -40,36 +40,11 @@ local DEFAULT_CRAFT_BLUEPRINT = {
 	},
 }
 
--- Keyed by UserId so a pending blueprint survives until ProcessReceipt; capped at 200 entries.
-local pendingCraft: { [number]: any } = {}
-
-local function storePendingCraft(userId: number, bp: any)
-	local count = 0
-	for _ in pendingCraft do
-		count += 1
-	end
-	if count >= 200 then
-		for uid in pendingCraft do
-			if Players:GetPlayerByUserId(uid) == nil then
-				pendingCraft[uid] = nil
-			end
-		end
-		local remaining = 0
-		for _ in pendingCraft do
-			remaining += 1
-		end
-		if remaining >= 200 then
-			table.clear(pendingCraft)
-		end
-	end
-	pendingCraft[userId] = bp
-end
-
 local function idOf(item: any): number
 	return if item.kind == "box" then Products.box else Products.racket[item.racketId] or 0
 end
 
-local function itemOf(productId: number, playerId: number?): any?
+local function itemOf(productId: number, profile: any?): any?
 	for _, item in RobuxStore.catalog() do
 		local id = idOf(item)
 		if id > 0 and id == productId then
@@ -83,7 +58,7 @@ local function itemOf(productId: number, playerId: number?): any?
 		end
 	end
 	if Products.craftRacket > 0 and Products.craftRacket == productId then
-		local bp = if playerId ~= nil then pendingCraft[playerId] else nil
+		local bp = if profile ~= nil then profile.pendingCraft else nil
 		return { kind = "craftRacket", blueprint = bp or DEFAULT_CRAFT_BLUEPRINT }
 	end
 	return nil
@@ -97,14 +72,14 @@ local function process(info: { [string]: any }): Enum.ProductPurchaseDecision
 		warn("RobuxStore: malformed receipt")
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	local item = itemOf(info.ProductId, info.PlayerId)
-	if item == nil then
-		warn(`RobuxStore: unknown product {tostring(info.ProductId)}`)
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
 	local player = Players:GetPlayerByUserId(info.PlayerId)
 	local profile = if player ~= nil then PlayerData.get(player) else nil
 	if player == nil or profile == nil then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local item = itemOf(info.ProductId, profile)
+	if item == nil then
+		warn(`RobuxStore: unknown product {tostring(info.ProductId)}`)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local g = RobuxStore.grant(profile, tostring(info.PurchaseId), item, rng:NextNumber())
@@ -112,15 +87,17 @@ local function process(info: { [string]: any }): Enum.ProductPurchaseDecision
 		warn(`RobuxStore: could not grant {RobuxStore.keyOf(item)}`)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	if item.kind == "craftRacket" then
-		pendingCraft[info.PlayerId] = nil
-	end
 	if not g.duplicate then
 		if g.alreadyOwned then
 			warn(`RobuxStore: {player.Name} paid for {RobuxStore.keyOf(item)} but had nothing left to get`)
 		end
-		PlayerData.set(player, g.profile)
-		profileChanged:FireClient(player, g.profile)
+		local savedProfile = g.profile
+		if item.kind == "craftRacket" and savedProfile.pendingCraft ~= nil then
+			savedProfile = table.clone(savedProfile)
+			savedProfile.pendingCraft = nil
+		end
+		PlayerData.set(player, savedProfile)
+		profileChanged:FireClient(player, savedProfile)
 	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
@@ -258,11 +235,15 @@ storeInfo.OnServerInvoke = function(player: Player, action: any, key: any)
 		local rawName = string.match(key.name, "^%s*(.-)%s*$") or ""
 		local okFilter, filtered = pcall(function(): string
 			local res = TextService:FilterStringAsync(rawName, player.UserId)
-			return res:GetNonChatStringForUserAsync(player.UserId)
+			return res:GetNonChatStringForBroadcastAsync()
 		end)
 		local finalName = if okFilter and type(filtered) == "string" then trimName(filtered) else "Custom Racket"
 		if player.Parent ~= Players then
 			return { ok = false, reason = "left" }
+		end
+		local curProfile = PlayerData.get(player)
+		if curProfile == nil then
+			return { ok = false, reason = "loading" }
 		end
 		local sanitized = {
 			name = finalName,
@@ -280,7 +261,9 @@ storeInfo.OnServerInvoke = function(player: Player, action: any, key: any)
 				grip = { r = key.colors.grip.r, g = key.colors.grip.g, b = key.colors.grip.b },
 			},
 		}
-		storePendingCraft(player.UserId, sanitized)
+		local updated = table.clone(curProfile)
+		updated.pendingCraft = sanitized
+		PlayerData.set(player, updated)
 		MarketplaceService:PromptProductPurchase(player, Products.craftRacket)
 		return { ok = true }
 	end

@@ -9,6 +9,11 @@
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [agy] Arena light rail hangers and walkway canopy/sign clearance — 2026-12-02
+- [agy] Add Sim tests for sweetSpot and swing gear hooks — 2026-12-02
+- [agy] Guard PlayerData OnSessionEnd kick on active session and live player — 2026-12-02
+- [agy] Custom racket broadcast name filter and profile-persisted pendingCraft — 2026-12-02
+- [agy] MatchAudio sound paths replaced with existing built-in Studio sounds — 2026-12-02
 - [claude] Power bar uses the server formula with stamina and fatigue from the snapshot, tired cap marked — 2026-12-02
 - [claude] The racket arm follows the aim between swings (all players, client-side from the snapshot) — 2026-12-02
 - [owner] court-anim-shoes-craft (seated officials, swing animation, audio, shoes, hi-vis shuttle, wide lines, custom racket craft, stand seats); merged and reviewed by claude — 2026-12-02
@@ -60,8 +65,7 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
-- MatchAudio: rbxasset://sounds/impact_generic.mp3 fails to load in Studio ("Temp read failed"), logged many times; use an uploaded sound id or a built-in one that exists
-- Custom racket names are filtered with GetNonChatStringForUserAsync: if other players ever see them, switch to the broadcast filter (Roblox text rules). A craft receipt that lands on another server gets the default blueprint (pendingCraft is per server). Owner's git user.email is a placeholder ("ใส่อีเมล-GitHub-ของคุณ")
+- Owner's git user.email is a placeholder ("ใส่อีเมล-GitHub-ของคุณ")
 - Aim modes: the choice is saved in the profile (settings.aimMode, 2026-12-02); shoulder mode with a real mouse needs the owner's play-test (MCP mouse moves cannot turn a locked view)
 - Meshes: every racket has its own model since 2026-12-02 (Gust Runner came out royal blue, not turquoise); shuttle cork direction only aligned by longest axis (xM4)
 - Lobby: start the session after claiming the court; one shared remotes bootstrap (xL2). Countdown griefing fixed 2026-11-30 (no joining during a countdown)
@@ -69,9 +73,8 @@
 - Career (xC1): all fixed 2026-11-30 (forfeit on leave, pcall'd start, one result screen, every game's score); re-check in a play-test
 - Studio play-test notes: fixed 2026-11-30 (Owned text, Max lbs bar, pad size and exits); re-check in the next play-test
 - Practice: serve drill has no timeout; every session (practice and match) reseeds the shared Sim RNG (xW2 JUDGEMENT). The avatar code was already shared (Avatar.luau); seeded is Sim.seeded (2026-12-02)
-- Venue polish (touches Arena/CourtView, after the owner's court-anim branch): light rails need hangers; canopy may hide the arena sign; exhibition one-frame flicker
+- Venue polish (touches Arena/CourtView, after the owner's court-anim branch): exhibition one-frame flicker
 - Match: exhibition hides up to 4 s late; (the 3.5 s on court after the result card is END_DELAY, by design); server-moved parts may look choppy (client interpolation if so); welded racket vs sim racketHead may not line up (xM JUDGEMENT)
-- PlayerData: a leaving player gets a harmless "ended on another server" kick from OnSessionEnd; guard on sessions[player] (xD1 JUDGEMENT)
 - Shop: initial ProfileChanged can be skipped under deferred signals (clients also ask "get")
-- Net kill ignores a broken string (fixed KILL_SPEED); no direct tests yet for the sweetSpot and swing hooks in Sim (xR1e-b JUDGEMENT)
+- Net kill ignores a broken string (fixed KILL_SPEED)
 - serveSpots: an inline table-constructor form once returned z = 0; computing into locals fixed it. agy attributes it to a Lune 0.11.1 VM bug (unconfirmed); watch for the pattern

@@ -121,8 +121,8 @@ local function loadPlayer(player: Player)
 	end
 
 	profile.OnSessionEnd:Connect(function()
-		sessions[player] = nil
-		if player.Parent == Players then
+		if sessions[player] == profile and player.Parent == Players then
+			sessions[player] = nil
 			player:Kick("Your profile session ended on another server. Please rejoin.")
 		end
 	end)
