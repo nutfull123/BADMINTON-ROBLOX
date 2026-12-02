@@ -33,8 +33,8 @@ end
 
 local gui = make("ScreenGui", { Name = "HudGui", ResetOnSpawn = false, DisplayOrder = 1 }, player:WaitForChild("PlayerGui"))
 local card = make("Frame", {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -12, 0, 8),
+	AnchorPoint = Vector2.new(0.5, 0), -- top centre: the top right is Roblox's player list
+	Position = UDim2.new(0.5, 0, 0, 8),
 	Size = UDim2.fromOffset(220, 78),
 	BackgroundColor3 = Color3.fromRGB(24, 28, 37),
 	BackgroundTransparency = 0.12,

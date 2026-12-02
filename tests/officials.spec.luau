@@ -3,7 +3,7 @@ local T = require("./t")
 local Officials = require("../src/shared/Officials")
 local Rally = require("../src/shared/Rally")
 local Rules = require("../src/shared/Rules")
-local Shots = require("../src/shared/Shots")
+local Sim = require("../src/shared/Sim")
 local Types = require("../src/shared/Types")
 
 type MatchState = Types.MatchState
@@ -140,9 +140,10 @@ T.describe("line calls", function()
 	end)
 
 	T.it("on the line, about 10% of calls are wrong", function()
+		local seededRoll = Sim.seeded(20261202) -- a fixed seed: the same rolls every run, never a flaky test
 		local wrong, n = 0, 20000
 		for _ = 1, n do
-			if Officials.lineCall(at(2.59, -3), "in", single, Shots.defaultRandom) == "out" then
+			if Officials.lineCall(at(2.59, -3), "in", single, seededRoll) == "out" then
 				wrong += 1
 			end
 		end
