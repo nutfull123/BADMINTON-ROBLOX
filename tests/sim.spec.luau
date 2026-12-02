@@ -214,3 +214,70 @@ T.describe("shoe gear in Sim", function()
 		T.near((shoe.splitDur :: number) / (base.splitDur :: number), 0.9, 1e-9)
 	end)
 end)
+
+T.describe("racket gear hooks in Sim", function()
+	local function makeGear(over: { [string]: number }?): Types.Gear
+		local g: any = { power = 0, control = 0, sweetSpot = 0, swing = 0, touch = 0, repulsion = 1, wobble = 0, drag = 1 }
+		if over then
+			for k, v in over do
+				g[k] = v
+			end
+		end
+		return g
+	end
+
+	local function hitQualityAt(offsetM: number, gear: Types.Gear?): Types.HitResult
+		local p = spawn("balanced")
+		local rh = Sim.racketHeadFor(p, 0, 0, false, false)
+		local shuttle: ShuttleState = { pos = { x = rh.x + offsetM, y = rh.y, z = rh.z }, vel = { x = 0, y = 0, z = 0 } }
+		local releaseIntent = merge(idle, { release = "clear" })
+		local stepRes = stepPlayer(p, releaseIntent, shuttle, DT, 1, false, gear)
+		p = stepRes.player
+		local hit = stepRes.hit
+		local steps = 0
+		while hit == nil and steps < 30 do
+			stepRes = stepPlayer(p, idle, shuttle, DT, 1, false, gear)
+			p = stepRes.player
+			hit = stepRes.hit
+			steps += 1
+		end
+		assert(hit ~= nil, "swing produced a hit")
+		return hit
+	end
+
+	local function canSecondSwingAfter(waitSeconds: number, gear: Types.Gear?): boolean
+		local p = stepPlayer(spawn("balanced"), merge(idle, { release = "clear" }), farShuttle, DT, 1, false, gear).player
+		local elapsed = 0
+		while elapsed < waitSeconds - 1e-9 do
+			p = stepPlayer(p, idle, farShuttle, DT, 1, false, gear).player
+			elapsed += DT
+		end
+		local second = stepPlayer(p, merge(idle, { release = "clear" }), farShuttle, DT, 1, false, gear)
+		return second.player.action == "swinging"
+	end
+
+	T.it("sweetSpot scales the perfect-hit threshold around SWEET_RADIUS (0.12 m)", function()
+		-- d = 0.125 m is outside base 0.12 m, inside +8% (0.1296 m)
+		T.eq(hitQualityAt(0.125, nil).perfect, false)
+		T.eq(hitQualityAt(0.125, makeGear({ sweetSpot = 0 })).perfect, false)
+		T.eq(hitQualityAt(0.125, makeGear({ sweetSpot = 0.08 })).perfect, true)
+
+		-- d = 0.114 m is inside base 0.12 m, outside -8% (0.1104 m)
+		T.eq(hitQualityAt(0.114, nil).perfect, true)
+		T.eq(hitQualityAt(0.114, makeGear({ sweetSpot = 0 })).perfect, true)
+		T.eq(hitQualityAt(0.114, makeGear({ sweetSpot = -0.08 })).perfect, false)
+	end)
+
+	T.it("swing scales swing recovery cooldown between swings", function()
+		-- Note: stepPlayer decrements cooldown by DT on each step before checking `cooldown <= 0`.
+		-- SWING_COOLDOWN = 0.35 s: +8% swing (~0.322 s) can start by ~0.333 s, while 0/-8% are still cooling down
+		T.eq(canSecondSwingAfter(0.325, makeGear({ swing = 0.08 })), true)
+		T.eq(canSecondSwingAfter(0.325, nil), false)
+		T.eq(canSecondSwingAfter(0.325, makeGear({ swing = 0 })), false)
+
+		-- Between 0.35 s and 0.378 s (1.08 * 0.35): baseline can swing, -8% swing is still cooling down
+		T.eq(canSecondSwingAfter(0.355, makeGear({ swing = 0 })), true)
+		T.eq(canSecondSwingAfter(0.355, makeGear({ swing = -0.08 })), false)
+		T.eq(canSecondSwingAfter(0.385, makeGear({ swing = -0.08 })), true)
+	end)
+end)

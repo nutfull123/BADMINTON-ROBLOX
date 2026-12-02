@@ -8,6 +8,7 @@
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [agy] Add Sim tests for sweetSpot and swing gear hooks — 2026-12-02
 - [agy] Guard PlayerData OnSessionEnd kick on active session and live player — 2026-12-02
 - [agy] Custom racket broadcast name filter and profile-persisted pendingCraft — 2026-12-02
 - [agy] MatchAudio sound paths replaced with existing built-in Studio sounds — 2026-12-02
@@ -73,5 +74,5 @@
 - Venue polish (touches Arena/CourtView, after the owner's court-anim branch): light rails need hangers; canopy may hide the arena sign; exhibition one-frame flicker
 - Match: exhibition hides up to 4 s late; (the 3.5 s on court after the result card is END_DELAY, by design); server-moved parts may look choppy (client interpolation if so); welded racket vs sim racketHead may not line up (xM JUDGEMENT)
 - Shop: initial ProfileChanged can be skipped under deferred signals (clients also ask "get")
-- Net kill ignores a broken string (fixed KILL_SPEED); no direct tests yet for the sweetSpot and swing hooks in Sim (xR1e-b JUDGEMENT)
+- Net kill ignores a broken string (fixed KILL_SPEED)
 - serveSpots: an inline table-constructor form once returned z = 0; computing into locals fixed it. agy attributes it to a Lune 0.11.1 VM bug (unconfirmed); watch for the pattern
