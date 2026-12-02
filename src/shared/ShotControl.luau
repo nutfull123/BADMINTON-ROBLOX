@@ -1,14 +1,17 @@
 --!strict
 -- Pure shot-button controls, armed shot state, shot resolution with hysteresis, placement, timing grades,
 -- lag credit, auto-return eligibility, and mishit streak tracking (Spec §§3-10, 14). No Roblox globals.
+local Assist = require("./Assist")
 local EquipmentTuning = require("./EquipmentTuning")
 local Physics = require("./Physics")
 local Tuning = require("./Tuning")
 local Types = require("./Types")
 
+type Intent = Types.Intent
 type PlayerState = Types.PlayerState
 type ShotButton = Types.ShotButton
 type ShotType = Types.ShotType
+type ShuttleState = Types.ShuttleState
 type Side = Types.Side
 type Stats = Types.Stats
 type TimingGrade = Types.TimingGrade
@@ -24,6 +27,7 @@ ShotControl.MISHIT_LATE_ARM = 0.10
 ShotControl.MISHIT_REACH_RATIO = 0.85
 ShotControl.LAG_CREDIT_CAP = 0.12
 ShotControl.AUTO_RETURN_ACTIVE_WINDOW = 2.0
+ShotControl.AUTO_RETURN_WINDOW = 0.04
 ShotControl.MISHIT_STREAK_COUNT = 3
 ShotControl.MISHIT_STREAK_WINDOW = 10.0
 ShotControl.SNAP_FLOOR_NORMAL = EquipmentTuning.SNAP_SAFE_ABOVE
@@ -188,15 +192,15 @@ function ShotControl.timingGrade(args: TimingArgs): TimingGrade
 		or args.reachRatio > ShotControl.MISHIT_REACH_RATIO + EPS
 		or args.staminaNow <= 0
 	then
-		return "mishit"
+		return ("mishit" :: any) :: TimingGrade
 	end
 	if args.releaseLead ~= nil and args.holdDuration >= ShotControl.PERFECT_MIN_HOLD - EPS then
 		local lo, hi = ShotControl.perfectWindow(args.sweetSpot)
 		if args.releaseLead >= lo - EPS and args.releaseLead <= hi + EPS then
-			return "perfect"
+			return ("perfect" :: any) :: TimingGrade
 		end
 	end
-	return "normal"
+	return ("normal" :: any) :: TimingGrade
 end
 
 -- ---------- armed shot state and shot switch (Spec §3) ----------
@@ -298,6 +302,141 @@ function ShotControl.recordHitGrade(tracker: MishitTracker, grade: TimingGrade, 
 		table.insert(tracker.times, now)
 	end
 	return ShotControl.snapFloor(tracker, now)
+end
+
+export type HumanStepArgs = {
+	player: PlayerState,
+	shuttle: ShuttleState,
+	move: { x: number, z: number },
+	jumpCharge: number,
+	jumpRelease: boolean,
+	dive: boolean,
+	armed: ArmedState,
+	lastActiveAge: number,
+	now: number,
+	rttSeconds: number,
+	sweetSpot: number,
+	assist: number,
+	stage: "serve" | "serveFlight" | "rally",
+	isServer: boolean,
+	ranked: boolean?,
+	allowAutoReturn: boolean?,
+}
+
+-- Builds the sim Intent for a human player on one server step from armed shot state, auto-racket,
+-- predicted intercept window, lag credit, placement, timing grade, and auto-return rules.
+function ShotControl.buildHumanStepIntent(args: HumanStepArgs): { intent: Intent, swung: boolean }
+	local player = args.player
+	local armed = args.armed
+	local intent: Intent = {
+		move = { x = args.move.x, z = args.move.z },
+		racket = Assist.autoRacket(player, args.shuttle),
+		racketVel = { x = 0, y = 0 },
+		charging = nil,
+		chargeTime = 0,
+		release = nil,
+		basicSwing = nil,
+		jumpCharge = args.jumpCharge,
+		jumpRelease = args.jumpRelease,
+		dive = args.dive,
+		netShot = false,
+		grade = nil,
+	}
+
+	if args.stage == "serve" then
+		if armed.button ~= nil then
+			local hold = ShotControl.holdSeconds(armed, args.now)
+			if args.isServer then
+				local res = ShotControl.resolveShot(armed.button, player, nil, true, armed.wasSmash)
+				if armed.releasedAt ~= nil then
+					intent.release = res.shot
+					intent.chargeTime = hold
+					intent.racketVel = ShotControl.placementFlick(args.move.x, player.side)
+					intent.grade = "normal" :: TimingGrade
+					return { intent = intent, swung = true }
+				end
+				intent.charging = res.shot
+				intent.chargeTime = hold
+			elseif armed.releasedAt == nil then
+				local res = ShotControl.resolveShot(armed.button, player, nil, false, armed.wasSmash)
+				intent.charging = res.shot
+				intent.chargeTime = hold
+			end
+		end
+		return { intent = intent, swung = false }
+	end
+
+	local ic = Assist.intercept(player, args.shuttle)
+	if ic == nil then
+		armed.wasSmash = nil
+		if armed.button ~= nil and armed.releasedAt == nil then
+			local res = ShotControl.resolveShot(armed.button, player, nil, false, nil)
+			intent.charging = res.shot
+			intent.chargeTime = ShotControl.holdSeconds(armed, args.now)
+		end
+		return { intent = intent, swung = false }
+	end
+
+	local pSim = player :: any
+	local canSwing = pSim.swing == nil and (pSim.swingCooldown or 0) <= 0 and player.action ~= "down"
+	if ic.time <= Tuning.SWING_WINDOW then
+		if player.action == "diving" and not pSim.diveSwung then
+			intent.release = "clear"
+			intent.racketVel = ShotControl.placementFlick(args.move.x, player.side)
+			return { intent = intent, swung = armed.button ~= nil }
+		end
+		if armed.button ~= nil and canSwing then
+			local res = ShotControl.resolveShot(armed.button, player, ic.pos, false, armed.wasSmash)
+			armed.wasSmash = res.wasSmash
+			local credit = ShotControl.lagCredit(args.rttSeconds)
+			local contactTime = args.now + ic.time
+			local armedLead = (contactTime - armed.switchedAt) + credit
+			local releaseLead = if armed.releasedAt ~= nil then (contactTime - armed.releasedAt) + credit else nil
+			local holdDuration = if armed.lockedHold ~= nil
+				then armed.lockedHold
+				else math.max(0, (contactTime - armed.pressedAt) + credit)
+			local rRatio = ShotControl.reachRatio(player, ic.pos, args.assist)
+			local grade: TimingGrade = ShotControl.timingGrade({
+				armedLead = armedLead,
+				holdDuration = holdDuration,
+				releaseLead = releaseLead,
+				reachRatio = rRatio,
+				staminaNow = player.staminaNow,
+				sweetSpot = args.sweetSpot,
+			})
+			intent.racketVel = ShotControl.placementFlick(args.move.x, player.side)
+			intent.grade = grade :: any
+			if res.shot == "basic" then
+				intent.basicSwing = res.basicSide
+				intent.chargeTime = 0
+			else
+				intent.release = res.shot
+				intent.chargeTime = holdDuration
+			end
+			return { intent = intent, swung = true }
+		end
+		if armed.button == nil and ic.time <= ShotControl.AUTO_RETURN_WINDOW and args.allowAutoReturn == true and canSwing and ShotControl.canAutoReturn(args.lastActiveAge, args.ranked) then
+			local res = ShotControl.resolveShot("attack", player, ic.pos, false, false)
+			if res.basicSide ~= nil then
+				intent.basicSwing = res.basicSide
+			else
+				local sgn = sgnOf(player.side)
+				intent.basicSwing = if (ic.pos.x - player.pos.x) * sgn >= 0 then "forehand" else "backhand"
+			end
+			intent.chargeTime = 0
+			intent.racketVel = ShotControl.placementFlick(args.move.x, player.side)
+			intent.grade = "normal" :: TimingGrade
+			return { intent = intent, swung = false }
+		end
+	end
+
+	if armed.button ~= nil and armed.releasedAt == nil then
+		local res = ShotControl.resolveShot(armed.button, player, ic.pos, false, armed.wasSmash)
+		armed.wasSmash = res.wasSmash
+		intent.charging = res.shot
+		intent.chargeTime = ShotControl.holdSeconds(armed, args.now)
+	end
+	return { intent = intent, swung = false }
 end
 
 return ShotControl

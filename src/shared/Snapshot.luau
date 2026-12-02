@@ -11,6 +11,12 @@ Snapshot.MAX_PLAYERS = 4
 -- actors also Index = player index in the snapshot and Kind = "body" | "racket"). Human players are found by userId.
 Snapshot.TAG_SHUTTLE = "SnapShuttle"
 Snapshot.TAG_ACTOR = "SnapActor"
+Snapshot.GRADES = table.freeze({
+	none = 0,
+	normal = 1,
+	perfect = 2,
+	mishit = 3,
+})
 
 export type Player = {
 	userId: number,
@@ -32,10 +38,11 @@ export type Snap = {
 	drag: number, -- shuttle drag multiplier (1 = new)
 	hitSeq: number?,
 	hitKind: number?,
+	hitGrade: number?,
 	players: { Player },
 }
 
-local HEADER = 1 + 2 + 8 + 1 + 6 * 4 + 4 + 2 + 1 -- court u8, seq u16, t f64, visible u8, 6 x f32, drag f32, hitSeq u8, hitKind u8, count u8
+local HEADER = 1 + 2 + 8 + 1 + 6 * 4 + 4 + 3 + 1 -- court u8, seq u16, t f64, visible u8, 6 x f32, drag f32, hitSeq u8, hitKind u8, hitGrade u8, count u8
 local PER_PLAYER = 8 + 7 * 4 + 4 -- userId f64, 7 x f32, swingSeq u8, swingKind u8, stamina u8, fatigue u8
 
 local function byte01(v: number?, default: number): number
@@ -62,6 +69,8 @@ function Snapshot.encode(s: Snap): buffer
 	buffer.writeu8(b, o, (s.hitSeq or 0) % 256)
 	o += 1
 	buffer.writeu8(b, o, (s.hitKind or 0) % 256)
+	o += 1
+	buffer.writeu8(b, o, (s.hitGrade or 0) % 256)
 	o += 1
 	buffer.writeu8(b, o, n)
 	o += 1
@@ -99,6 +108,8 @@ function Snapshot.decode(b: any): Snap?
 	local hitSeq = buffer.readu8(b, o)
 	o += 1
 	local hitKind = buffer.readu8(b, o)
+	o += 1
+	local hitGrade = buffer.readu8(b, o)
 	o += 1
 	local n = buffer.readu8(b, o)
 	o += 1
@@ -143,6 +154,7 @@ function Snapshot.decode(b: any): Snap?
 		drag = f[7],
 		hitSeq = hitSeq,
 		hitKind = hitKind,
+		hitGrade = hitGrade,
 		players = players,
 	}
 end

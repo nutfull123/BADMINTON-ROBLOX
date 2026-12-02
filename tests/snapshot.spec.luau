@@ -15,7 +15,7 @@ end
 T.describe("Snapshot", function()
 	T.it("round-trips with four players under the 1000-byte limit and defaults omitted swing/hit fields to 0", function()
 		local b = S.encode(sample(4))
-		T.eq(buffer.len(b), 203)
+		T.eq(buffer.len(b), 204)
 		T.truthy(buffer.len(b) <= 1000, "size")
 		local d = S.decode(b) :: S.Snap
 		T.eq(d.court, 3)
@@ -26,6 +26,7 @@ T.describe("Snapshot", function()
 		T.near(d.drag, 1.15, 1e-6)
 		T.eq(d.hitSeq, 0)
 		T.eq(d.hitKind, 0)
+		T.eq(d.hitGrade, 0)
 		T.eq(#d.players, 4)
 		T.near(d.players[4].z, -4, 1e-6)
 		T.near(d.players[2].ry, 2, 1e-6)
@@ -34,10 +35,11 @@ T.describe("Snapshot", function()
 		T.eq(d.players[1].swingSeq, 0)
 		T.eq(d.players[1].swingKind, 0)
 	end)
-	T.it("round-trips hitSeq, hitKind, swingSeq, and swingKind cleanly", function()
+	T.it("round-trips hitSeq, hitKind, hitGrade, swingSeq, and swingKind cleanly", function()
 		local snap = sample(2)
 		snap.hitSeq = 42
 		snap.hitKind = SoundAssets.HIT_KIND.SMASH
+		snap.hitGrade = S.GRADES.perfect
 		snap.players[1].swingSeq = 17
 		snap.players[1].swingKind = SoundAssets.SWING_KIND.BACKHAND
 		snap.players[2].swingSeq = 255
@@ -47,18 +49,19 @@ T.describe("Snapshot", function()
 		local d = S.decode(b) :: S.Snap
 		T.eq(d.hitSeq, 42)
 		T.eq(d.hitKind, SoundAssets.HIT_KIND.SMASH)
+		T.eq(d.hitGrade, S.GRADES.perfect)
 		T.eq(d.players[1].swingSeq, 17)
 		T.eq(d.players[1].swingKind, SoundAssets.SWING_KIND.BACKHAND)
 		T.eq(d.players[2].swingSeq, 255)
 		T.eq(d.players[2].swingKind, SoundAssets.SWING_KIND.SERVE)
 	end)
-	T.it("copies discrete swing and hit pulses across Interp without interpolating", function()
+	T.it("copies discrete swing, hit pulses, and hitGrade across Interp without interpolating", function()
 		local buf = Interp.newBuffer()
 		local s1 = sample(1)
-		s1.seq, s1.t, s1.hitSeq, s1.hitKind = 1, 1.0, 4, SoundAssets.HIT_KIND.LIGHT
+		s1.seq, s1.t, s1.hitSeq, s1.hitKind, s1.hitGrade = 1, 1.0, 4, SoundAssets.HIT_KIND.LIGHT, S.GRADES.mishit
 		s1.players[1].swingSeq, s1.players[1].swingKind = 2, SoundAssets.SWING_KIND.FOREHAND
 		local s2 = sample(1)
-		s2.seq, s2.t, s2.hitSeq, s2.hitKind = 2, 1.2, 5, SoundAssets.HIT_KIND.SMASH
+		s2.seq, s2.t, s2.hitSeq, s2.hitKind, s2.hitGrade = 2, 1.2, 5, SoundAssets.HIT_KIND.SMASH, S.GRADES.perfect
 		s2.players[1].swingSeq, s2.players[1].swingKind = 3, SoundAssets.SWING_KIND.SMASH
 		Interp.push(buf, s1, 1.0)
 		Interp.push(buf, s2, 1.2)
@@ -66,12 +69,14 @@ T.describe("Snapshot", function()
 		local mid = Interp.sample(buf, 1.2, 1.2) :: Interp.Pose
 		T.eq(mid.hitSeq, 5)
 		T.eq(mid.hitKind, SoundAssets.HIT_KIND.SMASH)
+		T.eq(mid.hitGrade, S.GRADES.perfect)
 		T.eq(mid.players[1].swingSeq, 3)
 		T.eq(mid.players[1].swingKind, SoundAssets.SWING_KIND.SMASH)
 
 		local extrap = Interp.sample(buf, 1.35, 1.35) :: Interp.Pose
 		T.eq(extrap.hitSeq, 5)
 		T.eq(extrap.hitKind, SoundAssets.HIT_KIND.SMASH)
+		T.eq(extrap.hitGrade, S.GRADES.perfect)
 		T.eq(extrap.players[1].swingSeq, 3)
 		T.eq(extrap.players[1].swingKind, SoundAssets.SWING_KIND.SMASH)
 	end)

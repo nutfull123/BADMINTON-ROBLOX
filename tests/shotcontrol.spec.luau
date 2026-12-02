@@ -222,3 +222,167 @@ T.describe("ShotControl armed state, auto-return and mishit streak", function()
 		T.eq(ShotControl.snapFloor(tr, 21), 25)
 	end)
 end)
+
+T.describe("ShotControl.buildHumanStepIntent", function()
+	T.it("charges a serve while held and launches on button release", function()
+		local server = playerAt("near", 1.3, 2.6)
+		local shuttle: Types.ShuttleState = { pos = server.racketHead, vel = { x = 0, y = 0, z = 0 } }
+		local armed = ShotControl.newArmed()
+		ShotControl.press(armed, "soft", 1.0)
+
+		local holdStep = ShotControl.buildHumanStepIntent({
+			player = server,
+			shuttle = shuttle,
+			move = { x = 0, z = 0 },
+			jumpCharge = 0,
+			jumpRelease = false,
+			dive = false,
+			armed = armed,
+			lastActiveAge = 0,
+			now = 1.4,
+			rttSeconds = 0.08,
+			sweetSpot = 0,
+			assist = 0.7,
+			stage = "serve",
+			isServer = true,
+			ranked = false,
+			allowAutoReturn = true,
+		})
+		T.eq(holdStep.swung, false)
+		T.eq(holdStep.intent.charging, "serveShort")
+		T.eq(holdStep.intent.release, nil)
+		T.near(holdStep.intent.chargeTime, 0.4, 1e-9)
+
+		ShotControl.release(armed, 1.5)
+		local relStep = ShotControl.buildHumanStepIntent({
+			player = server,
+			shuttle = shuttle,
+			move = { x = 1, z = 0 },
+			jumpCharge = 0,
+			jumpRelease = false,
+			dive = false,
+			armed = armed,
+			lastActiveAge = 0,
+			now = 1.5,
+			rttSeconds = 0.08,
+			sweetSpot = 0,
+			assist = 0.7,
+			stage = "serve",
+			isServer = true,
+			ranked = false,
+			allowAutoReturn = true,
+		})
+		T.eq(relStep.swung, true)
+		T.eq(relStep.intent.release, "serveShort")
+		T.eq(relStep.intent.grade, "normal")
+		T.near(relStep.intent.chargeTime, 0.5, 1e-9)
+		T.eq(relStep.intent.racketVel.x, Tuning.FLICK_FULL)
+	end)
+
+	T.it("auto-swings within SWING_WINDOW using lag credit without changing charge duration", function()
+		local near = playerAt("near", 0, 3.0)
+		-- planeZ = 2.5; shuttle at z = 1.5 moving at +10 m/s arrives in ~0.10 s <= SWING_WINDOW (0.12)
+		local incoming: Types.ShuttleState = { pos = { x = 0, y = 2.2, z = 1.5 }, vel = { x = 0, y = 0, z = 10 } }
+		local armed = ShotControl.newArmed()
+		ShotControl.press(armed, "attack", 1.0)
+		ShotControl.release(armed, 1.4) -- 0.4 s hold
+		-- Server time now = 1.52; contactTime ~ 1.62; without lag credit releaseLead = 0.22 (just past 0.20?),
+		-- test with now = 1.58 (contactTime ~ 1.68, releaseLead = 0.28 without lag -> with 0.08 RTT credit 0.04s -> test 0.16):
+		-- Better: press 1.00, release 1.38 (hold 0.38 >= 0.25), contact at now 1.48 + 0.10 = 1.58 => raw releaseLead = 0.20,
+		-- or release at 1.48 (raw releaseLead = 0.10), press 1.00 (hold 0.48), lag RTT = 0.16 (credit 0.08 -> releaseLead = 0.18 in [0.04, 0.20] -> perfect!)
+		local armed2 = ShotControl.newArmed()
+		ShotControl.press(armed2, "attack", 1.00)
+		ShotControl.release(armed2, 1.52) -- hold = 0.52 >= 0.25; if now=1.50 & ic.time=0.10 -> raw lead = 0.08; with credit 0.06 -> 0.14 perfect!
+		local stepOut = ShotControl.buildHumanStepIntent({
+			player = near,
+			shuttle = incoming,
+			move = { x = -0.5, z = 0 },
+			jumpCharge = 0,
+			jumpRelease = false,
+			dive = false,
+			armed = armed2,
+			lastActiveAge = 0,
+			now = 1.50,
+			rttSeconds = 0.12, -- credit = 0.06
+			sweetSpot = 0,
+			assist = 0.7,
+			stage = "rally",
+			isServer = false,
+			ranked = false,
+			allowAutoReturn = true,
+		})
+		T.eq(stepOut.swung, true)
+		T.eq(stepOut.intent.release, "smash")
+		T.eq(stepOut.intent.grade, "perfect")
+		T.near(stepOut.intent.chargeTime, 0.52, 1e-9) -- charge duration unaffected by lag credit
+		T.near(stepOut.intent.racketVel.x, -0.5 * Tuning.FLICK_FULL, 1e-9)
+	end)
+
+	T.it("plays auto-return only when active within 2 s and never in ranked", function()
+		local near = playerAt("near", 0, 3.0)
+		local incoming: Types.ShuttleState = { pos = { x = 0.2, y = 1.2, z = 2.2 }, vel = { x = 0, y = 0, z = 10 } } -- 0.03 s from planeZ 2.5
+		local idleArmed = ShotControl.newArmed()
+
+		local active = ShotControl.buildHumanStepIntent({
+			player = near,
+			shuttle = incoming,
+			move = { x = 0, z = 0 },
+			jumpCharge = 0,
+			jumpRelease = false,
+			dive = false,
+			armed = idleArmed,
+			lastActiveAge = 1.5,
+			now = 5.0,
+			rttSeconds = 0,
+			sweetSpot = 0,
+			assist = 0.7,
+			stage = "rally",
+			isServer = false,
+			ranked = false,
+			allowAutoReturn = true,
+		})
+		T.eq(active.intent.basicSwing, "forehand")
+		T.eq(active.intent.grade, "normal")
+		T.eq(active.intent.chargeTime, 0)
+
+		local stale = ShotControl.buildHumanStepIntent({
+			player = near,
+			shuttle = incoming,
+			move = { x = 0, z = 0 },
+			jumpCharge = 0,
+			jumpRelease = false,
+			dive = false,
+			armed = idleArmed,
+			lastActiveAge = 2.5,
+			now = 5.0,
+			rttSeconds = 0,
+			sweetSpot = 0,
+			assist = 0.7,
+			stage = "rally",
+			isServer = false,
+			ranked = false,
+			allowAutoReturn = true,
+		})
+		T.eq(stale.intent.basicSwing, nil)
+
+		local inRanked = ShotControl.buildHumanStepIntent({
+			player = near,
+			shuttle = incoming,
+			move = { x = 0, z = 0 },
+			jumpCharge = 0,
+			jumpRelease = false,
+			dive = false,
+			armed = idleArmed,
+			lastActiveAge = 0.2,
+			now = 5.0,
+			rttSeconds = 0,
+			sweetSpot = 0,
+			assist = 0.7,
+			stage = "rally",
+			isServer = false,
+			ranked = true,
+			allowAutoReturn = true,
+		})
+		T.eq(inRanked.intent.basicSwing, nil)
+	end)
+end)

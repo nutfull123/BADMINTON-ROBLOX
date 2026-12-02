@@ -69,7 +69,9 @@ type CourtTrack = {
 	prevVel: { x: number, y: number, z: number }?,
 	hitSeq: number,
 	hitKind: number,
+	hitGrade: number,
 	pendingEmitHit: number?,
+	pendingHitGrade: number?,
 }
 
 local tracks: { [number]: CourtTrack } = {}
@@ -82,7 +84,9 @@ local function getTrack(courtId: number): CourtTrack
 			prevVel = nil,
 			hitSeq = 0,
 			hitKind = 0,
+			hitGrade = 0,
 			pendingEmitHit = nil,
+			pendingHitGrade = nil,
 		}
 		tracks[courtId] = tr
 	end
@@ -142,13 +146,22 @@ function SnapshotSender.emitHit(courtId: number, hitKind: number)
 	tr.pendingEmitHit = mergeHitKind(tr.pendingEmitHit, hitKind)
 end
 
+-- Stores the timing grade (Snapshot.GRADES) of the next hit so the snapshot carries it alongside hitSeq/hitKind.
+function SnapshotSender.emitHitGrade(courtId: number, hitGrade: number)
+	local tr = getTrack(courtId)
+	tr.pendingHitGrade = hitGrade
+end
+
 -- `entries` is keyed by snapshot index (SnapshotSender.index); `resting`: the shuttle lies still (between points), so a
 -- client must not extrapolate its last velocity.
-function SnapshotSender.publish(court: any, shuttle: any, entries: { [number]: Entry }, resting: boolean?, explicitHitKind: number?)
+function SnapshotSender.publish(court: any, shuttle: any, entries: { [number]: Entry }, resting: boolean?, explicitHitKind: number?, explicitHitGrade: number?)
 	local id: number = court.court.id
 	local tr = getTrack(id)
 	if explicitHitKind ~= nil and explicitHitKind > 0 then
 		tr.pendingEmitHit = mergeHitKind(tr.pendingEmitHit, explicitHitKind)
+	end
+	if explicitHitGrade ~= nil then
+		tr.pendingHitGrade = explicitHitGrade
 	end
 
 	local now = os.clock()
@@ -202,7 +215,9 @@ function SnapshotSender.publish(court: any, shuttle: any, entries: { [number]: E
 		if tr.pendingEmitHit ~= nil then
 			tr.hitSeq = (tr.hitSeq % 255) + 1
 			tr.hitKind = tr.pendingEmitHit
+			tr.hitGrade = if tr.pendingEmitHit == HIT_KIND.NET or tr.pendingEmitHit == HIT_KIND.SNAP then 0 else (tr.pendingHitGrade or 0)
 			tr.pendingEmitHit = nil
+			tr.pendingHitGrade = nil
 		end
 	else
 		local detectedHitKind: number? = nil
@@ -227,10 +242,14 @@ function SnapshotSender.publish(court: any, shuttle: any, entries: { [number]: E
 				else tr.pendingEmitHit
 			tr.hitSeq = (tr.hitSeq % 255) + 1
 			tr.hitKind = chosen
+			tr.hitGrade = if chosen == HIT_KIND.NET or chosen == HIT_KIND.SNAP then 0 else (tr.pendingHitGrade or 0)
 			tr.pendingEmitHit = nil
+			tr.pendingHitGrade = nil
 		elseif detectedHitKind ~= nil then
 			tr.hitSeq = (tr.hitSeq % 255) + 1
 			tr.hitKind = detectedHitKind
+			tr.hitGrade = tr.pendingHitGrade or 0
+			tr.pendingHitGrade = nil
 		end
 	end
 
@@ -245,6 +264,7 @@ function SnapshotSender.publish(court: any, shuttle: any, entries: { [number]: E
 		drag = shuttle.drag or 1,
 		hitSeq = tr.hitSeq,
 		hitKind = tr.hitKind,
+		hitGrade = tr.hitGrade,
 		players = players,
 	}))
 end

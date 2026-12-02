@@ -46,6 +46,7 @@ end
 
 export type RallyReason = "in" | "out" | "net" | "fault" | "serve-fault"
 export type RallyResult = { winner: Side, reason: RallyReason }
+export type RecordedHit = { side: Side, slot: Slot, shot: Types.ShotType, perfect: boolean, weak: boolean, seq: number }
 
 export type ShoeSlot = { id: Equipment.ShoeId, level: number }
 
@@ -69,6 +70,8 @@ export type Rally = {
 	-- serve: shuttle held, waiting for the serve; serveFlight: served, not yet returned; rally: after the first return
 	stage: "serve" | "serveFlight" | "rally",
 	lastHitter: Side?,
+	lastHit: RecordedHit?,
+	hitCount: number?,
 	result: RallyResult?,
 	equipment: RallyEquipment?, -- nil: no equipment, everything plays as the bare sim
 	gear: { near: { [number]: Gear }, far: { [number]: Gear } }?, -- per player, kept in step with `equipment`
@@ -389,6 +392,16 @@ function Rally.stepRally(
 		end
 		r.stage = if r.stage == "serve" then "serveFlight" else "rally"
 		r.lastHitter = hit.side
+		local seq = (r.hitCount or 0) + 1
+		r.hitCount = seq
+		r.lastHit = {
+			side = hit.side,
+			slot = hit.slot,
+			shot = hit.shot,
+			perfect = hit.perfect,
+			weak = hit.weak,
+			seq = seq,
+		}
 		r.shuttle = hit.launch
 		wear(r, hit)
 	elseif r.stage == "serve" then

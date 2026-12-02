@@ -15,6 +15,7 @@ export type Pose = {
 	sz: number,
 	hitSeq: number?,
 	hitKind: number?,
+	hitGrade: number?,
 	players: { SnapPlayer },
 }
 
@@ -155,6 +156,7 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 			sz = first.sz,
 			hitSeq = first.hitSeq,
 			hitKind = first.hitKind,
+			hitGrade = first.hitGrade,
 			players = copyPlayers(first.players),
 		}
 	end
@@ -203,6 +205,7 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 				sz = sz,
 				hitSeq = b.hitSeq,
 				hitKind = b.hitKind,
+				hitGrade = b.hitGrade,
 				players = players,
 			}
 		end
@@ -248,6 +251,7 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 		sz = sz,
 		hitSeq = curr.hitSeq,
 		hitKind = curr.hitKind,
+		hitGrade = curr.hitGrade,
 		players = players,
 	}
 end

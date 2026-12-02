@@ -164,6 +164,7 @@ local function startMatch(ticket: any, seats: { any }, players: { Player }, cour
 		botLevel = "medium",
 		humans = specs,
 		rewards = ticket.ranked,
+		ranked = ticket.ranked == true,
 		onEnd = finish,
 	})
 	if session == nil then
