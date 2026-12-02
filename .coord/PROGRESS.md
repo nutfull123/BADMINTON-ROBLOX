@@ -8,6 +8,7 @@
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [claude] Power bar with the shot name in the match HUD; aim mode saved in the profile — 2026-12-02
 - [claude] Q/E removed: short left click (< 0.2 s) = basic swing on the aimed side, hold = smash; drill 2 text updated — 2026-12-02
 - [claude] Aim modes: shoulder (web default: mouse turns the view, crosshair aims the racket) and cursor (free mouse, racket follows the cursor), M or HUD button; racket-head marker; first spawn verified on the plaza — 2026-12-02
 - [agy+claude] 12 per-racket AI models (MeshAssets.RACKET_BY_ID), all load and stand head-up — 2026-12-02
@@ -55,7 +56,7 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
-- Aim modes: the choice is per session (not saved in the profile); shoulder mode with a real mouse needs the owner's play-test (MCP mouse moves cannot turn a locked view); the avatar's arm/racket still does not follow the aim (only the marker does)
+- Aim modes: the choice is saved in the profile (settings.aimMode, 2026-12-02); shoulder mode with a real mouse needs the owner's play-test (MCP mouse moves cannot turn a locked view); the avatar's arm/racket still does not follow the aim (only the marker does)
 - Meshes: every racket has its own model since 2026-12-02 (Gust Runner came out royal blue, not turquoise); shuttle cork direction only aligned by longest axis (xM4)
 - Lobby: start the session after claiming the court; one shared remotes bootstrap (xL2). Countdown griefing fixed 2026-11-30 (no joining during a countdown)
 - Ranked: quitter, stranger and stale-queue fixes merged 2026-11-30, untested until the game is published (xK2)
