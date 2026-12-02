@@ -2,6 +2,7 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [agy] Phase 0 (controls §16) + gear, stamina display, academy and outdoor courts (`docs/gear-academy-outdoor.md`) — `src/shared/{ShotControl,Drills,Looks,Economy,Venue,FreePlay,Academy}.luau`, `src/server/{Shop.server,PlayerData,Avatar,HeldRacket,Courts,CourtView,Town,World.server,PracticeSession,FreePlaySession,FreePlay.server,Academy.server}.luau`, `src/client/{MatchHud,CourtRender,MatchAudio,ShopUI,BagUI,AcademyUI}.client.luau`, `tests/{run,shotcontrol,looks,economy,freeplay,academy}.spec.luau` — started 2026-12-03
 
 ## Waiting on the owner
 - Play-test the controls redesign in Studio (build/agy-controls.rbxl; close rojo builds with Don't Save): practice drills and a bot match on desktop, the smallest phone in the Device Simulator; the perfect cue and the charge change in agy's phase 0 (docs/controls-redesign.md §16), so re-check those after it lands (2026-12-03)
@@ -61,7 +62,6 @@
 - [claude] R0 project scaffold: Rojo project, Lune test runner, AGENTS.md, design and collaboration docs — 2026-11-23
 
 ## Next (R1, the pure Luau port, is complete)
-- [agy] Phase 0: perfect cue and power-shot charge (docs/controls-redesign.md §16, owner-approved 2026-12-03 after the first play-test), then gear, stamina display, academy and outdoor courts per docs/gear-academy-outdoor.md (lead's design, owner delegated 2026-12-03); dispatched by claude through T3
 - R2 Studio: court and hall (friend), single-player match against a bot on desktop (docs/design.md)
 - opencode joins the Roblox repo: worktree `/Users/knimf/BADMINTON-ROBLOX-wt/opencode` on branch `agent/opencode`, crew-oc restarted there on `opencode/deepseek-v4.1-flash-free#medium` (owner approved effort medium); its free quota resets at 07:15
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
