@@ -2,7 +2,7 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [agy] Phase 0 (controls §16) + gear, stamina display, academy and outdoor courts (`docs/gear-academy-outdoor.md`) — `src/shared/{ShotControl,Drills,Looks,Economy,Venue,FreePlay,Academy}.luau`, `src/server/{Shop.server,PlayerData,Avatar,HeldRacket,Courts,CourtView,Town,World.server,PracticeSession,FreePlaySession,FreePlay.server,Academy.server}.luau`, `src/client/{MatchHud,CourtRender,MatchAudio,ShopUI,BagUI,AcademyUI}.client.luau`, `tests/{run,shotcontrol,looks,economy,freeplay,academy}.spec.luau` — started 2026-12-03
+- [agy] Phase 0 (controls §16) + gear, stamina display, academy and outdoor courts (`docs/gear-academy-outdoor.md`) — `src/shared/{ShotControl,Drills,Looks,Economy,Venue,FreePlay,Academy}.luau`, `src/server/{Shop.server,PlayerData,Avatar,HeldRacket,HeldRacket.server,Courts,CourtView,Town,World.server,PracticeSession,FreePlaySession,FreePlay.server,Academy.server}.luau`, `src/client/{MatchHud,CourtRender,MatchAudio,ShopUI,BagUI,AcademyUI}.client.luau`, `tests/{run,shotcontrol,looks,economy,freeplay,academy}.spec.luau` — started 2026-12-03
 
 ## Waiting on the owner
 - Play-test the controls redesign in Studio (build/agy-controls.rbxl; close rojo builds with Don't Save): practice drills and a bot match on desktop, the smallest phone in the Device Simulator; the perfect cue and the charge change in agy's phase 0 (docs/controls-redesign.md §16), so re-check those after it lands (2026-12-03)

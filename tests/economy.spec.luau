@@ -596,4 +596,119 @@ T.describe("shoes and custom rackets in Economy", function()
 			T.eq(saves, false, `save refuses {bad.name}`)
 		end
 	end)
+
+	T.it("buys, equips and refuses kits and socks without mutating input", function()
+		local Looks = require("../src/shared/Looks")
+		local p = Economy.newProfile()
+		T.eq(p.equippedKit, Looks.KIT_STARTER)
+		T.eq(p.equippedSocks, Looks.SOCKS_STARTER)
+		T.eq(Economy.validProfile(p), true)
+		T.eq(Economy.validSave(p), true)
+
+		-- Refuses unknown, already owned, unowned equip, academy kit buy, and insufficient coins
+		T.eq(Economy.buyKit(p, "nope").ok, false)
+		T.eq(Economy.buyKit(p, Looks.KIT_STARTER).ok, false)
+		T.eq(Economy.buyKit(p, Looks.ACADEMY_KIT.beginner).ok, false)
+		T.eq(Economy.equipKit(p, "cobaltCourt").ok, false)
+
+		local bk = Economy.buyKit(p, "cobaltCourt")
+		T.eq(bk.ok, true)
+		T.eq(bk.profile.coins, p.coins - (Looks.KITS.cobaltCourt.price :: number))
+		T.eq((bk.profile.ownedKits :: any).cobaltCourt, true)
+		T.eq((p.ownedKits :: any).cobaltCourt, nil) -- input not mutated
+
+		local ek = Economy.equipKit(bk.profile, "cobaltCourt")
+		T.eq(ek.ok, true)
+		T.eq(ek.profile.equippedKit, "cobaltCourt")
+		T.eq(Economy.validSave(ek.profile), true)
+
+		-- Socks
+		T.eq(Economy.buySocks(p, "nope").ok, false)
+		T.eq(Economy.buySocks(p, Looks.SOCKS_STARTER).ok, false)
+		T.eq(Economy.equipSocks(p, "navySocks").ok, false)
+
+		local bs = Economy.buySocks(ek.profile, "navySocks")
+		T.eq(bs.ok, true)
+		T.eq(bs.profile.coins, ek.profile.coins - (Looks.SOCKS.navySocks.price :: number))
+		local es = Economy.equipSocks(bs.profile, "navySocks")
+		T.eq(es.ok, true)
+		T.eq(es.profile.equippedSocks, "navySocks")
+		T.eq(Economy.validSave(es.profile), true)
+
+		-- Poor player refused
+		local poor = table.clone(p)
+		poor.coins = 10
+		T.eq(Economy.buyKit(poor, "cobaltCourt").ok, false)
+		T.eq(Economy.buySocks(poor, "navySocks").ok, false)
+	end)
+
+	T.it("leniently loads unknown kit/socks/lesson ids while validSave refuses them", function()
+		local p1: any = Economy.newProfile()
+		p1.ownedKits = { whiteClub = true, futureKit = true }
+		T.eq(Economy.validProfile(p1), true)
+		T.eq(Economy.validSave(p1), false)
+
+		local p2: any = Economy.newProfile()
+		p2.equippedKit = "futureKit"
+		T.eq(Economy.validProfile(p2), true)
+		T.eq(Economy.validSave(p2), false)
+
+		local p3: any = Economy.newProfile()
+		p3.ownedSocks = { whiteSocks = true, futureSocks = true }
+		T.eq(Economy.validProfile(p3), true)
+		T.eq(Economy.validSave(p3), false)
+
+		local p4: any = Economy.newProfile()
+		p4.equippedSocks = "futureSocks"
+		T.eq(Economy.validProfile(p4), true)
+		T.eq(Economy.validSave(p4), false)
+
+		local p5: any = Economy.newProfile()
+		p5.academyStars = { futureLesson = 2 }
+		T.eq(Economy.validProfile(p5), true)
+		-- Bad shapes are refused on both load and save
+		local badShape: any = Economy.newProfile()
+		badShape.ownedKits = "not a table"
+		T.eq(Economy.validProfile(badShape), false)
+		T.eq(Economy.validSave(badShape), false)
+	end)
+
+	T.it("cleanLoaded strips unknown kit/socks/lesson ids without mutating input so validSave passes", function()
+		local Looks = require("../src/shared/Looks")
+		local raw: any = Economy.newProfile()
+		raw.coins = 777
+		raw.purchases = { "p1" }
+		raw.ownedKits = { cobaltCourt = true, retiredKit = true }
+		raw.equippedKit = "retiredKit"
+		raw.ownedSocks = { navySocks = true, retiredSocks = true }
+		raw.equippedSocks = "retiredSocks"
+		raw.academyStars = { futureLesson = 3, badZero = 0, badFour = 4, badFrac = 1.5 }
+
+		local cleaned = Economy.cleanLoaded(raw)
+		T.eq(Economy.validSave(cleaned), true, "cleaned profile passes validSave")
+		T.eq(cleaned.coins, 777)
+		T.eq(cleaned.purchases[1], "p1")
+		T.eq((cleaned.ownedKits :: any)[Looks.KIT_STARTER], true)
+		T.eq((cleaned.ownedKits :: any).cobaltCourt, true)
+		T.eq((cleaned.ownedKits :: any).retiredKit, nil)
+		T.eq(cleaned.equippedKit, Looks.KIT_STARTER)
+		T.eq((cleaned.ownedSocks :: any)[Looks.SOCKS_STARTER], true)
+		T.eq((cleaned.ownedSocks :: any).navySocks, true)
+		T.eq((cleaned.ownedSocks :: any).retiredSocks, nil)
+		T.eq(cleaned.equippedSocks, Looks.SOCKS_STARTER)
+		T.eq(next(cleaned.academyStars :: any), nil)
+
+		-- Input untouched
+		T.eq(raw.equippedKit, "retiredKit")
+		T.eq(raw.ownedKits.retiredKit, true)
+		T.eq(raw.academyStars.futureLesson, 3)
+
+		-- Starter equipped works in validSave even when ownedKits omits starter
+		local starterCheck: any = Economy.newProfile()
+		starterCheck.ownedKits = {}
+		starterCheck.equippedKit = Looks.KIT_STARTER
+		starterCheck.ownedSocks = {}
+		starterCheck.equippedSocks = Looks.SOCKS_STARTER
+		T.eq(Economy.validSave(starterCheck), true)
+	end)
 end)

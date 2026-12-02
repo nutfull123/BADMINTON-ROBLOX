@@ -5,6 +5,7 @@ local Career = require("./Career")
 local CareerTuning = require("./CareerTuning")
 local CustomRacket = require("./CustomRacket")
 local Equipment = require("./Equipment")
+local Looks = require("./Looks")
 local Ranking = require("./Ranking")
 local Tuning = require("./EquipmentTuning")
 local Sim = require("./Sim")
@@ -36,6 +37,11 @@ export type Profile = {
 	ownedShoes: Owned?,
 	equippedShoe: Tuning.ShoeId?,
 	shoeLevels: { [string]: number }?,
+	ownedKits: Owned?,
+	equippedKit: string?,
+	ownedSocks: Owned?,
+	equippedSocks: string?,
+	academyStars: { [string]: number }?,
 	customRackets: { [string]: CustomRacket.CustomRacket }?,
 	pendingCraft: CustomRacket.Blueprint?,
 }
@@ -143,6 +149,11 @@ function Economy.newProfile(): Profile
 		ownedShoes = { [Tuning.SHOE_STARTER] = true } :: Owned,
 		equippedShoe = Tuning.SHOE_STARTER,
 		shoeLevels = { [Tuning.SHOE_STARTER] = 1 } :: { [string]: number },
+		ownedKits = { [Looks.KIT_STARTER] = true } :: Owned,
+		equippedKit = Looks.KIT_STARTER,
+		ownedSocks = { [Looks.SOCKS_STARTER] = true } :: Owned,
+		equippedSocks = Looks.SOCKS_STARTER,
+		academyStars = {},
 		customRackets = {},
 	}
 end
@@ -313,6 +324,110 @@ function Economy.equipShoe(p: Profile, id: Tuning.ShoeId): Action
 	return { ok = true, reason = nil, profile = out }
 end
 
+-- ---------- kits and socks (looks only) ----------
+
+local function ownedKitsClean(p: Profile): Owned
+	local out: Owned = { [Looks.KIT_STARTER] = true }
+	if type(p.ownedKits) == "table" then
+		for id, v in p.ownedKits do
+			if type(id) == "string" and v == true and Looks.KITS[id] ~= nil then
+				out[id] = true
+			end
+		end
+	end
+	return out
+end
+
+local function ownedSocksClean(p: Profile): Owned
+	local out: Owned = { [Looks.SOCKS_STARTER] = true }
+	if type(p.ownedSocks) == "table" then
+		for id, v in p.ownedSocks do
+			if type(id) == "string" and v == true and Looks.SOCKS[id] ~= nil then
+				out[id] = true
+			end
+		end
+	end
+	return out
+end
+
+function Economy.buyKit(p: Profile, id: string): Action
+	local kit = Looks.KITS[id]
+	if kit == nil then
+		return refuse(p, "unknown kit")
+	end
+	local ownedKits = ownedKitsClean(p)
+	if ownedKits[id] then
+		return refuse(p, "already owned")
+	end
+	if kit.price == nil then
+		return refuse(p, if kit.academyLevel ~= nil then "earned in the academy" else "not for sale")
+	end
+	if p.coins < kit.price then
+		return refuse(p, "not enough coins")
+	end
+	ownedKits[id] = true
+	local out = table.clone(p)
+	out.coins = p.coins - kit.price
+	out.ownedKits = ownedKits
+	if type(out.equippedKit) ~= "string" or not ownedKits[out.equippedKit] then
+		out.equippedKit = Looks.KIT_STARTER
+	end
+	return { ok = true, reason = nil, profile = out }
+end
+
+function Economy.equipKit(p: Profile, id: string): Action
+	if Looks.KITS[id] == nil then
+		return refuse(p, "unknown kit")
+	end
+	local ownedKits = ownedKitsClean(p)
+	if not ownedKits[id] then
+		return refuse(p, "not owned")
+	end
+	local out = table.clone(p)
+	out.ownedKits = ownedKits
+	out.equippedKit = id
+	return { ok = true, reason = nil, profile = out }
+end
+
+function Economy.buySocks(p: Profile, id: string): Action
+	local s = Looks.SOCKS[id]
+	if s == nil then
+		return refuse(p, "unknown socks")
+	end
+	local ownedSocks = ownedSocksClean(p)
+	if ownedSocks[id] then
+		return refuse(p, "already owned")
+	end
+	if s.price == nil then
+		return refuse(p, "not for sale")
+	end
+	if p.coins < s.price then
+		return refuse(p, "not enough coins")
+	end
+	ownedSocks[id] = true
+	local out = table.clone(p)
+	out.coins = p.coins - s.price
+	out.ownedSocks = ownedSocks
+	if type(out.equippedSocks) ~= "string" or not ownedSocks[out.equippedSocks] then
+		out.equippedSocks = Looks.SOCKS_STARTER
+	end
+	return { ok = true, reason = nil, profile = out }
+end
+
+function Economy.equipSocks(p: Profile, id: string): Action
+	if Looks.SOCKS[id] == nil then
+		return refuse(p, "unknown socks")
+	end
+	local ownedSocks = ownedSocksClean(p)
+	if not ownedSocks[id] then
+		return refuse(p, "not owned")
+	end
+	local out = table.clone(p)
+	out.ownedSocks = ownedSocks
+	out.equippedSocks = id
+	return { ok = true, reason = nil, profile = out }
+end
+
 -- Stat budget of a career character: 20 new points plus what its career earned (cap 20).
 function Economy.characterBudget(c: Character): number
 	return Sim.STAT_BUDGET + math.min(CareerTuning.MAX_EARNED_POINTS, math.max(0, c.earnedPoints))
@@ -466,6 +581,23 @@ function Economy.validProfile(x: any): boolean
 			end
 		end
 	end
+	-- kits, socks, academy stars: lenient on load (unknown ids are ignored so a profile is never reset for them);
+	-- validSave checks known ids and shapes strictly (Gear spec §8).
+	if x.ownedKits ~= nil and type(x.ownedKits) ~= "table" then
+		return false
+	end
+	if x.equippedKit ~= nil and type(x.equippedKit) ~= "string" then
+		return false
+	end
+	if x.ownedSocks ~= nil and type(x.ownedSocks) ~= "table" then
+		return false
+	end
+	if x.equippedSocks ~= nil and type(x.equippedSocks) ~= "string" then
+		return false
+	end
+	if x.academyStars ~= nil and type(x.academyStars) ~= "table" then
+		return false
+	end
 	-- ranked ratings: a save from before ranked play has none
 	if x.ratings ~= nil then
 		if type(x.ratings) ~= "table" or not Ranking.validRating(x.ratings["1v1"]) or not Ranking.validRating(x.ratings["2v2"]) then
@@ -515,6 +647,11 @@ local PROFILE_KEYS: { [string]: true } = {
 	ownedShoes = true,
 	equippedShoe = true,
 	shoeLevels = true,
+	ownedKits = true,
+	equippedKit = true,
+	ownedSocks = true,
+	equippedSocks = true,
+	academyStars = true,
 	customRackets = true,
 	pendingCraft = true,
 	settings = true,
@@ -536,10 +673,107 @@ local function validSettings(s: any): boolean
 	return true
 end
 
+local function validLooksAndAcademy(x: any): boolean
+	if x.ownedKits ~= nil then
+		if type(x.ownedKits) ~= "table" then
+			return false
+		end
+		for id, v in x.ownedKits do
+			if type(id) ~= "string" or Looks.KITS[id] == nil or v ~= true then
+				return false
+			end
+		end
+	end
+	if x.equippedKit ~= nil then
+		if type(x.equippedKit) ~= "string" or Looks.KITS[x.equippedKit] == nil then
+			return false
+		end
+		if x.equippedKit ~= Looks.KIT_STARTER then
+			if x.ownedKits == nil or x.ownedKits[x.equippedKit] ~= true then
+				return false
+			end
+		end
+	end
+	if x.ownedSocks ~= nil then
+		if type(x.ownedSocks) ~= "table" then
+			return false
+		end
+		for id, v in x.ownedSocks do
+			if type(id) ~= "string" or Looks.SOCKS[id] == nil or v ~= true then
+				return false
+			end
+		end
+	end
+	if x.equippedSocks ~= nil then
+		if type(x.equippedSocks) ~= "string" or Looks.SOCKS[x.equippedSocks] == nil then
+			return false
+		end
+		if x.equippedSocks ~= Looks.SOCKS_STARTER then
+			if x.ownedSocks == nil or x.ownedSocks[x.equippedSocks] ~= true then
+				return false
+			end
+		end
+	end
+	if x.academyStars ~= nil then
+		if type(x.academyStars) ~= "table" then
+			return false
+		end
+		for id, stars in x.academyStars do
+			if
+				type(id) ~= "string"
+				or #id == 0
+				or type(stars) ~= "number"
+				or stars ~= stars
+				or stars % 1 ~= 0
+				or stars < 0
+				or stars > 3
+			then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+local KNOWN_LESSONS: { [string]: true } = {}
+
+-- Strips unknown kit, socks, and lesson ids after a lenient load so subsequent saves pass validSave (Gear spec §8).
+function Economy.cleanLoaded(p: Profile): Profile
+	local out = table.clone(p)
+	local kits = ownedKitsClean(p)
+	out.ownedKits = kits
+	out.equippedKit = if type(p.equippedKit) == "string" and kits[p.equippedKit] then p.equippedKit else Looks.KIT_STARTER
+
+	local socks = ownedSocksClean(p)
+	out.ownedSocks = socks
+	out.equippedSocks = if type(p.equippedSocks) == "string" and socks[p.equippedSocks]
+		then p.equippedSocks
+		else Looks.SOCKS_STARTER
+
+	local starsOut: { [string]: number } = {}
+	if type(p.academyStars) == "table" then
+		for id, stars in p.academyStars do
+			if
+				type(id) == "string"
+				and KNOWN_LESSONS[id]
+				and type(stars) == "number"
+				and stars == stars
+				and stars % 1 == 0
+				and stars >= 1
+				and stars <= 3
+			then
+				starsOut[id] = stars
+			end
+		end
+	end
+	out.academyStars = starsOut
+	return out
+end
+
 -- Checks a profile the server is about to save: valid, and no key outside the Profile type (only a code bug adds
 -- one). Loading uses validProfile alone, so a field added later can never get an old save reset.
 function Economy.validSave(x: any): boolean
-	if not Economy.validProfile(x) or not validSettings(x.settings) then
+	if not Economy.validProfile(x) or not validSettings(x.settings) or not validLooksAndAcademy(x) then
 		return false
 	end
 	if x.pendingCraft ~= nil and not CustomRacket.validateBlueprint(x.pendingCraft) then
