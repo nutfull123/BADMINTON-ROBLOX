@@ -2,6 +2,7 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
+- [agy] Controls redesign per docs/controls-redesign.md (ADR 0001) — src/shared/{InputMap,Assist,Sim,Equipment,EquipmentTuning,MatchProtocol,Snapshot,Interp,Drills}.luau + a new controls module, src/server/{MatchSession,PracticeSession,SnapshotSender,ReservedMatch.server}.luau, src/client/{MatchInput,ControlState,MatchHud,MatchCamera,CourtRender,MatchAudio}.luau, tests — started 2026-12-03
 
 ## Waiting on the owner
 - Play-test build/badminton-preview.rbxl (main with R15 characters, AI mesh rackets and shuttle); owner to check the racket head/shuttle cork direction in Studio

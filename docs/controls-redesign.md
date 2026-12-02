@@ -1,0 +1,141 @@
+# Hitting controls redesign (spec)
+
+Owner-approved 2026-12-03 after four rounds of questions and an agent discussion
+(`docs/discussions/controls-redesign.md`). Why: `docs/adr/0001-auto-racket-and-auto-swing.md`. Words: `GLOSSARY.md`
+(shot button, armed shot, shot switch, placement, auto-return, timing grade, mishit). This replaces the current
+racket-aiming controls; the shots and their physics stay exactly as they are.
+
+## 1. What must not change
+
+- The shot set and every launch, charge, stamina, gear and shuttle number in `src/shared` (Shots, Physics, Tuning,
+  EquipmentTuning), except the two rules in 6 and 7 below.
+- Bots: `Bot.botIntent` keeps producing sim intents as today; bot swings keep the geometric perfect test.
+- Economy, ranked, career, shop. `Economy` keeps accepting the legacy `settings.aimMode` (old saves have it) but
+  nothing reads it any more.
+
+## 2. Inputs (one scheme, mobile first)
+
+| Action | Touch | PC | Gamepad |
+|---|---|---|---|
+| Move (and placement) | left stick | WASD / arrows | left stick |
+| Attack | big button | left mouse | RT |
+| Soft | button | right mouse | LT |
+| Lift | button | Left Shift | RB |
+| Jump (hold to charge, as today) | button | Space | A |
+| Dive | button | C | B |
+| Zoom | pinch | mouse wheel | D-pad up/down |
+| First-person view | zoom fully in | zoom fully in, or F | zoom fully in |
+| VAR challenge (unchanged) | HUD button | V | HUD button |
+
+- The mouse is never locked; Ctrl no longer frees it. Movement is always court-relative (W/up = toward the net) in
+  every camera view.
+- Touch: a finger can slide from one shot button to another without lifting; that is a shot switch.
+
+## 3. Armed shot (auto-swing)
+
+- Pressing a shot button arms that shot. Charge = `Sim.chargeLevel` of the time held (full at 1.2 s, capped by
+  stamina and fatigue). Releasing early locks the charge; the shot stays armed.
+- Shot switch: pressing (or sliding to) another shot button changes the armed shot and keeps the charge.
+- The server plays the armed shot itself: on the step where the predicted time until the shuttle crosses the
+  player's racket plane is at most `SWING_WINDOW` (0.12 s), it starts the swing (sim `release`, or `basicSwing` for a
+  drive). The racket stays placed by `Assist.autoRacket` as today; serves keep `Rally.aimServe`.
+- An armed shot is cleared when it is played or when the rally ends.
+
+## 4. Which shot a button makes (one pure function, shared by server, HUD and ring)
+
+Contact point = the predicted intercept on the racket plane (the same prediction the auto racket uses).
+
+- Serve: Soft → short serve; Lift and Attack → long serve.
+- Attack: contact above head height (`Tuning.heightOf(stats)`) → smash (a smash while airborne is the jump smash);
+  otherwise a basic drive. The forehand or backhand side comes from where the contact passes the body. Use 0.1 m
+  hysteresis on the head-height test per player so the answer does not flicker.
+- Soft: contact within the front court (no farther from the net than the short service line, 1.98 m) and below the
+  net tape (1.524 m) → net shot; otherwise drop.
+- Lift: clear (underhand when low; the sim already handles the height).
+
+## 5. Placement
+
+At swing start, the left/right part of the move input (analog on sticks) becomes the sim flick:
+`flick.x = tilt * FLICK_FULL` mirrored for the side, so leaning right sends the shuttle to the right half of the
+other court as seen by the hitter. No tilt = straight down the middle of the shot's natural line. Forward/back
+input does not change placement; length comes from the shot.
+
+## 6. Timing grade (sim change, human swings only)
+
+Times are measured on the server with the lag credit in 8.
+
+- Perfect: released 0.04 to 0.20 s before contact, after holding at least 0.25 s. The racket's `sweetSpot` gear
+  effect widens this window by `(1 + sweetSpot)`. Perfect keeps today's perfect effects (tighter spread, flatter
+  arc, smash x1.1).
+- Mishit: armed (or switched) less than 0.10 s before contact, or contact beyond 85% of the reach, or zero stamina.
+  A mishit is the sim's `weak` quality (weak launch, x3 string wear).
+- Normal: everything else, including holding through contact and releasing early.
+- The grade travels in the intent (for example `grade = "perfect" | "normal" | "mishit"`). When present, `Sim`
+  uses it instead of the geometric sweet-spot test; when absent (bots) nothing changes. A wrong-side basic stays weak.
+
+## 7. Strings (owner rule: frequent mishits can snap the string)
+
+- Only mishits can snap a string (remove the high-charge smash rule). Max 2% a hit as today.
+- Snap floor: condition 25, raised to 40 for a player who mishit 3 times within 10 s (per player, per match).
+
+## 8. Lag fairness
+
+The server stamps press and release when they arrive and credits both back by the same amount,
+`min(RTT / 2, 0.12 s)`, with the player's round trip from Roblox (check the units of `Player:GetNetworkPing` in the
+docs first). The charge length is unaffected; a client can never claim more credit than that.
+
+## 9. Auto-return
+
+If nothing is armed when the shuttle reaches the player, the server plays a basic drive with zero charge and a
+normal grade, but only if the player moved or pressed a button in the last 2 s, and never in ranked
+(`MatchSession` gets an explicit `ranked` option; `ReservedMatch` passes it for ranked tickets).
+
+## 10. Feedback
+
+- Shuttle ring (client, local only): while the shuttle is incoming, a ring on it shows what Attack would play now:
+  red = smash, white = drive (same function as 4, same hysteresis).
+- Power bar: names the armed shot as it resolves now ("ตบ Smash", "ไดร์ฟ", "หยอด Drop", "หน้าเน็ต Net",
+  "เคลียร์ Clear", serves) with the charge and the existing tired cap line.
+- Timing marker on the power bar: the time left until contact, with the perfect zone marked, so the 0.04-0.20 s
+  window can be learned.
+- Hit grade feedback: the snapshot carries the grade of the last hit (next to `hitSeq`/`hitKind`); the client plays
+  a bright sound and a short `HapticService` pulse on touch for perfect, and a dull sound for a mishit.
+
+## 11. Camera
+
+- Default: the current follow camera (high, behind the baseline, following the player sideways).
+- Zoom in and out within sensible limits (wheel, pinch, D-pad). Zooming fully in, or F, switches to first-person:
+  eye height, turning smoothly toward the shuttle by itself (no mouse look), the player's own body hidden locally.
+  Zooming out or F returns to the follow camera.
+
+## 12. Practice drills
+
+Same eight drills and pass rules; texts, key names and coach tips for the new buttons: basic → Attack on a low
+shuttle (side chosen for you), clear → Lift, drop → Soft, smash → Attack on a high shuttle, net → Soft in the front
+court, serve → Soft short / Lift long, move and dive unchanged. Tips mention the perfect release.
+
+## 13. Remove
+
+Shoulder and cursor aim modes (M key, Aim button), the crosshair, the aim marker ball, the see-through body, mouse
+lock and Ctrl, `src/shared/ShoulderCam.luau` and its tests, the aim and look code in `InputMap`, `MatchInput`,
+`MatchCamera`, `ControlState` and `MatchHud`. Keep `CourtRender`'s arm pose (it follows the server's racket head).
+
+## 14. Where it lands (expected touch points)
+
+Shared (pure, tested): a new controls module for 3-9 (shot resolution, grade, placement, auto-return rules),
+`Assist` (expose the intercept time and point), `Sim` (grade from the intent), `Equipment`/`EquipmentTuning` (snap
+rule), `MatchProtocol` (the new client message and its sanitizer), `Snapshot`/`Interp` (hit grade), `Drills`,
+`InputMap` (new key map), `GLOSSARY.md` stays in step. Server: `MatchSession`, `PracticeSession`, `SnapshotSender`,
+`ReservedMatch.server` (ranked flag). Client: `MatchInput`, `ControlState`, `MatchHud`, `MatchCamera`,
+`CourtRender` (ring), `MatchAudio` (grade sounds).
+
+## 15. Acceptance
+
+- Lune tests cover: every button-to-shot case in 4 (including serves, front-court net, hysteresis), placement sign
+  for both sides, each grade rule and boundary, the sweet-spot widening, auto-return eligibility (moved, idle,
+  ranked), snap only on mishit and the 25/40 floor, the lag credit cap, and the protocol sanitizer rejecting bad
+  shapes, NaN, out-of-range times and unknown buttons.
+- All AGENTS.md checks pass (Lune, both luau-lsp runs, rojo build).
+- Studio play-test (MCP): a practice session and a match against a bot on desktop and on the smallest phone in the
+  Device Simulator: each button plays the expected shots, the ring and power bar names agree with what is played,
+  perfect and mishit give their feedback, zoom and first-person work, the mouse is never locked, no script errors.
