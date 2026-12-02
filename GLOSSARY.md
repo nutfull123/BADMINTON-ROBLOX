@@ -18,8 +18,13 @@ The side of the body a shot is hit on: forehand on the racket hand's side, backh
 _Avoid_: Left/right swing
 
 **Charge**:
-How much power a shot carries, built up by preparing it before contact and capped when the player is tired.
+How much power a power shot carries, built up by preparing it before contact and capped when the player is tired.
 _Avoid_: Power level, wind-up
+
+**Power shot**:
+A shot that carries charge: the smash (and jump smash), clear and both serves. A basic drive, drop or net shot has
+no charge, so holding its button costs no speed or stamina.
+_Avoid_: Charged shot, strong shot
 
 **Contact**:
 The moment the racket meets the shuttle; a shot only happens at contact.
@@ -68,6 +73,11 @@ _Avoid_: Auto-hit, AI assist
 How well a shot was timed: perfect (released just before contact after a real hold), normal (held through contact
 or released early), or mishit (armed too late, reached at the edge, or out of stamina).
 _Avoid_: Hit quality, accuracy
+
+**Perfect cue**:
+The green ring on the incoming shuttle and the green zone of the timing marker: a release while it shows is graded
+perfect. It is placed from what the player sees, not from the server clock.
+_Avoid_: Timing light, perfect flash
 
 **Mishit**:
 A badly timed or badly reached contact: a weak shot that wears the string three times as fast and can snap it.

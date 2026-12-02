@@ -4,7 +4,7 @@
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
 
 ## Waiting on the owner
-- Play-test the controls redesign in Studio (build/agy-controls.rbxl, close it without saving and reopen): practice drills and a bot match on desktop, the smallest phone in the Device Simulator; pushed before this re-test at the owner's request (2026-12-03)
+- Play-test the controls redesign in Studio (build/agy-controls.rbxl; close rojo builds with Don't Save): practice drills and a bot match on desktop, the smallest phone in the Device Simulator; the perfect cue and the charge change in agy's phase 0 (docs/controls-redesign.md §16), so re-check those after it lands (2026-12-03)
 - Play-test build/badminton-preview.rbxl (main with R15 characters, AI mesh rackets and shuttle); owner to check the racket head/shuttle cork direction in Studio
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
@@ -61,7 +61,7 @@
 - [claude] R0 project scaffold: Rojo project, Lune test runner, AGENTS.md, design and collaboration docs — 2026-11-23
 
 ## Next (R1, the pure Luau port, is complete)
-- [agy] Gear, stamina display, academy and outdoor courts per docs/gear-academy-outdoor.md (lead's design, owner delegated 2026-12-03); starts after agent/agy-controls is merged
+- [agy] Phase 0: perfect cue and power-shot charge (docs/controls-redesign.md §16, owner-approved 2026-12-03 after the first play-test), then gear, stamina display, academy and outdoor courts per docs/gear-academy-outdoor.md (lead's design, owner delegated 2026-12-03); dispatched by claude through T3
 - R2 Studio: court and hall (friend), single-player match against a bot on desktop (docs/design.md)
 - opencode joins the Roblox repo: worktree `/Users/knimf/BADMINTON-ROBLOX-wt/opencode` on branch `agent/opencode`, crew-oc restarted there on `opencode/deepseek-v4.1-flash-free#medium` (owner approved effort medium); its free quota resets at 07:15
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
