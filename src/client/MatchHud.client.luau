@@ -4,11 +4,13 @@
 -- MatchState / MatchEnded (the server decides).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 local Protocol = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchProtocol")) :: any
+local ControlState = require(script.Parent:WaitForChild("ControlState")) :: any
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild(Protocol.REMOTES.state) :: RemoteEvent
 local endedRemote = remotes:WaitForChild(Protocol.REMOTES.ended) :: RemoteEvent
@@ -140,6 +142,35 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 			c:Disconnect()
 		end)
 	end
+
+	-- aiming with a mouse (ControlState): the screen-centre crosshair of the shoulder mode (green when the incoming
+	-- shuttle is in reach of the racket) and the aim-mode switch, top centre (also the M key)
+	if ControlState.aims() then
+		local cross = make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(18, 18),
+			BackgroundTransparency = 1, Visible = false,
+		}, root)
+		make("UICorner", { CornerRadius = UDim.new(1, 0) }, cross)
+		local ring = make("UIStroke", { Color = C.text, Thickness = 2 }, cross)
+		make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(3, 3), BackgroundColor3 = C.text, BorderSizePixel = 0 }, cross)
+		local top = corner({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(170, BUTTON_H) })
+		local modeBtn = button(top, "", { TextSize = 13 }, function()
+			ControlState.toggle()
+		end)
+		local function label()
+			modeBtn.Text = if ControlState.mode == "shoulder" then "Aim: Shoulder (M)" else "Aim: Cursor (M)"
+		end
+		label()
+		local mc = ControlState.modeChanged:Connect(label)
+		local rc = RunService.RenderStepped:Connect(function()
+			cross.Visible = ControlState.mode == "shoulder"
+			ring.Color = if ControlState.onTarget then Color3.fromRGB(34, 197, 94) else C.text
+		end)
+		hud.Destroying:Connect(function()
+			mc:Disconnect()
+			rc:Disconnect()
+		end)
+	end
 	return root, corner, fit
 end
 
@@ -263,7 +294,7 @@ local function build(): ((view: any) -> ())
 	if UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled then
 		text(bottom, {
 			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(520, 16), TextSize = 12,
-			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, Text = "Hold Ctrl to free the mouse for the buttons | V to challenge a line call",
+			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, Text = "Hold Ctrl to free the mouse | M aim mode | V to challenge a line call",
 		})
 	end
 
@@ -389,7 +420,7 @@ local function buildPractice(): ((view: any) -> ())
 	if UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled then
 		text(root, {
 			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.fromOffset(520, 16), TextSize = 12,
-			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, Text = "Hold Ctrl to free the mouse for the buttons",
+			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, Text = "Hold Ctrl to free the mouse | M aim mode",
 		})
 	end
 

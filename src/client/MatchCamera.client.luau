@@ -66,7 +66,22 @@ local function toSim(world: Vector3): Vector3
 	return Vector3.new((world.X - originX) / SCALE, world.Y / SCALE, (world.Z - originZ) / SCALE)
 end
 
+-- In the shoulder view your own body sits right under the crosshair: draw it see-through on this client only.
+local SEE_THROUGH = 0.6
+local function seeThrough(amount: number)
+	local char = player.Character
+	if char == nil then
+		return
+	end
+	for _, d in char:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.LocalTransparencyModifier = amount
+		end
+	end
+end
+
 local function shoulderPlace(camera: Camera, dt: number?)
+	seeThrough(SEE_THROUGH)
 	local now = feetNow()
 	if now ~= nil then
 		feet = if feet == nil or dt == nil then now else feet:Lerp(now, 1 - math.exp(-FEET_RATE * dt))
@@ -94,6 +109,7 @@ local function place(dt: number?, snap: boolean)
 		return
 	end
 	camera.FieldOfView = FOV
+	seeThrough(0)
 	local pos = playerPosition()
 	if pos ~= nil then
 		local targetZ = math.clamp(math.abs(pos.Z - originZ) + BEHIND, MIN_Z, MAX_Z)
@@ -120,6 +136,7 @@ local function stop()
 	end
 	active = false
 	ControlState.aimOrigin, ControlState.aimDir, ControlState.feet, feet = nil, nil, nil, nil
+	seeThrough(0)
 	if conn ~= nil then
 		conn:Disconnect()
 		conn = nil

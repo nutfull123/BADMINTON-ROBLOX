@@ -1,10 +1,14 @@
 --!strict
 -- Match controls. While the server says we are in a match (MatchState) this reads keyboard, mouse, gamepad and the
 -- on-screen touch controls, builds an Intent every INPUT_HZ and sends it over MatchInput; MatchEnded switches it off.
--- Desktop: WASD/arrows move, mouse moves the racket, LMB smash, RMB drop, Shift clear, Alt net, Space jump, C dive,
--- Q/E basic swings, hold Ctrl to free the mouse for the HUD buttons. Touch: left thumbstick, right buttons.
--- Gamepad: left stick move, right stick racket, R2 smash, L2 drop, R1 clear, X net, A jump, B dive, L1/Y basic swings.
+-- Desktop: WASD/arrows move, LMB smash, RMB drop, Shift clear, Alt net, Space jump, C dive, Q/E basic swings, M aim
+-- mode, hold Ctrl to free the mouse for the HUD buttons. The racket follows the aim ray MatchCamera publishes
+-- (ControlState): 'shoulder' = the mouse turns the view and the racket follows the screen centre (mouse locked),
+-- 'cursor' = a free mouse and the racket follows the cursor. Touch: left thumbstick, right buttons.
+-- Gamepad: left stick move, right stick turns the view (shoulder) or places the racket (cursor), R2 smash, L2 drop,
+-- R1 clear, X net, A jump, B dive, L1/Y basic swings.
 -- Movement is relative to the camera, resolved to court axes (near side looks toward -z, far side toward +z).
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,6 +18,12 @@ local player = Players.LocalPlayer
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local InputMap = require(Shared:WaitForChild("InputMap")) :: any
 local Protocol = require(Shared:WaitForChild("MatchProtocol")) :: any
+local Assist = require(Shared:WaitForChild("Assist")) :: any
+local Sim = require(Shared:WaitForChild("Sim")) :: any
+local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
+local Tuning = require(Shared:WaitForChild("Tuning")) :: any
+local Venue = require(Shared:WaitForChild("Venue")) :: any
+local ControlState = require(script.Parent:WaitForChild("ControlState")) :: any
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local inputRemote = remotes:WaitForChild(Protocol.REMOTES.input) :: UnreliableRemoteEvent
 local stateRemote = remotes:WaitForChild(Protocol.REMOTES.state) :: RemoteEvent
@@ -26,6 +36,10 @@ local TEXT = Color3.fromRGB(236, 240, 247)
 local DEADZONE = 0.15
 local STICK_RADIUS = 45
 local FREE_MOUSE_KEY = Enum.KeyCode.LeftControl
+local MODE_KEY = Enum.KeyCode.M
+local PAD_LOOK = 700 -- right stick, shoulder mode: "pixels" of mouse per second at full tilt
+local FOREHAND = Color3.fromRGB(255, 176, 46)
+local BACKHAND = Color3.fromRGB(80, 200, 255)
 
 local function make(class: string, props: { [string]: any }, parent: Instance?): any
 	local inst: any = Instance.new(class)
@@ -166,6 +180,81 @@ local padMove = Vector2.zero
 local padRacket = Vector2.zero
 local padRacketWas = false
 local controlsApi: any = nil
+local stats: any = nil -- MatchView.you.stats: your body, for aiming
+local courtId = 0
+local prevAim: { x: number, y: number }? = nil
+local prevShuttle: Vector3? = nil
+local marker: Part? = nil -- the racket head you aim, drawn on this client only
+
+-- The shuttle part of this match's court (CourtView tags it with its court id), in sim metres.
+local function shuttleSim(): Vector3?
+	local c = Venue.court(courtId)
+	if c == nil then
+		return nil
+	end
+	for _, part in CollectionService:GetTagged(Snapshot.TAG_SHUTTLE) do
+		if part:IsA("BasePart") and part:GetAttribute("Court") == courtId then
+			local p = part.Position
+			return Vector3.new((p.X - c.x) / Venue.SCALE, p.Y / Venue.SCALE, (p.Z - c.z) / Venue.SCALE)
+		end
+	end
+	return nil
+end
+
+local function showMarker(head: any, forehand: boolean)
+	local c = Venue.court(courtId)
+	if c == nil then
+		return
+	end
+	if marker == nil then
+		local m = Instance.new("Part")
+		m.Name = "AimMarker"
+		m.Shape = Enum.PartType.Ball
+		m.Size = Vector3.new(0.6, 0.6, 0.6)
+		m.Material = Enum.Material.Neon
+		m.Transparency = 0.35
+		m.Anchored, m.CanCollide, m.CanQuery, m.CanTouch, m.CastShadow = true, false, false, false, false
+		m.Parent = workspace.CurrentCamera
+		marker = m
+	end
+	local m = marker :: Part
+	m.Color = if forehand then FOREHAND else BACKHAND
+	m.Position = Vector3.new(c.x + head.x * Venue.SCALE, head.y * Venue.SCALE, c.z + head.z * Venue.SCALE)
+end
+
+local function hideMarker()
+	if marker ~= nil then
+		marker:Destroy()
+		marker = nil
+	end
+end
+
+-- The racket input that puts the head on the aim ray (both mouse modes); nil when there is nothing to aim with.
+local function aimRacket(step: number): { x: number, y: number }?
+	local o, d, f = ControlState.aimOrigin, ControlState.aimDir, ControlState.feet
+	if o == nil or d == nil or f == nil or type(stats) ~= "table" then
+		return nil
+	end
+	local me = { pos = { x = f.X, y = f.Y, z = f.Z }, side = side, stats = stats }
+	local ok, aim = pcall(Assist.racketFromAim, me, { x = o.X, y = o.Y, z = o.Z }, { x = d.X, y = d.Y, z = d.Z })
+	if not ok then
+		return nil
+	end
+	-- the crosshair turns green when an incoming shuttle is within the hit radius of the head (Assist.aimView)
+	local head = Sim.racketHeadFor(me, aim.x, aim.y, false, false)
+	local sh = shuttleSim()
+	local on = false
+	if sh ~= nil and prevShuttle ~= nil and step > 0 then
+		local sgn = if side == "near" then 1 else -1
+		local incoming = sgn * (sh.Z - prevShuttle.Z) / step > 0
+		on = incoming and (Vector3.new(head.x, head.y, head.z) - sh).Magnitude <= Tuning.HIT_RADIUS_BASE
+	end
+	prevShuttle = sh
+	ControlState.onTarget = on
+	local sgnSide = if side == "near" then 1 else -1
+	showMarker(head, sgnSide * (head.x - f.X) >= 0)
+	return aim
+end
 
 local function setDefaultControls(on: boolean)
 	-- some places run without the default PlayerModule: never block the match on it (the avatar is anchored anyway)
@@ -207,21 +296,48 @@ local function frame(dt: number)
 	end
 	local step = acc
 	acc = 0
-	if padRacketWas or padRacket.Magnitude > 0 then -- right stick places the racket directly
+	local aiming = ControlState.aims()
+	local shoulder = aiming and ControlState.mode == "shoulder"
+	local look = if shoulder then ControlState.look else nil
+	local padPlaces = false
+	if shoulder then
+		if padRacket.Magnitude > 0 then -- right stick turns the view like the mouse
+			InputMap.stepLook(look, padRacket.X * PAD_LOOK * step, -padRacket.Y * PAD_LOOK * step, InputMap.LOOK_SENS)
+		end
+	elseif padRacketWas or padRacket.Magnitude > 0 then -- right stick places the racket directly
 		mouse.x, mouse.y = padRacket.X, padRacket.Y
 		padRacketWas = padRacket.Magnitude > 0
+		padPlaces = true
 	end
-	local intent = InputMap.buildIntent(keys, mouse, step, serving)
+	if aiming and not shoulder then
+		mouse.dx, mouse.dy = 0, 0 -- cursor mode: the cursor itself aims
+	end
+	local intent = InputMap.buildIntent(keys, mouse, step, serving, nil, look)
 	local mv = intent.move
 	if mv.x == 0 and mv.z == 0 then
 		local analog = if padMove.Magnitude > 0 then padMove else stickVec
 		mv = { x = analog.X, z = analog.Y }
+		if look then
+			mv = InputMap.moveRelativeToYaw(mv, look.yaw)
+		end
 	end
 	intent.move = InputMap.moveRelativeToYaw(mv, if side == "far" then math.pi else 0)
+	local aim = if aiming and not padPlaces then aimRacket(step) else nil
+	if aim ~= nil then
+		local prev = prevAim or aim
+		intent.racket = { x = aim.x, y = aim.y }
+		intent.racketVel = if step > 0 then { x = (aim.x - prev.x) / step, y = (aim.y - prev.y) / step } else { x = 0, y = 0 }
+		prevAim = aim
+	else
+		prevAim, ControlState.onTarget = nil, false
+		hideMarker()
+	end
 	seq += 1
 	inputRemote:FireServer(seq, intent)
-	if not UserInputService.TouchEnabled or UserInputService.KeyboardEnabled then
-		UserInputService.MouseBehavior = if freeMouse then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
+	if aiming then
+		local lock = shoulder and not freeMouse
+		UserInputService.MouseBehavior = if lock then Enum.MouseBehavior.LockCenter else Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = not lock -- the crosshair replaces it
 	end
 end
 
@@ -240,6 +356,9 @@ local function stop()
 	table.clear(heldTouch)
 	stickInput, stickVec, padMove, padRacket, padRacketWas = nil, Vector2.zero, Vector2.zero, Vector2.zero, false
 	mouse.dx, mouse.dy, mouse.x, mouse.y = 0, 0, 0, 0
+	prevAim, prevShuttle, ControlState.onTarget = nil, nil, false
+	hideMarker()
+	UserInputService.MouseIconEnabled = true
 	if touchGui ~= nil then
 		touchGui.Enabled = false
 	end
@@ -265,6 +384,10 @@ local function start()
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if input.KeyCode == FREE_MOUSE_KEY then
 			freeMouse = true
+			return
+		end
+		if input.KeyCode == MODE_KEY and not processed and ControlState.aims() then
+			ControlState.toggle()
 			return
 		end
 		local code = codeOf(input)
@@ -315,6 +438,8 @@ stateRemote.OnClientEvent:Connect(function(view: any)
 		matchId = view.matchId
 	end
 	side = view.you.side
+	stats = view.you.stats
+	courtId = if type(view.court) == "number" then view.court else 0
 	serving = view.phase == "serve" and view.server == view.you.side
 	if not active then
 		start()
