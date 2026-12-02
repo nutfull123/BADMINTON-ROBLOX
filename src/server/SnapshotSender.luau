@@ -188,6 +188,8 @@ function SnapshotSender.publish(court: any, shuttle: any, entries: { [number]: E
 				rx = p.racketHead.x, ry = p.racketHead.y, rz = p.racketHead.z,
 				swingSeq = prev.swingSeq,
 				swingKind = prev.swingKind,
+				stamina = p.staminaNow,
+				fatigue = p.fatigue,
 			})
 		else
 			tr.prevPlayers[i] = nil

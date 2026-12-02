@@ -19,7 +19,9 @@ export type Player = {
 	rx: number, ry: number, rz: number,
 	swingSeq: number?,
 	swingKind: number?,
-} -- 0 = bot; feet, facing, racket head, optional swing pulse
+	stamina: number?, -- 0..1 (staminaNow), one byte; omitted = 1
+	fatigue: number?, -- 0..1, one byte; omitted = 0
+} -- 0 = bot; feet, facing, racket head, optional swing pulse, stamina for the power bar
 export type Snap = {
 	court: number, -- Venue court id
 	seq: number, -- 0..65535, wraps
@@ -34,7 +36,12 @@ export type Snap = {
 }
 
 local HEADER = 1 + 2 + 8 + 1 + 6 * 4 + 4 + 2 + 1 -- court u8, seq u16, t f64, visible u8, 6 x f32, drag f32, hitSeq u8, hitKind u8, count u8
-local PER_PLAYER = 8 + 7 * 4 + 2 -- userId f64, 7 x f32, swingSeq u8, swingKind u8
+local PER_PLAYER = 8 + 7 * 4 + 4 -- userId f64, 7 x f32, swingSeq u8, swingKind u8, stamina u8, fatigue u8
+
+local function byte01(v: number?, default: number): number
+	local x = if type(v) == "number" and v == v then v else default
+	return math.floor(math.clamp(x, 0, 1) * 255 + 0.5)
+end
 
 function Snapshot.size(playerCount: number): number
 	return HEADER + PER_PLAYER * playerCount
@@ -69,6 +76,10 @@ function Snapshot.encode(s: Snap): buffer
 		buffer.writeu8(b, o, (p.swingSeq or 0) % 256)
 		o += 1
 		buffer.writeu8(b, o, (p.swingKind or 0) % 256)
+		o += 1
+		buffer.writeu8(b, o, byte01(p.stamina, 1))
+		o += 1
+		buffer.writeu8(b, o, byte01(p.fatigue, 0))
 		o += 1
 	end
 	return b
@@ -107,6 +118,10 @@ function Snapshot.decode(b: any): Snap?
 		o += 1
 		local swingKind = buffer.readu8(b, o)
 		o += 1
+		local stamina = buffer.readu8(b, o) / 255
+		o += 1
+		local fatigue = buffer.readu8(b, o) / 255
+		o += 1
 		players[i] = {
 			userId = userId,
 			x = v[1], y = v[2], z = v[3],
@@ -114,6 +129,8 @@ function Snapshot.decode(b: any): Snap?
 			rx = v[5], ry = v[6], rz = v[7],
 			swingSeq = swingSeq,
 			swingKind = swingKind,
+			stamina = stamina,
+			fatigue = fatigue,
 		}
 	end
 	return {

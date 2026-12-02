@@ -108,6 +108,8 @@ local function copyPlayer(p: SnapPlayer): SnapPlayer
 		rz = p.rz,
 		swingSeq = p.swingSeq,
 		swingKind = p.swingKind,
+		stamina = p.stamina,
+		fatigue = p.fatigue,
 	}
 end
 
@@ -186,6 +188,8 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 						rz = lerp(pa.rz, pb.rz, alpha),
 						swingSeq = pb.swingSeq,
 						swingKind = pb.swingKind,
+						stamina = pb.stamina,
+						fatigue = pb.fatigue,
 					}
 				else
 					players[idx] = copyPlayer(pb)
@@ -228,6 +232,8 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 				rz = pb.rz + (pb.rz - pa.rz) * scale,
 				swingSeq = pb.swingSeq,
 				swingKind = pb.swingKind,
+				stamina = pb.stamina,
+				fatigue = pb.fatigue,
 			}
 		else
 			players[idx] = copyPlayer(pb)
