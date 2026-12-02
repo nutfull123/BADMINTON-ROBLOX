@@ -343,6 +343,15 @@ local function frame(dt: number)
 		prevAim, ControlState.onTarget = nil, false
 		hideMarker()
 	end
+	-- what the HUD's power bar shows: the shot held and its charge, then the swing that started
+	local level = math.clamp(intent.chargeTime / Tuning.CHARGE_FULL_TIME, 0, 1)
+	ControlState.shot = intent.charging
+	ControlState.charge = if intent.charging then level else 0
+	ControlState.tapping = intent.charging == "smash" and not serving and intent.chargeTime < InputMap.BASIC_TAP
+	local started = intent.release or (if intent.basicSwing then "basic_" .. intent.basicSwing else nil) or (if intent.netShot then "net" else nil)
+	if started ~= nil then
+		ControlState.last = { shot = started, level = if intent.release then level else 0, at = os.clock() }
+	end
 	seq += 1
 	inputRemote:FireServer(seq, intent)
 	if aiming then
@@ -368,6 +377,7 @@ local function stop()
 	stickInput, stickVec, padMove, padRacket, padRacketWas = nil, Vector2.zero, Vector2.zero, Vector2.zero, false
 	mouse.dx, mouse.dy, mouse.x, mouse.y = 0, 0, 0, 0
 	prevAim, prevShuttle, ControlState.onTarget = nil, nil, false
+	ControlState.shot, ControlState.charge, ControlState.tapping, ControlState.last = nil, 0, false, nil
 	hideMarker()
 	UserInputService.MouseIconEnabled = true
 	if touchGui ~= nil then

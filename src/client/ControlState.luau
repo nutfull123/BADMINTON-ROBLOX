@@ -20,6 +20,10 @@ local ControlState = {
 	aimDir = nil :: Vector3?, -- unit
 	feet = nil :: Vector3?, -- your feet, sim metres, court-relative (MatchCamera, every frame)
 	onTarget = false,
+	shot = nil :: string?, -- the shot button held now (a ShotType), nil when none
+	charge = 0, -- 0..1 of a full charge (time held / Tuning.CHARGE_FULL_TIME; low stamina can cap the real power)
+	tapping = false, -- the smash button is held but still short enough to be a basic swing
+	last = nil :: { shot: string, level: number, at: number }?, -- the last swing started (shot, charge, os.clock)
 	modeChanged = changed.Event,
 }
 

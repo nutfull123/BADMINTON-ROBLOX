@@ -143,6 +143,54 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 		end)
 	end
 
+	-- the power bar, bottom centre above the subtitle: the shot held and its charge, then the swing that started
+	local SHOT_NAMES: { [string]: string } = {
+		smash = "ตบ Smash", drop = "หยอด Drop", clear = "เคลียร์ Clear", serveShort = "เสิร์ฟสั้น Short serve",
+		serveLong = "เสิร์ฟยาว Long serve", basic_forehand = "ตีธรรมดา โฟร์แฮนด์", basic_backhand = "ตีธรรมดา แบ็คแฮนด์",
+		net = "หน้าเน็ต Net",
+	}
+	local SHOW_LAST = 1.2 -- s the started swing stays on the bar
+	local gauge = corner({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -140), Size = UDim2.fromOffset(300, 52) })
+	gauge.Visible = false
+	local shotLabel = make("TextLabel", {
+		Size = UDim2.new(1, -60, 0, 24), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 17,
+		TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0.5, Text = "",
+	}, gauge)
+	local pct = make("TextLabel", {
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(60, 24), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = C.accent, TextXAlignment = Enum.TextXAlignment.Right,
+		TextStrokeTransparency = 0.5, Text = "",
+	}, gauge)
+	local track = make("Frame", {
+		Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 14), BackgroundColor3 = Color3.fromRGB(21, 24, 32),
+		BackgroundTransparency = 0.15, BorderSizePixel = 0,
+	}, gauge)
+	make("UICorner", { CornerRadius = UDim.new(0, 7) }, track)
+	make("UIStroke", { Color = C.line, Thickness = 1 }, track)
+	local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.accent, BorderSizePixel = 0 }, track)
+	make("UICorner", { CornerRadius = UDim.new(0, 7) }, fill)
+	local gc = RunService.RenderStepped:Connect(function()
+		local held, last = ControlState.shot, ControlState.last
+		local name: string?, level = nil, 0
+		if held ~= nil then
+			name = if ControlState.tapping then "คลิกสั้น = ตีธรรมดา, กดค้าง = ตบ" else SHOT_NAMES[held] or held
+			level = ControlState.charge
+		elseif last ~= nil and os.clock() - last.at < SHOW_LAST then
+			name, level = "→ " .. (SHOT_NAMES[last.shot] or last.shot), last.level
+		end
+		gauge.Visible = name ~= nil
+		if name ~= nil then
+			shotLabel.Text = name
+			local basic = held == nil and last ~= nil and (string.sub(last.shot, 1, 6) == "basic_" or last.shot == "net")
+			pct.Text = if basic then "" else `{math.floor(level * 100 + 0.5)}%`
+			fill.Size = UDim2.fromScale(if basic then 0 else level, 1)
+			fill.BackgroundColor3 = if level >= 0.999 then Color3.fromRGB(34, 197, 94) else C.accent
+		end
+	end)
+	hud.Destroying:Connect(function()
+		gc:Disconnect()
+	end)
+
 	-- aiming with a mouse (ControlState): the screen-centre crosshair of the shoulder mode (green when the incoming
 	-- shuttle is in reach of the racket) and the aim-mode switch, top centre (also the M key)
 	if ControlState.aims() then
