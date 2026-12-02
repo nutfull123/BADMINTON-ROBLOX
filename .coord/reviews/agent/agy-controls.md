@@ -42,4 +42,22 @@ sounds and haptics; zoom, F and zoom-in first-person with the body hidden locall
 
 SoundAssets conflict: main's working sound paths plus this branch's `hitPerfect` and `hitMishit`.
 
+## Lead fixes (ee1b02a)
+
+- ShotControl: an armed swing or auto-return starts only when the predicted contact is within reach; a still-held
+  shot waits until a later release could no longer be perfect (perfect window low end minus lag credit).
+- MatchProtocol queue: only a press (or a press recovered from a held change) arms a shot; held buttons stay unarmed
+  after their shot or across a clear. MatchInput's power bar preview follows the same rule.
+- Regression tests in tests/shotcontrol.spec.luau and tests/protocol.spec.luau.
+
+## Studio play-test (desktop, before the fixes)
+
+Drive drill 3/3 (forehand then backhand), clear and drop hit, short serve (Soft) and long serve (Lift) pass, dive and
+get-up pass, power bar names follow the situation ("ตบ Smash", "หยอด Drop"), wheel zoom, F and full zoom-in give
+first-person with the body hidden, mouse never locked. Console: only impact_generic.mp3 (fixed by the merge); one
+server warning for an asset not in src. Not yet done: the re-test of the fixes, a bot match, the phone. The owner
+asked to push first and play-test in the morning.
+
+Checks on b412f21 + ee1b02a: lune 434 passed; luau-lsp shared/tests 0 errors; Roblox analyze 0 errors; rojo build OK.
+
 APPROVE 0f401c8

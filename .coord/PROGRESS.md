@@ -2,13 +2,14 @@
 
 ## In progress
 <!-- - [agent] task — files owned — started YYYY-MM-DD -->
-- [agy] Controls redesign per docs/controls-redesign.md (ADR 0001) — src/shared/{InputMap,Assist,Sim,Equipment,EquipmentTuning,MatchProtocol,Snapshot,Interp,Drills}.luau + a new controls module, src/server/{MatchSession,PracticeSession,SnapshotSender,ReservedMatch.server}.luau, src/client/{MatchInput,ControlState,MatchHud,MatchCamera,CourtRender,MatchAudio}.luau, tests — started 2026-12-03
 
 ## Waiting on the owner
+- Play-test the controls redesign in Studio (build/agy-controls.rbxl, close it without saving and reopen): practice drills and a bot match on desktop, the smallest phone in the Device Simulator; pushed before this re-test at the owner's request (2026-12-03)
 - Play-test build/badminton-preview.rbxl (main with R15 characters, AI mesh rackets and shuttle); owner to check the racket head/shuttle cork direction in Studio
 - Publish the game, create 7 Developer Products (six rackets + Pro Racket Box), paste the ids into src/server/RobuxProducts.luau, declare Paid Random Items in the questionnaire, enable Studio Access to API Services (saves)
 
 ## Done
+- [agy] Controls redesign per docs/controls-redesign.md, with lead fixes (swing only in reach, full perfect window, a held button never re-arms) — 2026-12-03
 - [agy] Arena light rail hangers and walkway canopy/sign clearance — 2026-12-02
 - [agy] Add Sim tests for sweetSpot and swing gear hooks — 2026-12-02
 - [agy] Guard PlayerData OnSessionEnd kick on active session and live player — 2026-12-02
@@ -66,8 +67,8 @@
 - Lead moved on 2026-11-23 to a session started in this repo; agy runs Gemini 4 Neon medium since Argon ran out of quota
 
 ## Follow-ups
+- Controls (review of agent/agy-controls): extra hit pulses right after a hard hit (SnapshotSender velocity-jump detection); drive and net drill feeds land 1-2 m in front of the start spot; nits in .coord/reviews/agent/agy-controls.md
 - Owner's git user.email is a placeholder ("ใส่อีเมล-GitHub-ของคุณ")
-- Aim modes: the choice is saved in the profile (settings.aimMode, 2026-12-02); shoulder mode with a real mouse needs the owner's play-test (MCP mouse moves cannot turn a locked view)
 - Meshes: every racket has its own model since 2026-12-02 (Gust Runner came out royal blue, not turquoise); shuttle cork direction only aligned by longest axis (xM4)
 - Lobby: start the session after claiming the court; one shared remotes bootstrap (xL2). Countdown griefing fixed 2026-11-30 (no joining during a countdown)
 - Ranked: quitter, stranger and stale-queue fixes merged 2026-11-30, untested until the game is published (xK2)
