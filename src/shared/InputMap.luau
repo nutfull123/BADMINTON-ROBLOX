@@ -17,6 +17,10 @@ InputMap.PITCH_MIN = -15 * math.pi / 180 -- look slightly down
 InputMap.PITCH_MAX = 70 * math.pi / 180 -- look up (up = positive)
 export type Look = { yaw: number, pitch: number }
 
+-- A smash button released within this many seconds is a basic swing, on the side the racket is aimed (x >= 0 =
+-- forehand), instead of a weak smash. Not while serving.
+InputMap.BASIC_TAP = 0.2
+
 InputMap.LMB = "Mouse0"
 InputMap.RMB = "Mouse2"
 
@@ -42,8 +46,8 @@ InputMap.DEFAULT_KEYS = table.freeze({
 	down = table.freeze({ "S", "Down" }),
 	left = table.freeze({ "A", "Left" }),
 	right = table.freeze({ "D", "Right" }),
-	backhand = table.freeze({ "Q", "ButtonL1" }),
-	forehand = table.freeze({ "E", "ButtonY" }),
+	backhand = table.freeze({ "ButtonL1" }), -- no keyboard keys: a short smash click is the basic swing (BASIC_TAP)
+	forehand = table.freeze({ "ButtonY" }),
 	smash = table.freeze({ "Mouse0", "ButtonR2", "TouchSmash" }),
 	drop = table.freeze({ "Mouse2", "ButtonL2", "TouchDrop" }),
 	clear = table.freeze({ "LeftShift", "ButtonR1", "TouchClear" }),
@@ -169,14 +173,17 @@ function InputMap.buildIntent(keys: KeyState, mouse: MouseAccum, dt: number, ser
 			rel = btn
 		end
 	end
-	local chargeCodes = if active then active.codes elseif rel then rel.codes else nil
-
 	local basic: ("forehand" | "backhand")? = nil
 	if anyIn(pressed, b.backhand) then
 		basic = "backhand"
 	elseif anyIn(pressed, b.forehand) then
 		basic = "forehand"
 	end
+	if rel ~= nil and rel.shot == "smash" and not serving and heldOf(held, rel.codes) < InputMap.BASIC_TAP then
+		rel = nil -- a tap, not a smash
+		basic = basic or (if mouse.x >= 0 then "forehand" else "backhand")
+	end
+	local chargeCodes = if active then active.codes elseif rel then rel.codes else nil
 
 	local intent: Intent = {
 		move = if look

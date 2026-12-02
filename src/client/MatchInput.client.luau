@@ -1,8 +1,8 @@
 --!strict
 -- Match controls. While the server says we are in a match (MatchState) this reads keyboard, mouse, gamepad and the
 -- on-screen touch controls, builds an Intent every INPUT_HZ and sends it over MatchInput; MatchEnded switches it off.
--- Desktop: WASD/arrows move, LMB smash, RMB drop, Shift clear, Alt net, Space jump, C dive, Q/E basic swings, M aim
--- mode, hold Ctrl to free the mouse for the HUD buttons. The racket follows the aim ray MatchCamera publishes
+-- Desktop: WASD/arrows move, LMB click = basic swing on the aimed side (hold = smash), RMB drop, Shift clear, Alt net,
+-- Space jump, C dive, M aim mode, hold Ctrl to free the mouse for the HUD buttons. The racket follows the aim ray MatchCamera publishes
 -- (ControlState): 'shoulder' = the mouse turns the view and the racket follows the screen centre (mouse locked),
 -- 'cursor' = a free mouse and the racket follows the cursor. Touch: left thumbstick, right buttons.
 -- Gamepad: left stick move, right stick turns the view (shoulder) or places the racket (cursor), R2 smash, L2 drop,
@@ -312,6 +312,14 @@ local function frame(dt: number)
 	if aiming and not shoulder then
 		mouse.dx, mouse.dy = 0, 0 -- cursor mode: the cursor itself aims
 	end
+	-- a gamepad basic swing names its side (L1/Y); a short click takes it from the aim below
+	local padBasic = false
+	for _, c in InputMap.DEFAULT_KEYS.backhand do
+		padBasic = padBasic or keys.pressed[c] == true
+	end
+	for _, c in InputMap.DEFAULT_KEYS.forehand do
+		padBasic = padBasic or keys.pressed[c] == true
+	end
 	local intent = InputMap.buildIntent(keys, mouse, step, serving, nil, look)
 	local mv = intent.move
 	if mv.x == 0 and mv.z == 0 then
@@ -328,6 +336,9 @@ local function frame(dt: number)
 		intent.racket = { x = aim.x, y = aim.y }
 		intent.racketVel = if step > 0 then { x = (aim.x - prev.x) / step, y = (aim.y - prev.y) / step } else { x = 0, y = 0 }
 		prevAim = aim
+		if intent.basicSwing ~= nil and not padBasic then
+			intent.basicSwing = if aim.x >= 0 then "forehand" else "backhand" -- right of the body = forehand
+		end
 	else
 		prevAim, ControlState.onTarget = nil, false
 		hideMarker()

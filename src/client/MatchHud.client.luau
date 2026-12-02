@@ -294,7 +294,7 @@ local function build(): ((view: any) -> ())
 	if UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled then
 		text(bottom, {
 			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(520, 16), TextSize = 12,
-			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, Text = "Hold Ctrl to free the mouse | M aim mode | V to challenge a line call",
+			TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, Text = "Click = basic swing, hold = smash | Ctrl frees the mouse | M aim mode | V challenge",
 		})
 	end
 

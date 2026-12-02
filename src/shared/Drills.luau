@@ -177,12 +177,12 @@ Drills.DRILLS = {
 	}),
 	drill({
 		id = "basic",
-		title = "ตีพื้นฐาน (Basic Q/E)",
-		instruction = "ตีลูกพื้นฐานให้ลงคอร์ตฝั่งตรงข้าม: Q = แบ็คแฮนด์, E = ฟอร์แฮนด์",
+		title = "ตีพื้นฐาน (Basic)",
+		instruction = "คลิกซ้ายสั้นๆ ตีลูกพื้นฐานให้ลงคอร์ตฝั่งตรงข้าม: เล็งขวาตัว = ฟอร์แฮนด์, เล็งซ้ายตัว = แบ็คแฮนด์",
 		tip = "Forehand when the shuttle is on your racket side, backhand when it is on the other. The wrong side gives a weak shot.",
-		keys = "Q / E",
+		keys = "LMB tap",
 		feedSpec = { shot = "drop", y = 2, z = -2, charge = 0.8 },
-		hint = hintOf("ใช้ E (ฟอร์แฮนด์)", "ใช้ Q (แบ็คแฮนด์)", "ใช้ได้ทั้งสองข้าง"),
+		hint = hintOf("เล็งไปทางขวาตัว (ฟอร์แฮนด์)", "เล็งไปทางซ้ายตัว (แบ็คแฮนด์)", "ใช้ได้ทั้งสองข้าง"),
 		passes = function(a: Attempt, successes: number): boolean
 			local want = wantsForehand(successes)
 			return a.hit ~= nil and a.hit.shot == "basic" and inFarCourt(a.landing) and (want == nil or a.basicSide == want)
