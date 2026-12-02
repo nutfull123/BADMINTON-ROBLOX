@@ -192,6 +192,11 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 	}, timingTrack)
 	make("UICorner", { CornerRadius = UDim.new(0, 2) }, timingPip)
 
+	local function localPing(): number
+		local ok, v = pcall(player.GetNetworkPing, player)
+		return if ok and type(v) == "number" and v == v and v >= 0 then v else 0
+	end
+
 	local gc = RunService.RenderStepped:Connect(function()
 		local armedBtn = ControlState.armedButton
 		local ttc = ControlState.timeToContact
@@ -201,10 +206,11 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 		local noCharge = false
 		if armedBtn ~= nil then
 			name = ControlState.resolvedLabel or armedBtn
-			if ControlState.locked then
+			noCharge = not ShotControl.isPowerShot(ControlState.resolvedShot)
+			if not noCharge and ControlState.locked then
 				name = `{name} (Lock)`
 			end
-			level = ControlState.charge
+			level = if noCharge then 0 else ControlState.charge
 		elseif last ~= nil and os.clock() - last.at < SHOW_LAST then
 			name = "→ " .. last.label
 			if last.grade == Snapshot.GRADES.perfect then
@@ -221,13 +227,13 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 			pct.Text = if noCharge then "" else `{math.floor(level * 100 + 0.5)}%`
 			fill.Size = UDim2.fromScale(if noCharge then 0 else level, 1)
 			local cap = ControlState.cap
-			local tired = armedBtn ~= nil and cap < 0.995
+			local tired = armedBtn ~= nil and not noCharge and cap < 0.995
 			capLine.Visible = tired
 			capLine.Position = UDim2.fromScale(cap, 0.5)
 			if tired then
 				shotLabel.Text = `{name} (Max {math.floor(cap * 100 + 0.5)}%)`
 			end
-			local full = level >= 0.999 or (tired and level >= cap - 0.005)
+			local full = not noCharge and (level >= 0.999 or (tired and level >= cap - 0.005))
 			fill.BackgroundColor3 = if full then Color3.fromRGB(34, 197, 94) else C.accent
 		else
 			shotLabel.Text = "จังหวะตี (Timing)"
@@ -236,7 +242,7 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 			capLine.Visible = false
 		end
 
-		local lo, hi = ShotControl.perfectWindow(ControlState.sweetSpot)
+		local lo, hi = ShotControl.perfectSeenWindow(ControlState.sweetSpot, localPing())
 		local bandLeft = math.clamp(1 - hi / TIMING_SPAN, 0, 1)
 		local bandRight = math.clamp(1 - lo / TIMING_SPAN, 0, 1)
 		perfectBand.Position = UDim2.fromScale(bandLeft, 0)

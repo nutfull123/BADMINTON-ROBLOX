@@ -230,11 +230,21 @@ end
 
 local SHUTTLE_COLOR_SMASH = Color3.fromRGB(255, 68, 68)
 local SHUTTLE_COLOR_DRIVE = Color3.fromRGB(245, 248, 255)
+local SHUTTLE_COLOR_PERFECT = Color3.fromRGB(34, 197, 94)
 local ringGui: BillboardGui? = nil
 local ringOuterStroke: UIStroke? = nil
 local ringInner: Frame? = nil
+local ringInnerStroke: UIStroke? = nil
 local ringTicks: { Frame } = {}
 local ringTargetPart: BasePart? = nil
+
+local function localPing(): number
+	if localPlayer == nil then
+		return 0
+	end
+	local ok, v = pcall(localPlayer.GetNetworkPing, localPlayer)
+	return if ok and type(v) == "number" and v == v and v >= 0 then v else 0
+end
 
 local function ensureRing(part: BasePart)
 	if ringGui == nil then
@@ -296,7 +306,7 @@ local function ensureRing(part: BasePart)
 			table.insert(ringTicks, tick)
 		end
 
-		ringGui, ringOuterStroke, ringInner = bg, s1, inner
+		ringGui, ringOuterStroke, ringInner, ringInnerStroke = bg, s1, inner, s2
 	end
 	if ringTargetPart ~= part and ringGui ~= nil then
 		ringTargetPart = part
@@ -305,7 +315,7 @@ local function ensureRing(part: BasePart)
 	end
 end
 
-local function updateShuttleRing(smash: boolean?)
+local function updateShuttleRing(smash: boolean?, inPerfect: boolean?)
 	local bg = ringGui
 	if bg == nil or ringOuterStroke == nil or ringInner == nil then
 		return
@@ -315,18 +325,24 @@ local function updateShuttleRing(smash: boolean?)
 		return
 	end
 	bg.Enabled = true
+	local perfect = inPerfect == true
 	if smash then
+		local col = if perfect then SHUTTLE_COLOR_PERFECT else SHUTTLE_COLOR_SMASH
 		bg.Size = UDim2.fromScale(2.3, 2.3)
-		ringOuterStroke.Color = SHUTTLE_COLOR_SMASH
+		ringOuterStroke.Color = col
 		ringOuterStroke.Thickness = 3.5
 		ringInner.Visible = true
+		if ringInnerStroke ~= nil then
+			ringInnerStroke.Color = col
+		end
 		for _, t in ringTicks do
 			t.Visible = true
+			t.BackgroundColor3 = col
 		end
 	else
 		bg.Size = UDim2.fromScale(1.45, 1.45)
-		ringOuterStroke.Color = SHUTTLE_COLOR_DRIVE
-		ringOuterStroke.Thickness = 2
+		ringOuterStroke.Color = if perfect then SHUTTLE_COLOR_PERFECT else SHUTTLE_COLOR_DRIVE
+		ringOuterStroke.Thickness = if perfect then 3.5 else 2
 		ringInner.Visible = false
 		for _, t in ringTicks do
 			t.Visible = false
@@ -445,7 +461,9 @@ local function applyPose(court: any, pose: any, latestSnap: any)
 				ControlState.wasSmash = res.wasSmash
 				ControlState.incomingAttackSmash = res.shot == "smash"
 				ensureRing(localShuttlePart)
-				updateShuttleRing(ControlState.incomingAttackSmash)
+				local lo, hi = ShotControl.perfectSeenWindow(ControlState.sweetSpot, localPing())
+				local inPerfect = ic.time >= lo and ic.time <= hi
+				updateShuttleRing(ControlState.incomingAttackSmash, inPerfect)
 			else
 				ControlState.timeToContact = nil
 				ControlState.interceptPos = nil

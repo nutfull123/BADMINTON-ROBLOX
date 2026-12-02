@@ -178,8 +178,8 @@ Drills.DRILLS = {
 	drill({
 		id = "basic",
 		title = "ตีไดร์ฟ (Drive)",
-		instruction = "กดปุ่ม Attack (คลิกซ้าย / RT) รับลูกต่ำเพื่อตีไดร์ฟ: ระบบเลือกฟอร์แฮนด์/แบ็คแฮนด์ตามข้างที่ลูกผ่านตัว",
-		tip = "Press Attack on a low shuttle for a drive; forehand or backhand is picked from which side it passes. Hold 0.25 s and release just before contact for perfect.",
+		instruction = "กดปุ่ม Attack (คลิกซ้าย / RT) รับลูกต่ำเพื่อตีไดร์ฟ แล้วปล่อยเมื่อวงแหวนเปลี่ยนเป็นสีเขียว",
+		tip = "Press Attack on a low shuttle for a drive; forehand or backhand is picked from which side it passes. Release when the ring turns green for perfect.",
 		keys = "Attack (LMB / RT)",
 		feedSpec = { shot = "drop", y = 2, z = -2, charge = 0.8 },
 		hint = hintOf("ขยับซ้ายนิดหน่อยให้ลูกผ่านขวาตัว (ฟอร์แฮนด์)", "ขยับขวานิดหน่อยให้ลูกผ่านซ้ายตัว (แบ็คแฮนด์)", "ใช้ได้ทั้งสองข้าง"),
@@ -191,8 +191,8 @@ Drills.DRILLS = {
 	drill({
 		id = "clear",
 		title = "ลูกเคลียร์ (Clear)",
-		instruction = "กดปุ่ม Lift (Shift / RB) ค้างแล้วปล่อยจังหวะลูกถึงไม้ เพื่อตีเคลียร์โด่งไปท้ายคอร์ตฝั่งตรงข้าม",
-		tip = "Hold Lift longer for deeper power, then release 0.04-0.20 s before contact for a perfect clear to the back two metres.",
+		instruction = "กดปุ่ม Lift (Shift / RB) ค้างแล้วปล่อยเมื่อวงแหวนเปลี่ยนเป็นสีเขียว เพื่อตีเคลียร์โด่งไปท้ายคอร์ตฝั่งตรงข้าม",
+		tip = "Hold Lift longer for deeper power, then release when the ring turns green for a perfect clear to the back two metres.",
 		keys = "Lift (Shift / RB)",
 		feedSpec = { shot = "clear", y = 1.9, z = -2.5, charge = 0.5 },
 		passes = function(a: Attempt): boolean
@@ -202,8 +202,8 @@ Drills.DRILLS = {
 	drill({
 		id = "drop",
 		title = "ลูกหยอด (Drop)",
-		instruction = "กดปุ่ม Soft (คลิกขวา / LT) ค้างสั้นๆ แล้วปล่อย เพื่อตีลูกหยอดให้ตกลงใกล้เน็ตฝั่งตรงข้าม",
-		tip = "Hold Soft briefly so the drop stays short; release in the perfect window just before contact for a tighter drop.",
+		instruction = "กดปุ่ม Soft (คลิกขวา / LT) แล้วปล่อยเมื่อวงแหวนเปลี่ยนเป็นสีเขียว เพื่อตีลูกหยอดให้ตกลงใกล้เน็ตฝั่งตรงข้าม",
+		tip = "Press Soft and release when the ring turns green for a tighter drop.",
 		keys = "Soft (RMB / LT)",
 		feedSpec = { shot = "clear", y = 1.9, z = -2, charge = 0.4 },
 		passes = function(a: Attempt): boolean
@@ -213,8 +213,8 @@ Drills.DRILLS = {
 	drill({
 		id = "smash",
 		title = "กระโดดตบ (Jump Smash)",
-		instruction = "กด Space / A ค้างแล้วปล่อยเพื่อกระโดด แล้วกดปุ่ม Attack (คลิกซ้าย / RT) ตบลูกเหนือศีรษะ",
-		tip = "Jump first, then meet the shuttle above your head with Attack. Release in the perfect window for extra speed.",
+		instruction = "กด Space / A ค้างแล้วปล่อยเพื่อกระโดด แล้วกดปุ่ม Attack (คลิกซ้าย / RT) ปล่อยเมื่อวงแหวนเปลี่ยนเป็นสีเขียวเพื่อตบลูกเหนือศีรษะ",
+		tip = "Jump first, then meet the shuttle above your head with Attack. Release when the ring turns green for extra speed.",
 		keys = "Jump + Attack (Space + LMB)",
 		feedSpec = { shot = "clear", y = 1.9, z = -1.5, charge = 0.2 },
 		passes = function(a: Attempt): boolean

@@ -445,4 +445,95 @@ T.describe("ShotControl.buildHumanStepIntent", function()
 		T.eq(through.swung, true)
 		T.eq(through.intent.grade, "normal")
 	end)
+
+	T.it("only charges power shots (smash, clear, serves); drive, drop and net have no charging and chargeTime 0", function()
+		T.eq(ShotControl.isPowerShot("smash"), true)
+		T.eq(ShotControl.isPowerShot("clear"), true)
+		T.eq(ShotControl.isPowerShot("serveShort"), true)
+		T.eq(ShotControl.isPowerShot("serveLong"), true)
+		T.eq(ShotControl.isPowerShot("basic"), false)
+		T.eq(ShotControl.isPowerShot("drop"), false)
+		T.eq(ShotControl.isPowerShot("net"), false)
+
+		-- Drive (Attack on low shuttle): no charging while held, chargeTime 0 on swing
+		local driveArmed = ShotControl.newArmed()
+		ShotControl.press(driveArmed, "attack", 1.0)
+		local driveHold = ShotControl.buildHumanStepIntent(stepArgs(driveArmed, { pos = { x = 0.2, y = 1.2, z = 0.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.4))
+		T.eq(driveHold.swung, false)
+		T.eq(driveHold.intent.charging, nil)
+		T.eq(driveHold.intent.chargeTime, 0)
+		ShotControl.release(driveArmed, 1.45)
+		local driveSwing = ShotControl.buildHumanStepIntent(stepArgs(driveArmed, { pos = { x = 0.2, y = 1.2, z = 1.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.50))
+		T.eq(driveSwing.swung, true)
+		T.eq(driveSwing.intent.basicSwing, "forehand")
+		T.eq(driveSwing.intent.chargeTime, 0)
+		T.eq(driveSwing.intent.grade, "perfect") -- hold time still counted for perfect!
+
+		-- Drop (Soft on mid-court shuttle): no charging while held, chargeTime 0 on swing
+		local dropArmed = ShotControl.newArmed()
+		ShotControl.press(dropArmed, "soft", 1.0)
+		local dropHold = ShotControl.buildHumanStepIntent(stepArgs(dropArmed, { pos = { x = 0, y = 2.0, z = 0.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.4))
+		T.eq(dropHold.swung, false)
+		T.eq(dropHold.intent.charging, nil)
+		T.eq(dropHold.intent.chargeTime, 0)
+		ShotControl.release(dropArmed, 1.45)
+		local dropSwing = ShotControl.buildHumanStepIntent(stepArgs(dropArmed, { pos = { x = 0, y = 2.0, z = 1.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.50))
+		T.eq(dropSwing.swung, true)
+		T.eq(dropSwing.intent.release, "drop")
+		T.eq(dropSwing.intent.chargeTime, 0)
+		T.eq(dropSwing.intent.grade, "perfect")
+
+		-- Net (Soft in front court below tape): no charging while held, chargeTime 0 on swing
+		local frontArgs = stepArgs(ShotControl.newArmed(), { pos = { x = 0, y = 1.2, z = 0.2 }, vel = { x = 0, y = 0, z = 10 } }, 1.4)
+		frontArgs.player = playerAt("near", 0, 1.7) -- planeZ = 1.2 <= 1.98
+		ShotControl.press(frontArgs.armed, "soft", 1.0)
+		local netHold = ShotControl.buildHumanStepIntent(frontArgs)
+		T.eq(netHold.swung, false)
+		T.eq(netHold.intent.charging, nil)
+		T.eq(netHold.intent.chargeTime, 0)
+		ShotControl.release(frontArgs.armed, 1.45)
+		frontArgs.shuttle = { pos = { x = 0, y = 1.2, z = 0.7 }, vel = { x = 0, y = 0, z = 10 } }
+		frontArgs.now = 1.50
+		local netSwing = ShotControl.buildHumanStepIntent(frontArgs)
+		T.eq(netSwing.swung, true)
+		T.eq(netSwing.intent.release, "net")
+		T.eq(netSwing.intent.chargeTime, 0)
+
+		-- Clear (Lift): still charges and swings with chargeTime > 0
+		local liftArmed = ShotControl.newArmed()
+		ShotControl.press(liftArmed, "lift", 1.0)
+		local liftHold = ShotControl.buildHumanStepIntent(stepArgs(liftArmed, { pos = { x = 0, y = 1.5, z = 0.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.4))
+		T.eq(liftHold.intent.charging, "clear")
+		T.near(liftHold.intent.chargeTime, 0.4, 1e-9)
+		ShotControl.release(liftArmed, 1.45)
+		local liftSwing = ShotControl.buildHumanStepIntent(stepArgs(liftArmed, { pos = { x = 0, y = 1.5, z = 1.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.50))
+		T.eq(liftSwing.swung, true)
+		T.eq(liftSwing.intent.release, "clear")
+		T.near(liftSwing.intent.chargeTime, 0.45, 1e-9)
+	end)
+end)
+
+T.describe("ShotControl.perfectSeenWindow", function()
+	T.it("maps server perfect window to drawn shuttle time at rtt 0, 0.2 s, and past the 0.12 s credit cap", function()
+		local lo0, hi0 = ShotControl.perfectSeenWindow(0, 0)
+		T.near(lo0, 0.14, 1e-9)
+		T.near(hi0, 0.30, 1e-9)
+
+		local lo2, hi2 = ShotControl.perfectSeenWindow(0, 0.2)
+		T.near(lo2, 0.20, 1e-9)
+		T.near(hi2, 0.30, 1e-9)
+
+		-- Past the 0.12 s credit cap (rtt = 0.4 -> u = 0.20, c = 0.12): [0.10+0.20+0, 0.20+0.10+0.20-0.12] = [0.30, 0.38]
+		local lo4, hi4 = ShotControl.perfectSeenWindow(0, 0.4)
+		T.near(lo4, 0.30, 1e-9)
+		T.near(hi4, 0.38, 1e-9)
+
+		-- With sweetSpot = 0.25 (lo=0.02, hi=0.22): at rtt 0 -> [0.12, 0.32]; at rtt 0.2 -> [0.20, 0.32]
+		local los0, his0 = ShotControl.perfectSeenWindow(0.25, 0)
+		T.near(los0, 0.12, 1e-9)
+		T.near(his0, 0.32, 1e-9)
+		local los2, his2 = ShotControl.perfectSeenWindow(0.25, 0.2)
+		T.near(los2, 0.20, 1e-9)
+		T.near(his2, 0.32, 1e-9)
+	end)
 end)

@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Interp = require(Shared:WaitForChild("Interp")) :: any
 local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local SoundAssets = require(Shared:WaitForChild("SoundAssets")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
@@ -111,10 +112,52 @@ type PlayerAudioState = {
 	lastSqueakAt: number,
 }
 
+type PendingHit = {
+	playAtT: number,
+	courtId: number,
+	hitPos: Vector3,
+	hitKind: number,
+	hitGrade: number,
+}
+
 local lastSnapSeq: { [number]: number } = {}
 local lastHitSeq: { [number]: number } = {}
+local pendingHits: { PendingHit } = {}
 local playerStates: { [string]: PlayerAudioState } = {}
 local lastLocalInMatchAt = -math.huge
+
+local function fireHitAudio(ev: PendingHit)
+	local spec = HIT_SOUNDS[ev.hitKind] or SOUNDS.hitLight
+	playAt(ev.hitPos, spec)
+	if ev.hitGrade == GRADES.perfect then
+		playAt(ev.hitPos, SOUNDS.hitPerfect)
+		if ev.courtId == ControlState.courtId then
+			pulsePerfectHaptic()
+		end
+	elseif ev.hitGrade == GRADES.mishit then
+		playAt(ev.hitPos, SOUNDS.hitMishit)
+	end
+	if ev.courtId == ControlState.courtId and ControlState.last ~= nil and (os.clock() - ControlState.last.at) < 0.55 then
+		ControlState.last.grade = ev.hitGrade
+	end
+end
+
+RunService.RenderStepped:Connect(function()
+	if #pendingHits == 0 then
+		return
+	end
+	local serverNow = workspace:GetServerTimeNow()
+	local i = 1
+	while i <= #pendingHits do
+		local ev = pendingHits[i]
+		if serverNow >= ev.playAtT then
+			table.remove(pendingHits, i)
+			fireHitAudio(ev)
+		else
+			i += 1
+		end
+	end
+end)
 
 local function onSnapshot(payload: any)
 	local snap = Snapshot.decode(payload)
@@ -133,7 +176,7 @@ local function onSnapshot(payload: any)
 		return
 	end
 
-	-- 1. Shuttle impact sound (hitLight / hitMedium / hitSmash / netHit / stringSnap)
+	-- 1. Shuttle impact sound (scheduled at snap.t + Interp.RENDER_DELAY so it aligns with the drawn contact, Spec §16.1)
 	local hitSeq = snap.hitSeq
 	if type(hitSeq) == "number" then
 		local prevHit = lastHitSeq[courtId]
@@ -143,19 +186,18 @@ local function onSnapshot(payload: any)
 			lastHitSeq[courtId] = hitSeq
 			local hitPos = v3(court, snap.sx, snap.sy, snap.sz)
 			local hitKind = if type(snap.hitKind) == "number" then snap.hitKind else HIT_KIND.LIGHT
-			local spec = HIT_SOUNDS[hitKind] or SOUNDS.hitLight
-			playAt(hitPos, spec)
 			local hitGrade = if type(snap.hitGrade) == "number" then snap.hitGrade else 0
-			if hitGrade == GRADES.perfect then
-				playAt(hitPos, SOUNDS.hitPerfect)
-				if courtId == ControlState.courtId then
-					pulsePerfectHaptic()
-				end
-			elseif hitGrade == GRADES.mishit then
-				playAt(hitPos, SOUNDS.hitMishit)
-			end
-			if courtId == ControlState.courtId and ControlState.last ~= nil and (os.clock() - ControlState.last.at) < 0.35 then
-				ControlState.last.grade = hitGrade
+			local ev: PendingHit = {
+				playAtT = snap.t + Interp.RENDER_DELAY,
+				courtId = courtId,
+				hitPos = hitPos,
+				hitKind = hitKind,
+				hitGrade = hitGrade,
+			}
+			if workspace:GetServerTimeNow() >= ev.playAtT then
+				fireHitAudio(ev)
+			else
+				table.insert(pendingHits, ev)
 			end
 		end
 	end

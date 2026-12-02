@@ -3,6 +3,7 @@
 -- lag credit, auto-return eligibility, and mishit streak tracking (Spec §§3-10, 14). No Roblox globals.
 local Assist = require("./Assist")
 local EquipmentTuning = require("./EquipmentTuning")
+local Interp = require("./Interp")
 local Physics = require("./Physics")
 local Tuning = require("./Tuning")
 local Types = require("./Types")
@@ -135,6 +136,12 @@ function ShotControl.shotLabel(shot: ShotType, airborne: boolean?): string
 	return SHOT_LABELS[shot] or shot
 end
 
+-- Power shots carry charge (Spec §16.2): smash (incl. jump smash), clear, short serve and long serve.
+-- Basic drive, drop and net shot have no charge.
+function ShotControl.isPowerShot(shot: ShotType?): boolean
+	return shot == "smash" or shot == "clear" or shot == "serveShort" or shot == "serveLong"
+end
+
 -- ---------- placement (Spec §5) ----------
 
 -- Turns court-axis lateral move input (-1..1, +x is near's right and far's left) into the sim flick.
@@ -164,6 +171,15 @@ function ShotControl.perfectWindow(sweetSpot: number?): (number, number)
 	local centre = (ShotControl.PERFECT_MIN + ShotControl.PERFECT_MAX) * 0.5
 	local halfWidth = (ShotControl.PERFECT_MAX - ShotControl.PERFECT_MIN) * 0.5 * scale
 	return math.max(0, centre - halfWidth), math.max(0, centre + halfWidth)
+end
+
+-- Range of the drawn shuttle's time to contact in which a release is graded perfect (Spec §16.1).
+function ShotControl.perfectSeenWindow(sweetSpot: number?, rttSeconds: number): (number, number)
+	local lo, hi = ShotControl.perfectWindow(sweetSpot)
+	local d = Interp.RENDER_DELAY
+	local c = ShotControl.lagCredit(rttSeconds)
+	local u = if isFinite(rttSeconds) then math.max(0, rttSeconds) * 0.5 else 0
+	return d + u + math.max(0, lo - c), hi + d + u - c
 end
 
 -- Fraction of horizontal/vertical reach used by `contact` (used to grade > 85% reach contacts as mishits).
@@ -359,8 +375,10 @@ function ShotControl.buildHumanStepIntent(args: HumanStepArgs): { intent: Intent
 				intent.chargeTime = hold
 			elseif armed.releasedAt == nil then
 				local res = ShotControl.resolveShot(armed.button, player, nil, false, armed.wasSmash)
-				intent.charging = res.shot
-				intent.chargeTime = hold
+				if ShotControl.isPowerShot(res.shot) then
+					intent.charging = res.shot
+					intent.chargeTime = hold
+				end
 			end
 		end
 		return { intent = intent, swung = false }
@@ -371,8 +389,10 @@ function ShotControl.buildHumanStepIntent(args: HumanStepArgs): { intent: Intent
 		armed.wasSmash = nil
 		if armed.button ~= nil and armed.releasedAt == nil then
 			local res = ShotControl.resolveShot(armed.button, player, nil, false, nil)
-			intent.charging = res.shot
-			intent.chargeTime = ShotControl.holdSeconds(armed, args.now)
+			if ShotControl.isPowerShot(res.shot) then
+				intent.charging = res.shot
+				intent.chargeTime = ShotControl.holdSeconds(armed, args.now)
+			end
 		end
 		return { intent = intent, swung = false }
 	end
@@ -415,7 +435,7 @@ function ShotControl.buildHumanStepIntent(args: HumanStepArgs): { intent: Intent
 				intent.chargeTime = 0
 			else
 				intent.release = res.shot
-				intent.chargeTime = holdDuration
+				intent.chargeTime = if ShotControl.isPowerShot(res.shot) then holdDuration else 0
 			end
 			return { intent = intent, swung = true }
 		end
@@ -437,8 +457,10 @@ function ShotControl.buildHumanStepIntent(args: HumanStepArgs): { intent: Intent
 	if armed.button ~= nil and armed.releasedAt == nil then
 		local res = ShotControl.resolveShot(armed.button, player, ic.pos, false, armed.wasSmash)
 		armed.wasSmash = res.wasSmash
-		intent.charging = res.shot
-		intent.chargeTime = ShotControl.holdSeconds(armed, args.now)
+		if ShotControl.isPowerShot(res.shot) then
+			intent.charging = res.shot
+			intent.chargeTime = ShotControl.holdSeconds(armed, args.now)
+		end
 	end
 	return { intent = intent, swung = false }
 end

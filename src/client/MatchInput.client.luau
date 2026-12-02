@@ -268,7 +268,7 @@ local function updatePreview(pkt: any, now: number)
 			ControlState.last = {
 				label = ControlState.resolvedLabel or previewArmed.button,
 				level = level,
-				noCharge = ControlState.resolvedShot == "basic" or ControlState.resolvedShot == "net",
+				noCharge = not ShotControl.isPowerShot(ControlState.resolvedShot),
 				grade = if ControlState.last then ControlState.last.grade else nil,
 				at = now,
 			}
@@ -308,7 +308,7 @@ local function updatePreview(pkt: any, now: number)
 			ControlState.last = {
 				label = ControlState.resolvedLabel :: string,
 				level = charge,
-				noCharge = res.shot == "basic" or res.shot == "net",
+				noCharge = not ShotControl.isPowerShot(res.shot),
 				grade = nil,
 				at = now,
 			}
