@@ -385,4 +385,64 @@ T.describe("ShotControl.buildHumanStepIntent", function()
 		})
 		T.eq(inRanked.intent.basicSwing, nil)
 	end)
+
+	local function stepArgs(armed: ShotControl.ArmedState, shuttle: Types.ShuttleState, now: number): any
+		return {
+			player = playerAt("near", 0, 3.0), -- racket plane z = 2.5
+			shuttle = shuttle,
+			move = { x = 0, z = 0 },
+			jumpCharge = 0,
+			jumpRelease = false,
+			dive = false,
+			armed = armed,
+			lastActiveAge = 0,
+			now = now,
+			rttSeconds = 0,
+			sweetSpot = 0,
+			assist = 0.7,
+			stage = "rally",
+			isServer = false,
+			ranked = false,
+			allowAutoReturn = true,
+		}
+	end
+
+	T.it("swings only at a contact within reach and keeps the shot armed otherwise", function()
+		local armed = ShotControl.newArmed()
+		ShotControl.press(armed, "lift", 1.0)
+		ShotControl.release(armed, 1.4)
+		-- crosses the plane in ~0.1 s, 5 m up
+		local high = ShotControl.buildHumanStepIntent(stepArgs(armed, { pos = { x = 0, y = 5.0, z = 1.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.5))
+		T.eq(high.swung, false)
+		T.eq(high.intent.release, nil)
+		T.eq(armed.button, "lift")
+		-- past the plane the contact is the shuttle itself (time 0): still out of reach overhead
+		local overhead: Types.ShuttleState = { pos = { x = 0, y = 4.5, z = 2.8 }, vel = { x = 0, y = -2, z = 6 } }
+		T.eq(ShotControl.buildHumanStepIntent(stepArgs(armed, overhead, 1.6)).swung, false)
+		T.eq(ShotControl.buildHumanStepIntent(stepArgs(ShotControl.newArmed(), overhead, 1.6)).intent.basicSwing, nil)
+		-- low enough to reach: it swings
+		local inReach = ShotControl.buildHumanStepIntent(stepArgs(armed, { pos = { x = 0, y = 1.8, z = 2.8 }, vel = { x = 0, y = -2, z = 6 } }, 1.7))
+		T.eq(inReach.swung, true)
+		T.eq(inReach.intent.release, "clear")
+	end)
+
+	T.it("lets a release 0.04-0.12 s before contact grade perfect and swings a held shot just before contact", function()
+		local armed = ShotControl.newArmed()
+		ShotControl.press(armed, "attack", 1.0)
+		-- ~0.10 s from contact and still held: keeps charging instead of swinging
+		local waiting = ShotControl.buildHumanStepIntent(stepArgs(armed, { pos = { x = 0, y = 2.2, z = 1.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.50))
+		T.eq(waiting.swung, false)
+		T.eq(waiting.intent.charging, "smash")
+		-- released 0.08 s before contact, seen on the next step ~0.06 s out
+		ShotControl.release(armed, 1.52)
+		local released = ShotControl.buildHumanStepIntent(stepArgs(armed, { pos = { x = 0, y = 2.2, z = 1.9 }, vel = { x = 0, y = 0, z = 10 } }, 1.54))
+		T.eq(released.swung, true)
+		T.eq(released.intent.grade, "perfect")
+		-- held through contact: swings once contact is at most PERFECT_MIN away, graded normal
+		local held = ShotControl.newArmed()
+		ShotControl.press(held, "attack", 1.0)
+		local through = ShotControl.buildHumanStepIntent(stepArgs(held, { pos = { x = 0, y = 2.2, z = 2.2 }, vel = { x = 0, y = 0, z = 10 } }, 1.57))
+		T.eq(through.swung, true)
+		T.eq(through.intent.grade, "normal")
+	end)
 end)

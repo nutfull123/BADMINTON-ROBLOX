@@ -385,17 +385,21 @@ function ShotControl.buildHumanStepIntent(args: HumanStepArgs): { intent: Intent
 			intent.racketVel = ShotControl.placementFlick(args.move.x, player.side)
 			return { intent = intent, swung = armed.button ~= nil }
 		end
-		if armed.button ~= nil and canSwing then
+		-- Swing only at a contact the racket can reach (past the plane the contact is the shuttle itself, time 0). A
+		-- still-held shot waits until a later release could no longer be perfect, so the whole window counts (§6).
+		local credit = ShotControl.lagCredit(args.rttSeconds)
+		local rRatio = ShotControl.reachRatio(player, ic.pos, args.assist)
+		local perfectFrom = ShotControl.perfectWindow(args.sweetSpot)
+		local ready = armed.releasedAt ~= nil or ic.time <= math.max(0, perfectFrom - credit)
+		if armed.button ~= nil and canSwing and rRatio <= 1 and ready then
 			local res = ShotControl.resolveShot(armed.button, player, ic.pos, false, armed.wasSmash)
 			armed.wasSmash = res.wasSmash
-			local credit = ShotControl.lagCredit(args.rttSeconds)
 			local contactTime = args.now + ic.time
 			local armedLead = (contactTime - armed.switchedAt) + credit
 			local releaseLead = if armed.releasedAt ~= nil then (contactTime - armed.releasedAt) + credit else nil
 			local holdDuration = if armed.lockedHold ~= nil
 				then armed.lockedHold
 				else math.max(0, (contactTime - armed.pressedAt) + credit)
-			local rRatio = ShotControl.reachRatio(player, ic.pos, args.assist)
 			local grade: TimingGrade = ShotControl.timingGrade({
 				armedLead = armedLead,
 				holdDuration = holdDuration,
@@ -415,7 +419,7 @@ function ShotControl.buildHumanStepIntent(args: HumanStepArgs): { intent: Intent
 			end
 			return { intent = intent, swung = true }
 		end
-		if armed.button == nil and ic.time <= ShotControl.AUTO_RETURN_WINDOW and args.allowAutoReturn == true and canSwing and ShotControl.canAutoReturn(args.lastActiveAge, args.ranked) then
+		if armed.button == nil and ic.time <= ShotControl.AUTO_RETURN_WINDOW and args.allowAutoReturn == true and canSwing and rRatio <= 1 and ShotControl.canAutoReturn(args.lastActiveAge, args.ranked) then
 			local res = ShotControl.resolveShot("attack", player, ic.pos, false, false)
 			if res.basicSide ~= nil then
 				intent.basicSwing = res.basicSide

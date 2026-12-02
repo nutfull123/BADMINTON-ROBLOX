@@ -222,6 +222,7 @@ local padMove = Vector2.zero
 local controlsApi: any = nil
 local stats: any = nil
 local previewArmed = ShotControl.newArmed()
+local previewPrevHeld: string? = nil -- the held button of the last packet, as the server queue keeps it
 local prevLocalSwingSeq = ControlState.localSwingSeq
 local prevPinchScale = 1
 
@@ -279,11 +280,12 @@ local function updatePreview(pkt: any, now: number)
 		if pkt.released and pkt.held == nil then
 			ShotControl.release(previewArmed, now)
 		end
-	elseif pkt.held ~= nil and previewArmed.button == nil then
+	elseif pkt.held ~= nil and pkt.held ~= previewPrevHeld then -- as the server: a button still held after its shot stays unarmed
 		ShotControl.press(previewArmed, pkt.held, now)
 	elseif pkt.released then
 		ShotControl.release(previewArmed, now)
 	end
+	previewPrevHeld = pkt.held
 
 	local body = { staminaNow = ControlState.stamina, fatigue = ControlState.fatigue }
 	local cap = Sim.chargeLevel(body, math.huge)
@@ -352,6 +354,7 @@ local function stop()
 	activeShotTouch, activeShotCode = nil, nil
 	refreshTouchVisuals()
 	ShotControl.clearArmed(previewArmed, false)
+	previewPrevHeld = nil
 	ControlState.resetMatch()
 	UserInputService.MouseIconEnabled = true
 	UserInputService.MouseBehavior = Enum.MouseBehavior.Default

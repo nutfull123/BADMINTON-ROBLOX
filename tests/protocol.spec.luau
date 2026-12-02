@@ -186,4 +186,32 @@ T.describe("MatchProtocol.newInputQueue", function()
 		q.clear()
 		T.eq(q.armed().button, nil)
 	end)
+
+	T.it("never re-arms a button still held after its shot was played or across a clear; a new press arms it", function()
+		local now = 2.0
+		local q = P.newInputQueue(function()
+			return now
+		end)
+		q.feed(1, pkt({ held = "lift", pressed = "lift" }))
+		T.eq(q.armed().button, "lift")
+		q.consumeArmed() -- the server played the shot
+		now = 2.1
+		q.feed(2, pkt({ held = "lift" }))
+		T.eq(q.armed().button, nil)
+
+		now = 2.3
+		q.feed(3, pkt({ held = "attack", pressed = "attack" }))
+		T.eq(q.armed().button, "attack")
+		T.eq(q.armed().pressedAt, 2.3)
+
+		q.clear() -- a new rally or feed: a button held from before stays unarmed
+		now = 2.5
+		q.feed(4, pkt({ held = "attack" }))
+		T.eq(q.armed().button, nil)
+		now = 2.6
+		q.feed(5, pkt({ released = true }))
+		q.feed(6, pkt({ held = "attack", pressed = "attack" }))
+		T.eq(q.armed().button, "attack")
+		T.eq(q.armed().pressedAt, 2.6)
+	end)
 end)

@@ -263,7 +263,9 @@ function MatchProtocol.newInputQueue(clock: (() -> number)?): InputQueue
 				if new.released and new.held == nil then
 					ShotControl.release(armedState, t)
 				end
-			elseif new.held ~= nil and (new.held ~= prevHeld or armedState.button == nil) then
+			elseif new.held ~= nil and new.held ~= prevHeld then
+				-- a press edge lost on the unreliable remote; a button still held after its shot was played (or across
+				-- a clear) stays unarmed until pressed again (Spec §3)
 				ShotControl.press(armedState, new.held, t)
 			elseif new.released or (new.held == nil and prevHeld ~= nil) then
 				ShotControl.release(armedState, t)
@@ -303,7 +305,6 @@ function MatchProtocol.newInputQueue(clock: (() -> number)?): InputQueue
 		clear = function()
 			pendingJumpRelease = false
 			pendingDive = false
-			prevHeld = nil
 			current.held = nil
 			current.pressed = nil
 			current.released = false
