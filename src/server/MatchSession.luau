@@ -321,7 +321,7 @@ function MatchSession.start(opts: Options): Session?
 		return {
 			matchId = matchId,
 			court = court.court.id,
-			you = { side = seat.side, slot = seat.slot },
+			you = { side = seat.side, slot = seat.slot, stats = players[seat.side][seat.slot].stats },
 			score = { near = score.near, far = score.far },
 			games = { near = match.gamesWon.near, far = match.gamesWon.far },
 			server = match.server,
