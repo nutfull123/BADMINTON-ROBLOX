@@ -80,6 +80,8 @@ shopAction.OnServerInvoke = function(player: Player, action: any, args: any)
 			return reply(false, "bad slot, string or tension", profile)
 		end
 		result = Economy.restring(profile, a.slot, a.stringId, a.tension)
+	elseif action == "settings" then -- the aim mode the match controls start in (Economy checks the value)
+		result = Economy.setAimMode(profile, a.aimMode)
 	else
 		return reply(false, "unknown action", profile)
 	end
