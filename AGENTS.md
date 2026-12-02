@@ -71,11 +71,14 @@ module, as in the web version.
 
 When a human prompts an AI directly in VS Code to change code (`src/`, `tests/`, `default.project.json`):
 
-1. **Clarify intent & keywords first (never guess)**: Whenever a prompt is broad, vague, or missing exact scope/keywords (e.g. "แก้ระบบคะแนนหน่อย", "ปรับร้านค้า", "แก้ UI"), **do NOT guess or edit code yet**. Ask short, clear clarifying questions first to pin down:
-   - **Exact target / keywords**: which subsystem they mean (e.g. scoring rules in `Rules.luau` vs 2D HUD `MatchHud.client.luau` vs 3D board `CourtView.luau`; refer to the Scope Map in `docs/friend-setup.md`).
-   - **Exact behavior & out-of-scope**: what specifically should change (values, rules, UI text/layout) and what must stay untouched.
-   - **Confirmed file list**: show the exact files you plan to touch and wait for confirmation before editing.
-   Skip asking only if the user already stated the exact behavior, keywords, and files unambiguously.
+1. **Check first & confirm every time before editing (never guess)**: On EVERY prompt to change code (`src/`, `tests/`, `default.project.json`), do NOT edit yet:
+   - First check: run `git fetch origin`, check whether `origin/main` has newer commits, check `.coord/PROGRESS.md` and open PRs (`gh pr list --state open --json number,title,headRefName,files` if `gh` is installed) for overlap, and inspect the target files.
+   - Then present a short confirmation summary and **always ask the user to confirm before branching or editing**:
+     - **Exact target / keywords**: which subsystem/files you found (refer to the Scope Map in `docs/friend-setup.md`).
+     - **Exact behavior & out-of-scope**: what specifically will change and what must stay untouched.
+     - **Sync & overlap check**: whether `origin/main` needs pulling/merging and whether any file overlaps an open PR or active claim.
+     - **Confirmed file list**: the exact files you plan to touch.
+   Wait for explicit confirmation from the user every time before making any edit (never guess or skip asking).
 2. **Always keep code synced (pull latest before work, push often)**:
    - **Before every task or resume**: always run `git fetch origin` first. On `main`, run `git pull --ff-only origin main` (when working tree is clean) before branching; on an existing `friend/...` or `owner/...` branch, if `origin/main` is ahead, merge `origin/main` into the branch (stop and inform the user if any conflict occurs) so you always work on everyone's latest code.
    - **Push often (never leave work local-only)**: commit small after each working step and `git push` to your branch (updating the Draft PR) so teammates and the live task board always see the latest code, especially before stopping or closing VS Code.
