@@ -355,10 +355,11 @@ function MatchSession.start(opts: Options): Session?
 		end
 		local def = if main then Equipment.racketDef(main.racket, eq.customRackets) else nil
 		local racketName = if def then def.name elseif main then main.racket else nil
+		local sweetSpot = if main ~= nil then Equipment.effectPct(Equipment.effects(main, eq.customRackets).sweetSpot) else 0
 		return {
 			matchId = matchId,
 			court = court.court.id,
-			you = { side = seat.side, slot = seat.slot, stats = players[seat.side][seat.slot].stats },
+			you = { side = seat.side, slot = seat.slot, stats = players[seat.side][seat.slot].stats, sweetSpot = sweetSpot },
 			score = { near = score.near, far = score.far },
 			games = { near = match.gamesWon.near, far = match.gamesWon.far },
 			server = match.server,

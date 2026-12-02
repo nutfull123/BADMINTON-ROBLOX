@@ -47,7 +47,7 @@ export type Drill = {
 export type MatchView = {
 	matchId: string,
 	court: number?, -- Venue court id the match is on (the camera centres on it)
-	you: { side: Side, slot: number, stats: Types.Stats? }, -- stats: your body (height) for aiming from the camera
+	you: { side: Side, slot: number, stats: Types.Stats?, sweetSpot: number? }, -- stats: body height, sweetSpot: racket timing window widening
 	score: { near: number, far: number },
 	games: { near: number, far: number },
 	server: Side,
