@@ -268,7 +268,7 @@ local function updatePreview(pkt: any, now: number)
 			ControlState.last = {
 				label = ControlState.resolvedLabel or previewArmed.button,
 				level = level,
-				noCharge = ControlState.resolvedShot == "basic" or ControlState.resolvedShot == "net",
+				noCharge = not ShotControl.isPowerShot(ControlState.resolvedShot),
 				grade = if ControlState.last then ControlState.last.grade else nil,
 				at = now,
 			}
@@ -292,6 +292,7 @@ local function updatePreview(pkt: any, now: number)
 	ControlState.cap = cap
 	local btn = previewArmed.button
 	ControlState.armedButton = btn
+	ControlState.armedSince = if btn ~= nil and previewArmed.releasedAt == nil then previewArmed.pressedAt else nil
 	if btn ~= nil and type(stats) == "table" then
 		local hold = ShotControl.holdSeconds(previewArmed, now)
 		local charge = Sim.chargeLevel(body, hold)
@@ -308,7 +309,7 @@ local function updatePreview(pkt: any, now: number)
 			ControlState.last = {
 				label = ControlState.resolvedLabel :: string,
 				level = charge,
-				noCharge = res.shot == "basic" or res.shot == "net",
+				noCharge = not ShotControl.isPowerShot(res.shot),
 				grade = nil,
 				at = now,
 			}

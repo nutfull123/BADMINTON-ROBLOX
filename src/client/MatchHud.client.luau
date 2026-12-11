@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Protocol = require(Shared:WaitForChild("MatchProtocol")) :: any
 local ShotControl = require(Shared:WaitForChild("ShotControl")) :: any
 local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
+local Tuning = require(Shared:WaitForChild("Tuning")) :: any
 local ControlState = require(script.Parent:WaitForChild("ControlState")) :: any
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild(Protocol.REMOTES.state) :: RemoteEvent
@@ -120,7 +121,7 @@ end
 
 -- The HUD's ScreenGui. It scales down on small landscape phones (568 x 320 and up): one UIScale per corner container,
 -- anchored to its own corner, so the top-right buttons stay on the right edge. Call fit() once every corner exists.
-local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
+local function scaffold(): (any, (props: { [string]: any }) -> any, () -> (), any)
 	hud = gui("MatchHudGui", 3)
 	local root = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, hud)
 	local scales: { any } = {}
@@ -192,7 +193,78 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 	}, timingTrack)
 	make("UICorner", { CornerRadius = UDim.new(0, 2) }, timingPip)
 
-	local gc = RunService.RenderStepped:Connect(function()
+	-- Stamina bar and fatigue line ("ล้า"), top right under the session buttons in every court session (Gear spec §5).
+	local right = corner({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(190, BUTTON_H + 68) })
+	local staminaCard = card(right, { Position = UDim2.fromOffset(0, BUTTON_H + 6), Size = UDim2.fromOffset(190, 32) })
+	text(staminaCard, {
+		Position = UDim2.fromOffset(6, 4), Size = UDim2.fromOffset(24, 12), Font = Enum.Font.GothamBold, TextSize = 11, Text = "แรง",
+	})
+	local staminaTrack = make("Frame", {
+		Position = UDim2.fromOffset(32, 6), Size = UDim2.new(1, -40, 0, 9), BackgroundColor3 = Color3.fromRGB(21, 24, 32),
+		BorderSizePixel = 0,
+	}, staminaCard)
+	make("UICorner", { CornerRadius = UDim.new(0, 4) }, staminaTrack)
+	local staminaStroke = make("UIStroke", { Color = C.line, Thickness = 1 }, staminaTrack)
+	local staminaFill = make("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(34, 197, 94), BorderSizePixel = 0,
+	}, staminaTrack)
+	make("UICorner", { CornerRadius = UDim.new(0, 4) }, staminaFill)
+	-- below Tuning.LOW_STAMINA the bar also says it in words, in its empty right part, not only in red (Gear spec §5)
+	local lowStaminaLabel = text(staminaTrack, {
+		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -3, 0.5, 0), Size = UDim2.fromOffset(48, 12),
+		Font = Enum.Font.GothamBold, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0.3, Text = "แรงต่ำ", Visible = false, ZIndex = 3,
+	})
+
+	text(staminaCard, {
+		Position = UDim2.fromOffset(6, 17), Size = UDim2.fromOffset(24, 12), Font = Enum.Font.Gotham, TextSize = 11,
+		TextColor3 = C.muted, Text = "ล้า",
+	})
+	local fatigueTrack = make("Frame", {
+		Position = UDim2.fromOffset(32, 21), Size = UDim2.new(1, -40, 0, 4), BackgroundColor3 = Color3.fromRGB(21, 24, 32),
+		BorderSizePixel = 0,
+	}, staminaCard)
+	make("UICorner", { CornerRadius = UDim.new(0, 2) }, fatigueTrack)
+	local fatigueFill = make("Frame", {
+		Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(245, 158, 11), BorderSizePixel = 0,
+	}, fatigueTrack)
+	make("UICorner", { CornerRadius = UDim.new(0, 2) }, fatigueFill)
+
+	local shownStamina = math.clamp(ControlState.stamina or 1, 0, 1)
+	local shownFatigue = math.clamp(ControlState.fatigue or 0, 0, 1)
+	local STAMINA_GREEN = Color3.fromRGB(34, 197, 94)
+	local STAMINA_YELLOW = Color3.fromRGB(250, 204, 21)
+	local STAMINA_RED = Color3.fromRGB(239, 68, 68)
+	local FATIGUE_AMBER = Color3.fromRGB(245, 158, 11)
+
+	local function localPing(): number
+		local ok, v = pcall(player.GetNetworkPing, player)
+		return if ok and type(v) == "number" and v == v and v >= 0 then v else 0
+	end
+
+	local gc = RunService.RenderStepped:Connect(function(dt: number)
+		local rawStamina = math.clamp(ControlState.stamina or 1, 0, 1)
+		local rawFatigue = math.clamp(ControlState.fatigue or 0, 0, 1)
+		local smooth = math.min(1, 14 * dt)
+		shownStamina += (rawStamina - shownStamina) * smooth
+		shownFatigue += (rawFatigue - shownFatigue) * smooth
+		staminaFill.Size = UDim2.fromScale(math.clamp(shownStamina, 0, 1), 1)
+		fatigueFill.Size = UDim2.fromScale(math.clamp(shownFatigue, 0, 1), 1)
+		fatigueFill.BackgroundColor3 = FATIGUE_AMBER:Lerp(C.bad, shownFatigue)
+		if rawStamina <= 0.01 then
+			local pulse = 0.5 + 0.5 * math.sin(os.clock() * 18)
+			staminaFill.BackgroundColor3 = STAMINA_RED
+			staminaFill.BackgroundTransparency = pulse * 0.6
+			staminaStroke.Color = STAMINA_RED:Lerp(Color3.new(1, 1, 1), pulse * 0.65)
+		else
+			staminaFill.BackgroundTransparency = 0
+			staminaStroke.Color = C.line
+			staminaFill.BackgroundColor3 = if rawStamina < Tuning.LOW_STAMINA
+				then STAMINA_RED
+				elseif rawStamina < 0.5 then STAMINA_YELLOW
+				else STAMINA_GREEN
+		end
+		lowStaminaLabel.Visible = rawStamina < Tuning.LOW_STAMINA
 		local armedBtn = ControlState.armedButton
 		local ttc = ControlState.timeToContact
 		local last = ControlState.last
@@ -201,10 +273,11 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 		local noCharge = false
 		if armedBtn ~= nil then
 			name = ControlState.resolvedLabel or armedBtn
-			if ControlState.locked then
+			noCharge = not ShotControl.isPowerShot(ControlState.resolvedShot)
+			if not noCharge and ControlState.locked then
 				name = `{name} (Lock)`
 			end
-			level = ControlState.charge
+			level = if noCharge then 0 else ControlState.charge
 		elseif last ~= nil and os.clock() - last.at < SHOW_LAST then
 			name = "→ " .. last.label
 			if last.grade == Snapshot.GRADES.perfect then
@@ -221,13 +294,13 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 			pct.Text = if noCharge then "" else `{math.floor(level * 100 + 0.5)}%`
 			fill.Size = UDim2.fromScale(if noCharge then 0 else level, 1)
 			local cap = ControlState.cap
-			local tired = armedBtn ~= nil and cap < 0.995
+			local tired = armedBtn ~= nil and not noCharge and cap < 0.995
 			capLine.Visible = tired
 			capLine.Position = UDim2.fromScale(cap, 0.5)
 			if tired then
 				shotLabel.Text = `{name} (Max {math.floor(cap * 100 + 0.5)}%)`
 			end
-			local full = level >= 0.999 or (tired and level >= cap - 0.005)
+			local full = not noCharge and (level >= 0.999 or (tired and level >= cap - 0.005))
 			fill.BackgroundColor3 = if full then Color3.fromRGB(34, 197, 94) else C.accent
 		else
 			shotLabel.Text = "จังหวะตี (Timing)"
@@ -236,15 +309,20 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 			capLine.Visible = false
 		end
 
-		local lo, hi = ShotControl.perfectWindow(ControlState.sweetSpot)
+		local lo, hi = ShotControl.perfectSeenWindow(ControlState.sweetSpot, localPing())
 		local bandLeft = math.clamp(1 - hi / TIMING_SPAN, 0, 1)
 		local bandRight = math.clamp(1 - lo / TIMING_SPAN, 0, 1)
 		perfectBand.Position = UDim2.fromScale(bandLeft, 0)
 		perfectBand.Size = UDim2.fromScale(math.max(0.02, bandRight - bandLeft), 1)
 		if ttc ~= nil and ttc >= 0 and ttc <= TIMING_SPAN then
+			-- same cue as the ring (16.4): green and wider only while a release now would be perfect
+			local since = ControlState.armedSince
+			local hold = if since ~= nil then math.max(0, os.clock() - since) else nil
+			local cue = ShotControl.perfectCue(ttc, ControlState.sweetSpot, localPing(), hold)
 			timingPip.Visible = true
 			timingPip.Position = UDim2.fromScale(math.clamp(1 - ttc / TIMING_SPAN, 0, 1), 0.5)
-			timingPip.BackgroundColor3 = if ttc >= lo and ttc <= hi then Color3.fromRGB(34, 197, 94) else C.accent
+			timingPip.Size = if cue then UDim2.new(0, 8, 1, 10) else UDim2.new(0, 4, 1, 8)
+			timingPip.BackgroundColor3 = if cue then Color3.fromRGB(34, 197, 94) else C.accent
 		else
 			timingPip.Visible = false
 		end
@@ -253,11 +331,11 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> ())
 		gc:Disconnect()
 	end)
 
-	return root, corner, fit
+	return root, corner, fit, right
 end
 
 local function build(): ((view: any) -> ())
-	local _, corner, fit = scaffold()
+	local _, corner, fit, right = scaffold()
 	local left = corner({ Size = UDim2.fromOffset(260, 100) })
 
 	-- scoreboard, top left: a small TV box, two rows of serve dot / name / games / score
@@ -287,10 +365,9 @@ local function build(): ((view: any) -> ())
 	local gear = text(left, { Position = UDim2.fromOffset(10, 80), Size = UDim2.fromOffset(240, 14), TextSize = 11, TextColor3 = C.muted })
 	gear.TextStrokeTransparency = 0.6
 
-	-- buttons, top right, side by side (the shop's coin card is hidden during a match)
-	local right = corner({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(190, BUTTON_H + 30) })
+	-- buttons, top right, side by side above the stamina card (the shop's coin card is hidden during a match)
 	local toast = text(right, {
-		Position = UDim2.fromOffset(0, BUTTON_H + 4), Size = UDim2.new(1, 0, 0, 26), TextSize = 12, TextColor3 = C.muted,
+		Position = UDim2.fromOffset(0, BUTTON_H + 42), Size = UDim2.new(1, 0, 0, 26), TextSize = 12, TextColor3 = C.muted,
 		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.None,
 	})
 	toast.TextStrokeTransparency = 0.5
@@ -452,7 +529,7 @@ end
 local practiceMode = false
 
 local function buildPractice(): ((view: any) -> ())
-	local root, corner, fit = scaffold()
+	local root, corner, fit, right = scaffold()
 	local left = corner({ Size = UDim2.fromOffset(340, 10) })
 	local panel = card(left, { Position = UDim2.fromOffset(8, 6), Size = UDim2.fromOffset(324, 0), AutomaticSize = Enum.AutomaticSize.Y })
 	make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, panel)
@@ -471,9 +548,8 @@ local function buildPractice(): ((view: any) -> ())
 	local progress = line({ Font = Enum.Font.GothamBold, TextSize = 14 })
 	local feedback = line({ Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = C.accent })
 
-	local right = corner({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(190, BUTTON_H + 30) })
 	local toast = text(right, {
-		Position = UDim2.fromOffset(0, BUTTON_H + 4), Size = UDim2.new(1, 0, 0, 26), TextSize = 12, TextColor3 = C.muted,
+		Position = UDim2.fromOffset(0, BUTTON_H + 42), Size = UDim2.new(1, 0, 0, 26), TextSize = 12, TextColor3 = C.muted,
 		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.None,
 	})
 	local function say(msg: string)

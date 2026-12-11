@@ -62,9 +62,10 @@ This builds on the new hitting controls (`docs/controls-redesign.md`); start onl
 ## 5. Stamina and fatigue on screen (the sim does not change)
 
 - A stamina bar for the local player in every court session (match, practice, academy, outdoor): green, yellow below
-  half, red below `Tuning.LOW_STAMINA`, flashing at zero; a thin fatigue line under it labelled "ล้า". It never
-  overlaps the power bar or the timing marker and fits the smallest phone. Recovery between points shows as it
-  happens.
+  half, red below `Tuning.LOW_STAMINA`, flashing at zero; a thin fatigue line under it labelled "ล้า". Below
+  `Tuning.LOW_STAMINA` the bar also says "แรงต่ำ" in its empty part, so low stamina does not rely on colour alone
+  (designer, 2026-12-12). It never overlaps the power bar or the timing marker and fits the smallest phone. Recovery
+  between points shows as it happens.
 - Tired look, seen by everyone: a player below `Tuning.LOW_STAMINA` shows sweat drops (client side, from the
   snapshot, no uploaded textures). The local player hears a short heavy breath when dropping below that line if a
   fitting built-in sound exists; otherwise no sound.

@@ -17,6 +17,7 @@ local sessions: { [Player]: any } = {}
 local fallback: { [Player]: any } = {}
 local loading: { [Player]: boolean } = {}
 local loadedListeners: { (Player, any) -> () } = {}
+local changedListeners: { (Player, any) -> () } = {}
 local warnedNoSave = false
 
 local function warnNoSaveOnce()
@@ -45,6 +46,11 @@ function PlayerData.onLoaded(callback: (Player, any) -> ())
 	end
 end
 
+-- Registers a callback fired whenever PlayerData.set updates a player's profile.
+function PlayerData.onChanged(callback: (Player, any) -> ())
+	table.insert(changedListeners, callback)
+end
+
 -- Returns the player's live profile table, or nil before loading completes / after they leave.
 function PlayerData.get(player: Player): any?
 	local session = sessions[player]
@@ -66,6 +72,11 @@ function PlayerData.set(player: Player, profile: any)
 		session.Data = profile
 	elseif fallback[player] ~= nil then
 		fallback[player] = profile
+	else
+		return
+	end
+	for _, cb in changedListeners do
+		task.spawn(cb, player, profile)
 	end
 end
 
@@ -118,6 +129,8 @@ local function loadPlayer(player: Player)
 	if not Economy.validProfile(profile.Data) then
 		warn(`PlayerData: invalid profile data for {userId}, resetting to default`)
 		profile.Data = Economy.newProfile()
+	else
+		profile.Data = Economy.cleanLoaded(profile.Data)
 	end
 
 	profile.OnSessionEnd:Connect(function()

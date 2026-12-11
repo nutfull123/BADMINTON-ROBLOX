@@ -158,7 +158,10 @@ function PracticeSession.start(player: Player, profile: any, court: any): Sessio
 			score = { near = 0, far = 0 },
 			games = { near = 0, far = 0 },
 			server = "near",
-			phase = if stage == "serve" then "serve" else "rally", -- the client's controls serve while the phase is "serve"
+			phase = if stage == "serve"
+				then "serve"
+				elseif stage == "reset" or stage == "complete" then "point"
+				else "rally", -- the client serves on "serve" and clears its armed preview on "point" (between feeds)
 			spares = 0,
 			shuttle = 100,
 			mode = "practice",

@@ -185,3 +185,29 @@ drawn shuttle is 0.14 s away), and the hit sounds played 0.1 s before the drawn 
 - Studio play-test: releasing on the green ring gives perfect and the timing marker agrees; the hit sound plays as
   the racket meets the drawn shuttle; holding Soft, or Attack on a low shuttle, no longer slows the player; drops
   land short; smash, clear and serves charge as before.
+
+### 16.4 Fixes after the second play-test (lead-approved 2026-12-12)
+
+Why: in Studio on agent/agy-gear d6adcf0 (practice drive drill, the server's grade logged next to the client's
+ring), the ring turned green only 0.05-0.10 s before the server's contact and stayed green past it, so a release on
+green reached the server after the 0.04 s edge and was graded normal (a tap there was a mishit); on 5 of 8 feeds it
+also flashed green 0.3-0.4 s before contact. Causes: the ring mixed the drawn shuttle position with the newest
+snapshot's velocity (a falling feed then "hit the net" in the prediction), and it measured from the drawn local
+player, 0.1 s behind while the player walks in. Releasing on green almost never gave perfect.
+
+- The ring's timing comes from the newest server state, not the drawn pose: `Interp.sample(buffer, serverNow,
+  arrivalNow, 0)` is the newest snapshot advanced to now with the same capped extrapolation (poses now carry the
+  shuttle velocity and drag that match their position, and the server time they stand for), and
+  `ShotControl.drawnTimeToContact` is the server's intercept time from that state plus D. The drawn shuttle follows
+  the same path D behind, so this is still the drawn time to contact of 16.1 and the window does not change. The
+  ring is still drawn on the drawn shuttle.
+- Green means "release now and it is perfect": inside the window and the held shot has charged at least
+  `PERFECT_MIN_HOLD` (0.25 s). A tap, a shot already released (locked) or no button held shows no green
+  (`ShotControl.perfectCue`). The timing marker's pip uses the same cue (green and wider).
+- Smash ring: perfect is green and thicker (outer stroke 6, inner 3.5 instead of 3.5 and 2), so it does not rely on
+  red to green alone (green is about 2.3:1 against the court).
+- Drill texts for the drive, drop and smash say to hold the button before releasing on green.
+- Acceptance: Lune tests for the pose velocity, time and delay; the cue's window and hold rule; the time to contact
+  within 5 ms of the server's for a standing player and 10 ms for one walking in at 3 m/s, and green only while a
+  release would reach the server 0.04-0.20 s before contact on the coach's drive feed. Studio: releasing on green
+  after holding at least 0.25 s gives perfect; taps give normal.

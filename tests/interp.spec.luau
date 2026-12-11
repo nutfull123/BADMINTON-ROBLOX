@@ -150,6 +150,44 @@ T.describe("Interp extrapolation", function()
 		T.near(pose300.players[1].z, 3.2, 1e-6)
 	end)
 
+	T.it("carries the shuttle velocity, drag and server time that match the drawn position (controls 16.4)", function()
+		local buf = Interp.newBuffer()
+		Interp.push(buf, makeSnap(1, 1.0, 0, 2, -2, 0, 3, { vx = 1, vy = 2, vz = 10, drag = 1.2 }), 1.0)
+		Interp.push(buf, makeSnap(2, 1.2, 2, 4, 2, 0, 3, { vx = 3, vy = -2, vz = 6, drag = 1.2 }), 1.2)
+
+		-- between snapshots: renderT = 1.1, velocity interpolated like the position
+		local mid = Interp.sample(buf, 1.2, 1.2) :: Interp.Pose
+		T.near(mid.t, 1.1, 1e-9)
+		T.near(mid.svx, 2, 1e-9)
+		T.near(mid.svy, 0, 1e-9)
+		T.near(mid.svz, 8, 1e-9)
+		T.near(mid.sdrag, 1.2, 1e-9)
+
+		-- past the newest snapshot: velocity of the physics step, time of the covered extrapolation
+		local ahead = Interp.sample(buf, 1.35, 1.2) :: Interp.Pose -- renderT = 1.25, 0.05 s past the newest
+		local stepped = Physics.stepShuttle({ pos = { x = 2, y = 4, z = 2 }, vel = { x = 3, y = -2, z = 6 }, drag = 1.2 }, 0.05).state
+		T.near(ahead.t, 1.25, 1e-9)
+		T.near(ahead.svx, stepped.vel.x, 1e-9)
+		T.near(ahead.svy, stepped.vel.y, 1e-9)
+		T.near(ahead.svz, stepped.vel.z, 1e-9)
+		T.near(ahead.sz, stepped.pos.z, 1e-9)
+
+		-- capped extrapolation: the pose stands for the newest snapshot plus MAX_SHUTTLE_EXTRAP, not the render time
+		local far = Interp.sample(buf, 1.6, 1.2) :: Interp.Pose
+		T.near(far.t, 1.2 + Interp.MAX_SHUTTLE_EXTRAP, 1e-9)
+	end)
+
+	T.it("samples with an explicit delay; delay 0 is the newest state advanced to now", function()
+		local buf = Interp.newBuffer()
+		Interp.push(buf, makeSnap(1, 1.0, 0, 3, -2, 0, 3, { vx = 0, vy = 0, vz = 10 }), 1.0)
+		Interp.push(buf, makeSnap(2, 1.1, 0, 3, -1, 0, 3, { vx = 0, vy = 0, vz = 10 }), 1.1)
+		local now = Interp.sample(buf, 1.13, 1.13, 0) :: Interp.Pose
+		T.near(now.t, 1.13, 1e-9)
+		T.truthy(now.sz > -1, "extrapolated forward from the newest snapshot")
+		local drawn = Interp.sample(buf, 1.13, 1.13) :: Interp.Pose
+		T.near(drawn.t, 1.13 - Interp.RENDER_DELAY, 1e-9)
+	end)
+
 	T.it("yawFor matches CourtView for near (z >= 0) and far (z < 0)", function()
 		T.near(Interp.yawFor(3.5, 0.4), -0.4, 1e-9)
 		T.near(Interp.yawFor(-3.5, 0.4), math.pi + 0.4, 1e-9)

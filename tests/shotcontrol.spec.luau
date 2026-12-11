@@ -445,4 +445,213 @@ T.describe("ShotControl.buildHumanStepIntent", function()
 		T.eq(through.swung, true)
 		T.eq(through.intent.grade, "normal")
 	end)
+
+	T.it("only charges power shots (smash, clear, serves); drive, drop and net have no charging and chargeTime 0", function()
+		T.eq(ShotControl.isPowerShot("smash"), true)
+		T.eq(ShotControl.isPowerShot("clear"), true)
+		T.eq(ShotControl.isPowerShot("serveShort"), true)
+		T.eq(ShotControl.isPowerShot("serveLong"), true)
+		T.eq(ShotControl.isPowerShot("basic"), false)
+		T.eq(ShotControl.isPowerShot("drop"), false)
+		T.eq(ShotControl.isPowerShot("net"), false)
+
+		-- Drive (Attack on low shuttle): no charging while held, chargeTime 0 on swing
+		local driveArmed = ShotControl.newArmed()
+		ShotControl.press(driveArmed, "attack", 1.0)
+		local driveHold = ShotControl.buildHumanStepIntent(stepArgs(driveArmed, { pos = { x = 0.2, y = 1.2, z = 0.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.4))
+		T.eq(driveHold.swung, false)
+		T.eq(driveHold.intent.charging, nil)
+		T.eq(driveHold.intent.chargeTime, 0)
+		ShotControl.release(driveArmed, 1.45)
+		local driveSwing = ShotControl.buildHumanStepIntent(stepArgs(driveArmed, { pos = { x = 0.2, y = 1.2, z = 1.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.50))
+		T.eq(driveSwing.swung, true)
+		T.eq(driveSwing.intent.basicSwing, "forehand")
+		T.eq(driveSwing.intent.chargeTime, 0)
+		T.eq(driveSwing.intent.grade, "perfect") -- hold time still counted for perfect!
+
+		-- Drop (Soft on mid-court shuttle): no charging while held, chargeTime 0 on swing
+		local dropArmed = ShotControl.newArmed()
+		ShotControl.press(dropArmed, "soft", 1.0)
+		local dropHold = ShotControl.buildHumanStepIntent(stepArgs(dropArmed, { pos = { x = 0, y = 2.0, z = 0.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.4))
+		T.eq(dropHold.swung, false)
+		T.eq(dropHold.intent.charging, nil)
+		T.eq(dropHold.intent.chargeTime, 0)
+		ShotControl.release(dropArmed, 1.45)
+		local dropSwing = ShotControl.buildHumanStepIntent(stepArgs(dropArmed, { pos = { x = 0, y = 2.0, z = 1.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.50))
+		T.eq(dropSwing.swung, true)
+		T.eq(dropSwing.intent.release, "drop")
+		T.eq(dropSwing.intent.chargeTime, 0)
+		T.eq(dropSwing.intent.grade, "perfect")
+
+		-- Net (Soft in front court below tape): no charging while held, chargeTime 0 on swing
+		local frontArgs = stepArgs(ShotControl.newArmed(), { pos = { x = 0, y = 1.2, z = 0.2 }, vel = { x = 0, y = 0, z = 10 } }, 1.4)
+		frontArgs.player = playerAt("near", 0, 1.7) -- planeZ = 1.2 <= 1.98
+		ShotControl.press(frontArgs.armed, "soft", 1.0)
+		local netHold = ShotControl.buildHumanStepIntent(frontArgs)
+		T.eq(netHold.swung, false)
+		T.eq(netHold.intent.charging, nil)
+		T.eq(netHold.intent.chargeTime, 0)
+		ShotControl.release(frontArgs.armed, 1.45)
+		frontArgs.shuttle = { pos = { x = 0, y = 1.2, z = 0.7 }, vel = { x = 0, y = 0, z = 10 } }
+		frontArgs.now = 1.50
+		local netSwing = ShotControl.buildHumanStepIntent(frontArgs)
+		T.eq(netSwing.swung, true)
+		T.eq(netSwing.intent.release, "net")
+		T.eq(netSwing.intent.chargeTime, 0)
+
+		-- Clear (Lift): still charges and swings with chargeTime > 0
+		local liftArmed = ShotControl.newArmed()
+		ShotControl.press(liftArmed, "lift", 1.0)
+		local liftHold = ShotControl.buildHumanStepIntent(stepArgs(liftArmed, { pos = { x = 0, y = 1.5, z = 0.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.4))
+		T.eq(liftHold.intent.charging, "clear")
+		T.near(liftHold.intent.chargeTime, 0.4, 1e-9)
+		ShotControl.release(liftArmed, 1.45)
+		local liftSwing = ShotControl.buildHumanStepIntent(stepArgs(liftArmed, { pos = { x = 0, y = 1.5, z = 1.5 }, vel = { x = 0, y = 0, z = 10 } }, 1.50))
+		T.eq(liftSwing.swung, true)
+		T.eq(liftSwing.intent.release, "clear")
+		T.near(liftSwing.intent.chargeTime, 0.45, 1e-9)
+	end)
+end)
+
+T.describe("ShotControl.perfectSeenWindow", function()
+	T.it("maps server perfect window to drawn shuttle time at rtt 0, 0.2 s, and past the 0.12 s credit cap", function()
+		local lo0, hi0 = ShotControl.perfectSeenWindow(0, 0)
+		T.near(lo0, 0.14, 1e-9)
+		T.near(hi0, 0.30, 1e-9)
+
+		local lo2, hi2 = ShotControl.perfectSeenWindow(0, 0.2)
+		T.near(lo2, 0.20, 1e-9)
+		T.near(hi2, 0.30, 1e-9)
+
+		-- Past the 0.12 s credit cap (rtt = 0.4 -> u = 0.20, c = 0.12): [0.10+0.20+0, 0.20+0.10+0.20-0.12] = [0.30, 0.38]
+		local lo4, hi4 = ShotControl.perfectSeenWindow(0, 0.4)
+		T.near(lo4, 0.30, 1e-9)
+		T.near(hi4, 0.38, 1e-9)
+
+		-- With sweetSpot = 0.25 (lo=0.02, hi=0.22): at rtt 0 -> [0.12, 0.32]; at rtt 0.2 -> [0.20, 0.32]
+		local los0, his0 = ShotControl.perfectSeenWindow(0.25, 0)
+		T.near(los0, 0.12, 1e-9)
+		T.near(his0, 0.32, 1e-9)
+		local los2, his2 = ShotControl.perfectSeenWindow(0.25, 0.2)
+		T.near(los2, 0.20, 1e-9)
+		T.near(his2, 0.32, 1e-9)
+	end)
+end)
+
+T.describe("ShotControl.perfectCue (16.4)", function()
+	T.it("is green only inside the seen window and after the 0.25 s minimum hold", function()
+		-- rtt 0: window 0.14-0.30 s of drawn time to contact
+		T.eq(ShotControl.perfectCue(0.2, 0, 0, 0.4), true)
+		T.eq(ShotControl.perfectCue(0.2, 0, 0, ShotControl.PERFECT_MIN_HOLD), true)
+		T.eq(ShotControl.perfectCue(0.2, 0, 0, 0.2), false) -- a release now locks 0.2 s: normal
+		T.eq(ShotControl.perfectCue(0.2, 0, 0, nil), false) -- nothing held, or already released
+		T.eq(ShotControl.perfectCue(0.13, 0, 0, 0.4), false)
+		T.eq(ShotControl.perfectCue(0.31, 0, 0, 0.4), false)
+		T.eq(ShotControl.perfectCue(nil, 0, 0, 0.4), false)
+		T.eq(ShotControl.perfectCue(0 / 0, 0, 0, 0.4), false)
+		-- ping moves the window like perfectSeenWindow (rtt 0.2: 0.20-0.30)
+		T.eq(ShotControl.perfectCue(0.18, 0, 0.2, 0.4), false)
+		T.eq(ShotControl.perfectCue(0.25, 0, 0.2, 0.4), true)
+	end)
+end)
+
+T.describe("ShotControl.drawnTimeToContact (16.4)", function()
+	local Assist = require("../src/shared/Assist")
+	local Drills = require("../src/shared/Drills")
+	local Interp = require("../src/shared/Interp")
+	local Snapshot = require("../src/shared/Snapshot")
+
+	-- A feed flies to a near player while the server publishes 30 Hz snapshots that reach the client 30 ms later.
+	-- At every client frame from the first feed snapshot on, the time to contact from the newest state must equal
+	-- the server's own intercept time plus RENDER_DELAY (the drawn shuttle is that far behind), and the cue (a long
+	-- hold, rtt 0) may be green only while a release would reach the server inside the perfect window (0.04-0.20 s).
+	local function run(walk: number, feed: Types.ShuttleState): (number, number, number)
+		local STEP = 1 / 120
+		local player = playerAt("near", 0.4, 3.2)
+		local shuttle = feed
+		local buf = Interp.newBuffer()
+		local pending: { { at: number, snap: Snapshot.Snap } } = {}
+		local seq, nextSend, serverT, worst, checked = 0, 0, 0, 0, 0
+		local greenLo, greenHi = math.huge, -math.huge
+		local function snapNow(): Snapshot.Snap
+			seq += 1
+			return {
+				court = 1, seq = seq, t = serverT, shuttleVisible = true,
+				sx = shuttle.pos.x, sy = shuttle.pos.y, sz = shuttle.pos.z,
+				vx = shuttle.vel.x, vy = shuttle.vel.y, vz = shuttle.vel.z, drag = shuttle.drag or 1,
+				players = { { userId = 7, x = player.pos.x, y = 0, z = player.pos.z, facing = 0, rx = player.pos.x, ry = 1.2, rz = player.pos.z - 0.5 } },
+			}
+		end
+		-- before the feed the shuttle rested at the far baseline (an old position still in the buffer)
+		local rest = snapNow()
+		rest.t, rest.sx, rest.sy, rest.sz, rest.vx, rest.vy, rest.vz = -0.2, 0, 0.1, -5.5, 0, 0, 0
+		Interp.push(buf, rest, -0.17)
+		while serverT < 2 do
+			if serverT >= nextSend - 1e-9 then
+				table.insert(pending, { at = serverT + 0.03, snap = snapNow() })
+				nextSend += 1 / 30
+			end
+			for i = #pending, 1, -1 do
+				if pending[i].at <= serverT + 1e-9 then
+					Interp.push(buf, pending[i].snap, pending[i].at)
+					table.remove(pending, i)
+				end
+			end
+			local truth = Assist.intercept(player, shuttle)
+			if truth == nil or truth.time <= 0 then
+				break
+			end
+			if serverT >= 0.03 then -- the first feed snapshot has arrived
+				local pose = Interp.sample(buf, serverT, serverT, 0) :: Interp.Pose
+				local me: any = nil
+				for _, p in pose.players do
+					if p.userId == 7 then
+						me = playerAt("near", p.x, p.z)
+					end
+				end
+				local st: Types.ShuttleState = { pos = { x = pose.sx, y = pose.sy, z = pose.sz }, vel = { x = pose.svx, y = pose.svy, z = pose.svz }, drag = pose.sdrag }
+				local ttc = ShotControl.drawnTimeToContact(me, st, pose.t, serverT)
+				T.truthy(ttc ~= nil, "an intercept while the feed is incoming")
+				worst = math.max(worst, math.abs((ttc :: number) - (truth.time + Interp.RENDER_DELAY)))
+				checked += 1
+				if ShotControl.perfectCue(ttc, 0, 0, 1) then
+					greenLo, greenHi = math.min(greenLo, truth.time), math.max(greenHi, truth.time)
+				end
+			end
+			shuttle = Physics.stepShuttle(shuttle, STEP).state
+			player.pos.z -= walk * STEP -- walking in to meet the feed
+			serverT += STEP
+		end
+		T.truthy(checked > 20, "checked the whole flight")
+		return worst, greenLo, greenHi
+	end
+
+	local drive: Types.ShuttleState = { pos = { x = 0, y = 2.0, z = -2.0 }, vel = { x = 0.3, y = 1.5, z = 9.0 }, drag = 1 }
+
+	T.it("matches the server's time to contact plus RENDER_DELAY for a standing player", function()
+		local worst = run(0, drive)
+		T.truthy(worst < 0.005, `standing: off by {worst}`)
+	end)
+
+	T.it("stays within 10 ms while the player walks in at 3 m/s (the drawn player was 0.1 s late)", function()
+		local worst = run(3, drive)
+		T.truthy(worst < 0.01, `walking: off by {worst}`)
+	end)
+
+	T.it("turns green only where a release is perfect, for the coach's drive-drill feed", function()
+		Shots.setRandom(function()
+			return 0.5
+		end)
+		local tut = Drills.createTutorial()
+		tut.skip()
+		local d = tut.current()
+		T.eq(d.id, "basic")
+		local feed = d.feed({ player = playerAt("near", 0, 3.5) }) :: Types.ShuttleState
+		for _, walk in { 0, 2 } do
+			local worst, lo, hi = run(walk, feed)
+			T.truthy(worst < 0.01, `drill feed walk {walk}: off by {worst}`)
+			T.truthy(lo <= hi, `drill feed walk {walk}: the cue turned green`)
+			T.truthy(lo >= ShotControl.PERFECT_MIN - 0.01 and hi <= ShotControl.PERFECT_MAX + 0.01, `green at server time {lo}-{hi}`)
+		end
+	end)
 end)

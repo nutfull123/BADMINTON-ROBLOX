@@ -24,6 +24,7 @@ local ControlState = {
 
 	-- armed shot display (MatchInput -> MatchHud)
 	armedButton = nil :: string?,
+	armedSince = nil :: number?, -- os.clock() the held shot's charge started; nil when none is held or it was released
 	resolvedShot = nil :: string?,
 	resolvedLabel = nil :: string?,
 	charge = 0,
@@ -81,6 +82,7 @@ function ControlState.resetMatch()
 	ControlState.wasSmash = nil
 	ControlState.localSwingSeq = 0
 	ControlState.armedButton = nil
+	ControlState.armedSince = nil
 	ControlState.resolvedShot = nil
 	ControlState.resolvedLabel = nil
 	ControlState.charge = 0

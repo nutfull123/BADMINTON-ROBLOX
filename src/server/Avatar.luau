@@ -5,13 +5,33 @@
 -- Avatar.take(player, onGone) -> avatar (nil without a living character); onGone(reason) fires once when the player
 -- dies ("died"), resets ("reset") or leaves the game ("playerLeft"). avatar.release(reason, exit) puts everything back.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local EquipmentTuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
+local Looks = require(Shared:WaitForChild("Looks")) :: any
 local CourtView = require(script.Parent:WaitForChild("CourtView")) :: any
+local HeldRacket = require(script.Parent:WaitForChild("HeldRacket")) :: any
+local PlayerData = require(script.Parent:WaitForChild("PlayerData")) :: any
 local RacketModel = require(script.Parent:WaitForChild("RacketModel")) :: any
 
 local SCALE = CourtView.SCALE
 local WALK_ANIMATION = "rbxassetid://507777826" -- the default R15 walk
 local WALK_SPEED_STUDS = 16 -- the default Humanoid walk speed the animation was made for
+
+local SHIRT_PARTS: { [string]: true } = { UpperTorso = true, LeftUpperArm = true, RightUpperArm = true }
+local SHORTS_PARTS: { [string]: true } = { LowerTorso = true, LeftUpperLeg = true, RightUpperLeg = true }
+local SOCKS_PARTS: { [string]: true } = { LeftLowerLeg = true, RightLowerLeg = true }
+local SHOE_PARTS: { [string]: true } = { LeftFoot = true, RightFoot = true }
+
+local function toColor3(c: { r: number, g: number, b: number }): Color3
+	return Color3.fromRGB(c.r, c.g, c.b)
+end
+
+local function isLayeredClothing(inst: Instance): boolean
+	return inst:IsA("Accessory") and inst:FindFirstChildWhichIsA("WrapLayer", true) ~= nil
+end
 
 local Avatar = {}
 
@@ -36,6 +56,84 @@ function Avatar.take(player: Player, onGone: (reason: string) -> ()): Avatar?
 	local racketModel: Model? = nil
 	local racketId = ""
 	local released = false
+
+	-- Suppress the town held racket so there are never two rackets on court (Gear spec §4).
+	HeldRacket.suppress(player, true)
+
+	-- Paint match kit, socks and shoe colours on R15 body parts and stash the player's clothing (Gear spec §3).
+	local stash = Instance.new("Folder")
+	stash.Name = `AvatarLookStash_{player.UserId}`
+	stash.Parent = ServerStorage
+	local stashed: { { inst: Instance, parent: Instance } } = {}
+	local savedParts: { { part: BasePart, color: Color3, textureId: string? } } = {}
+	do
+		local profile = PlayerData.get(player)
+		local kitId = if profile ~= nil and type(profile.equippedKit) == "string" and Looks.KITS[profile.equippedKit] ~= nil
+			then profile.equippedKit
+			else Looks.KIT_STARTER
+		local socksId = if profile ~= nil and type(profile.equippedSocks) == "string" and Looks.SOCKS[profile.equippedSocks] ~= nil
+			then profile.equippedSocks
+			else Looks.SOCKS_STARTER
+		local shoeId = if profile ~= nil and type(profile.equippedShoe) == "string"
+			then profile.equippedShoe
+			else EquipmentTuning.SHOE_STARTER
+		local kit = Looks.KITS[kitId] or Looks.KITS[Looks.KIT_STARTER]
+		local socks = Looks.SOCKS[socksId] or Looks.SOCKS[Looks.SOCKS_STARTER]
+		local shirtCol = toColor3(kit.shirt)
+		local shortsCol = toColor3(kit.shorts)
+		local socksCol = toColor3(socks.color)
+		local shoeCol = toColor3(Looks.shoeColor(shoeId))
+
+		-- Pass 1: snapshot every BasePart's original colour and textureId before touching BodyColors.
+		for _, child in character:GetChildren() do
+			if child:IsA("BasePart") then
+				local tex: string? = if child:IsA("MeshPart") then child.TextureID else nil
+				table.insert(savedParts, { part = child, color = child.Color, textureId = tex })
+			end
+		end
+
+		-- Pass 2: stash clothing, layered clothing, BodyColors (which would otherwise overwrite split R15 colours), and CharacterMesh.
+		for _, child in character:GetChildren() do
+			if
+				child:IsA("BodyColors")
+				or child:IsA("CharacterMesh")
+				or child:IsA("Shirt")
+				or child:IsA("Pants")
+				or child:IsA("ShirtGraphic")
+				or isLayeredClothing(child)
+			then
+				local inst: Instance = child
+				table.insert(stashed, { inst = inst, parent = character :: Instance })
+				inst.Parent = stash
+			end
+		end
+
+		-- Pass 3: paint R15 kit/socks/shoes and stash textures on painted parts; re-apply original skin colours on unpainted parts.
+		for _, entry in savedParts do
+			local p = entry.part
+			local col: Color3? = if SHIRT_PARTS[p.Name]
+				then shirtCol
+				elseif SHORTS_PARTS[p.Name] then shortsCol
+				elseif SOCKS_PARTS[p.Name] then socksCol
+				elseif SHOE_PARTS[p.Name] then shoeCol
+				else nil
+			if col ~= nil then
+				p.Color = col
+				if p:IsA("MeshPart") and p.TextureID ~= "" then
+					p.TextureID = ""
+				end
+				for _, sub in p:GetChildren() do
+					if sub:IsA("SurfaceAppearance") or sub:IsA("Texture") or sub:IsA("Decal") then
+						local subInst: Instance = sub
+						table.insert(stashed, { inst = subInst, parent = p :: Instance })
+						subInst.Parent = stash
+					end
+				end
+			else
+				p.Color = entry.color
+			end
+		end
+	end
 	local walkTrack: AnimationTrack? = nil
 	local walkAnim = Instance.new("Animation")
 	walkAnim.AnimationId = WALK_ANIMATION
@@ -93,6 +191,7 @@ function Avatar.take(player: Player, onGone: (reason: string) -> ()): Avatar?
 					w.Parent = d
 				end
 				d.Anchored, d.Massless, d.CanCollide = false, true, false
+				d.CanTouch, d.CanQuery = false, false
 			end
 		end
 		local toHand = Instance.new("WeldConstraint")
@@ -137,6 +236,21 @@ function Avatar.take(player: Player, onGone: (reason: string) -> ()): Avatar?
 		if racketModel then
 			racketModel:Destroy()
 		end
+		-- Restore clothing, BodyColors, SurfaceAppearances first, then R15 body part colours & textures.
+		for _, entry in stashed do
+			if entry.inst.Parent == stash and entry.parent.Parent ~= nil then
+				entry.inst.Parent = entry.parent
+			end
+		end
+		for _, entry in savedParts do
+			if entry.part.Parent ~= nil then
+				entry.part.Color = entry.color
+				if entry.textureId ~= nil and entry.part:IsA("MeshPart") then
+					entry.part.TextureID = entry.textureId
+				end
+			end
+		end
+		stash:Destroy()
 		if hrp.Parent then
 			hrp.Anchored = false
 		end
@@ -146,6 +260,7 @@ function Avatar.take(player: Player, onGone: (reason: string) -> ()): Avatar?
 		if exit and hrp.Parent and humanoid.Health > 0 and reason ~= "playerLeft" then
 			character:PivotTo(exit)
 		end
+		HeldRacket.suppress(player, false)
 	end
 
 	table.insert(connections, humanoid.Died:Connect(function()

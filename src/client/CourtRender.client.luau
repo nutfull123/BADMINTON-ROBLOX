@@ -8,11 +8,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Assist = require(Shared:WaitForChild("Assist")) :: any
 local Interp = require(Shared:WaitForChild("Interp")) :: any
 local ShotControl = require(Shared:WaitForChild("ShotControl")) :: any
 local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
 local SoundAssets = require(Shared:WaitForChild("SoundAssets")) :: any
+local Tuning = require(Shared:WaitForChild("Tuning")) :: any
 local Venue = require(Shared:WaitForChild("Venue")) :: any
 local ControlState = require(script.Parent:WaitForChild("ControlState")) :: any
 
@@ -230,11 +230,77 @@ end
 
 local SHUTTLE_COLOR_SMASH = Color3.fromRGB(255, 68, 68)
 local SHUTTLE_COLOR_DRIVE = Color3.fromRGB(245, 248, 255)
+local SHUTTLE_COLOR_PERFECT = Color3.fromRGB(34, 197, 94)
 local ringGui: BillboardGui? = nil
 local ringOuterStroke: UIStroke? = nil
 local ringInner: Frame? = nil
+local ringInnerStroke: UIStroke? = nil
 local ringTicks: { Frame } = {}
 local ringTargetPart: BasePart? = nil
+
+local function localPing(): number
+	if localPlayer == nil then
+		return 0
+	end
+	local ok, v = pcall(localPlayer.GetNetworkPing, localPlayer)
+	return if ok and type(v) == "number" and v == v and v >= 0 then v else 0
+end
+
+-- Sweat drop ParticleEmitter for any player below Tuning.LOW_STAMINA (Gear spec §5; built-in texture only).
+type SweatEntry = { att: Attachment, emitter: ParticleEmitter, seen: number }
+local sweatEmitters: { [BasePart]: SweatEntry } = {}
+local SWEAT_TEXTURE = "rbxasset://textures/particles/common_alpha.dds"
+
+local function updateSweat(target: Instance?, stamina: number, hideLocal: boolean)
+	if target == nil then
+		return
+	end
+	local host: Instance? = if target:IsA("Model") then (target:FindFirstChild("Head") or target.PrimaryPart) else target
+	if host == nil or not host:IsA("BasePart") then
+		return
+	end
+	local entry = sweatEmitters[host]
+	local active = stamina < Tuning.LOW_STAMINA and not hideLocal
+	if not active then
+		if entry ~= nil then
+			entry.emitter.Enabled = false
+			entry.seen = os.clock()
+		end
+		return
+	end
+	if entry == nil then
+		local att = Instance.new("Attachment")
+		att.Name = "SweatAttachment"
+		att.Position = Vector3.new(0, 0.55, 0)
+		att.Parent = host
+
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Name = "SweatDrops"
+		emitter.Texture = SWEAT_TEXTURE
+		emitter.Color = ColorSequence.new(Color3.fromRGB(165, 224, 255))
+		emitter.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.13),
+			NumberSequenceKeypoint.new(1, 0.04),
+		})
+		emitter.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		emitter.Lifetime = NumberRange.new(0.32, 0.50)
+		emitter.Rate = 9
+		emitter.Speed = NumberRange.new(2.0, 3.4)
+		emitter.SpreadAngle = Vector2.new(60, 60)
+		emitter.EmissionDirection = Enum.NormalId.Top
+		emitter.Acceleration = Vector3.new(0, -22, 0)
+		emitter.Parent = att
+
+		entry = { att = att, emitter = emitter, seen = os.clock() }
+		sweatEmitters[host] = entry
+	end
+	local e = entry :: SweatEntry
+	e.emitter.Enabled = true
+	e.seen = os.clock()
+end
 
 local function ensureRing(part: BasePart)
 	if ringGui == nil then
@@ -296,7 +362,7 @@ local function ensureRing(part: BasePart)
 			table.insert(ringTicks, tick)
 		end
 
-		ringGui, ringOuterStroke, ringInner = bg, s1, inner
+		ringGui, ringOuterStroke, ringInner, ringInnerStroke = bg, s1, inner, s2
 	end
 	if ringTargetPart ~= part and ringGui ~= nil then
 		ringTargetPart = part
@@ -305,7 +371,7 @@ local function ensureRing(part: BasePart)
 	end
 end
 
-local function updateShuttleRing(smash: boolean?)
+local function updateShuttleRing(smash: boolean?, inPerfect: boolean?)
 	local bg = ringGui
 	if bg == nil or ringOuterStroke == nil or ringInner == nil then
 		return
@@ -315,18 +381,26 @@ local function updateShuttleRing(smash: boolean?)
 		return
 	end
 	bg.Enabled = true
+	local perfect = inPerfect == true
 	if smash then
+		-- perfect: green and a thicker stroke, so the cue does not rely on the red/green colours alone (16.4)
+		local col = if perfect then SHUTTLE_COLOR_PERFECT else SHUTTLE_COLOR_SMASH
 		bg.Size = UDim2.fromScale(2.3, 2.3)
-		ringOuterStroke.Color = SHUTTLE_COLOR_SMASH
-		ringOuterStroke.Thickness = 3.5
+		ringOuterStroke.Color = col
+		ringOuterStroke.Thickness = if perfect then 6 else 3.5
 		ringInner.Visible = true
+		if ringInnerStroke ~= nil then
+			ringInnerStroke.Color = col
+			ringInnerStroke.Thickness = if perfect then 3.5 else 2
+		end
 		for _, t in ringTicks do
 			t.Visible = true
+			t.BackgroundColor3 = col
 		end
 	else
 		bg.Size = UDim2.fromScale(1.45, 1.45)
-		ringOuterStroke.Color = SHUTTLE_COLOR_DRIVE
-		ringOuterStroke.Thickness = 2
+		ringOuterStroke.Color = if perfect then SHUTTLE_COLOR_PERFECT else SHUTTLE_COLOR_DRIVE
+		ringOuterStroke.Thickness = if perfect then 3.5 else 2
 		ringInner.Visible = false
 		for _, t in ringTicks do
 			t.Visible = false
@@ -334,7 +408,9 @@ local function updateShuttleRing(smash: boolean?)
 	end
 end
 
-local function applyPose(court: any, pose: any, latestSnap: any)
+-- `nowPose`: the local court's newest server state advanced to `serverNow` (Interp.sample with delay 0), used for the
+-- timing cue; nil on other courts.
+local function applyPose(court: any, pose: any, nowPose: any, serverNow: number)
 	local courtId: number = pose.court
 	local isLocalCourt = ControlState.courtId == courtId
 	local localShuttlePart: BasePart? = nil
@@ -372,6 +448,9 @@ local function applyPose(court: any, pose: any, latestSnap: any)
 						if part.Parent:IsA("Model") then
 							checkSwing(courtId, idx, part.Parent, p)
 							aimAt(part.Parent, v3(court, p.rx, p.ry, p.rz))
+							updateSweat(part.Parent, p.stamina or 1, false)
+						else
+							updateSweat(part, p.stamina or 1, false)
 						end
 					elseif kind == "racket" then
 						part.CFrame = CFrame.new(v3(court, p.rx, p.ry, p.rz))
@@ -396,6 +475,7 @@ local function applyPose(court: any, pose: any, latestSnap: any)
 					* CFrame.Angles(0, yaw, 0)
 				checkSwing(courtId, idx, char, p)
 				aimAt(char, v3(court, p.rx, p.ry, p.rz))
+				updateSweat(char, p.stamina or 1, plr == localPlayer and ControlState.firstPerson)
 				if plr == localPlayer then -- the power bar's stamina cap and incoming prediction
 					ControlState.stamina, ControlState.fatigue = p.stamina or 1, p.fatigue or 0
 					ControlState.playerPos = { x = p.x, y = p.y, z = p.z }
@@ -409,43 +489,56 @@ local function applyPose(court: any, pose: any, latestSnap: any)
 		end
 	end
 
-	-- 4. Local incoming shuttle prediction & accessible attack ring (smash vs drive + 0.1 m hysteresis)
+	-- 4. Local incoming shuttle prediction & accessible attack ring (smash vs drive + 0.1 m hysteresis). The ring sits on
+	-- the drawn shuttle, but its timing comes from the newest server state (`nowPose`): the drawn position with the
+	-- newest velocity, and the drawn (0.1 s old) player, turned it green too early or too late (16.4).
+	local nowMe: any = nil
+	if isLocalCourt and nowPose ~= nil and localPose ~= nil then
+		for _, p in nowPose.players do
+			if p.userId == localPose.userId then
+				nowMe = p
+			end
+		end
+	end
 	if isLocalCourt then
 		if
-			localPose ~= nil
+			nowMe ~= nil
 			and ControlState.stats ~= nil
 			and not ControlState.serving
 			and pose.shuttleVisible
-			and latestSnap ~= nil
+			and nowPose.shuttleVisible
 			and localShuttlePart ~= nil
 		then
 			local me = {
 				side = ControlState.side,
 				slot = 1,
 				stats = ControlState.stats,
-				pos = { x = localPose.x, y = localPose.y, z = localPose.z },
+				pos = { x = nowMe.x, y = nowMe.y, z = nowMe.z },
 				vel = { x = 0, y = 0, z = 0 },
-				facing = localPose.facing,
-				racketHead = { x = localPose.rx, y = localPose.ry, z = localPose.rz },
+				facing = nowMe.facing,
+				racketHead = { x = nowMe.rx, y = nowMe.ry, z = nowMe.rz },
 				action = "idle",
-				staminaNow = localPose.stamina or 1,
-				fatigue = localPose.fatigue or 0,
+				staminaNow = nowMe.stamina or 1,
+				fatigue = nowMe.fatigue or 0,
 				getUpPressesLeft = 0,
 			}
 			local shuttleState = {
-				pos = { x = pose.sx, y = pose.sy, z = pose.sz },
-				vel = { x = latestSnap.vx, y = latestSnap.vy, z = latestSnap.vz },
-				drag = latestSnap.drag,
+				pos = { x = nowPose.sx, y = nowPose.sy, z = nowPose.sz },
+				vel = { x = nowPose.svx, y = nowPose.svy, z = nowPose.svz },
+				drag = nowPose.sdrag,
 			}
-			local ic = Assist.intercept(me, shuttleState)
-			if ic ~= nil then
-				ControlState.timeToContact = ic.time
-				ControlState.interceptPos = ic.pos
-				local res = ShotControl.resolveShot("attack", me, ic.pos, false, ControlState.wasSmash)
+			local ttc, icPos = ShotControl.drawnTimeToContact(me, shuttleState, nowPose.t, serverNow)
+			if ttc ~= nil and icPos ~= nil then
+				ControlState.timeToContact = ttc
+				ControlState.interceptPos = icPos
+				local res = ShotControl.resolveShot("attack", me, icPos, false, ControlState.wasSmash)
 				ControlState.wasSmash = res.wasSmash
 				ControlState.incomingAttackSmash = res.shot == "smash"
 				ensureRing(localShuttlePart)
-				updateShuttleRing(ControlState.incomingAttackSmash)
+				local since = ControlState.armedSince
+				local hold = if since ~= nil then math.max(0, os.clock() - since) else nil
+				local inPerfect = ShotControl.perfectCue(ttc, ControlState.sweetSpot, localPing(), hold)
+				updateShuttleRing(ControlState.incomingAttackSmash, inPerfect)
 			else
 				ControlState.timeToContact = nil
 				ControlState.interceptPos = nil
@@ -516,6 +609,14 @@ RunService.Stepped:Connect(function(_t: number, dt: number)
 			end
 		end
 	end
+	for host, entry in sweatEmitters do
+		if host.Parent == nil or now - entry.seen > AIM_STALE then
+			if entry.att.Parent ~= nil then
+				entry.att:Destroy()
+			end
+			sweatEmitters[host] = nil
+		end
+	end
 end)
 
 RunService.RenderStepped:Connect(function()
@@ -526,8 +627,8 @@ RunService.RenderStepped:Connect(function()
 		if pose ~= nil then
 			local court = Venue.court(courtId)
 			if court ~= nil then
-				local latestSnap = buf.snaps[#buf.snaps]
-				applyPose(court, pose, latestSnap)
+				local nowPose = if ControlState.courtId == courtId then Interp.sample(buf, serverNow, arrivalNow, 0) else nil
+				applyPose(court, pose, nowPose, serverNow)
 			end
 		elseif ControlState.courtId == courtId then
 			ControlState.timeToContact = nil

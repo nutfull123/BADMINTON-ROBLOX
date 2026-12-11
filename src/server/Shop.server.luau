@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared:WaitForChild("Economy")) :: any
+local Looks = require(Shared:WaitForChild("Looks")) :: any
 local Tuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
 local PlayerData = require(script.Parent:WaitForChild("PlayerData")) :: any
 
@@ -99,6 +100,26 @@ shopAction.OnServerInvoke = function(player: Player, action: any, args: any)
 			return reply(false, "bad shoe", profile)
 		end
 		result = Economy.equipShoe(profile, a.shoeId)
+	elseif action == "buyKit" then
+		if not isId(Looks.KITS, a.kitId) then
+			return reply(false, "bad kit", profile)
+		end
+		result = Economy.buyKit(profile, a.kitId)
+	elseif action == "equipKit" then
+		if not isId(Looks.KITS, a.kitId) then
+			return reply(false, "bad kit", profile)
+		end
+		result = Economy.equipKit(profile, a.kitId)
+	elseif action == "buySocks" then
+		if not isId(Looks.SOCKS, a.socksId) then
+			return reply(false, "bad socks", profile)
+		end
+		result = Economy.buySocks(profile, a.socksId)
+	elseif action == "equipSocks" then
+		if not isId(Looks.SOCKS, a.socksId) then
+			return reply(false, "bad socks", profile)
+		end
+		result = Economy.equipSocks(profile, a.socksId)
 	else
 		return reply(false, "unknown action", profile)
 	end

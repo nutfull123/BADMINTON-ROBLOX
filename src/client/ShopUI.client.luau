@@ -14,6 +14,7 @@ local player = Players.LocalPlayer
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Tuning = require(Shared:WaitForChild("EquipmentTuning")) :: any
 local CareerTuning = require(Shared:WaitForChild("CareerTuning")) :: any
+local Looks = require(Shared:WaitForChild("Looks")) :: any
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local shopAction = remotes:WaitForChild("ShopAction") :: RemoteFunction
 local profileChanged = remotes:WaitForChild("ProfileChanged") :: RemoteEvent
@@ -216,6 +217,8 @@ local selSlot = "main"
 local selString = "allcourt68"
 local selTension = "medium"
 local selShoe: string = SHOE_ORDER[1]
+local selKit: string = Looks.KIT_STARTER
+local selSocks: string = Looks.SOCKS_STARTER
 local refresh: () -> () = function() end
 local buyWithRobux: (string) -> ()
 -- The Robux store as last sent by the server (StoreInfo "get"): nil until it answers.
@@ -255,6 +258,38 @@ local function equippedShoeId(): string
 		return Tuning.SHOE_STARTER
 	end
 	return profile.equippedShoe
+end
+
+local function isKitOwned(id: string): boolean
+	if id == Looks.KIT_STARTER then
+		return true
+	end
+	return profile ~= nil and type(profile.ownedKits) == "table" and profile.ownedKits[id] == true
+end
+
+local function equippedKitId(): string
+	if profile ~= nil and type(profile.equippedKit) == "string" and Looks.KITS[profile.equippedKit] ~= nil then
+		return profile.equippedKit
+	end
+	return Looks.KIT_STARTER
+end
+
+local function isSocksOwned(id: string): boolean
+	if id == Looks.SOCKS_STARTER then
+		return true
+	end
+	return profile ~= nil and type(profile.ownedSocks) == "table" and profile.ownedSocks[id] == true
+end
+
+local function equippedSocksId(): string
+	if profile ~= nil and type(profile.equippedSocks) == "string" and Looks.SOCKS[profile.equippedSocks] ~= nil then
+		return profile.equippedSocks
+	end
+	return Looks.SOCKS_STARTER
+end
+
+local function toColor3(rgb: { r: number, g: number, b: number }): Color3
+	return Color3.fromRGB(rgb.r, rgb.g, rgb.b)
 end
 
 local function slotOf(id: string): string?
@@ -300,7 +335,7 @@ local openScale = make("UIScale", { Scale = 0.92 }, panel)
 
 -- header: tabs on the left, coins and the close button on the right (wraps cleanly on narrow screens)
 local header = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, BUTTON_H) }, panel)
-local tabs = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0, 314, 0, BUTTON_H) }, header)
+local tabs = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0, 442, 0, BUTTON_H) }, header)
 local tabsLayout = make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, tabs)
 local tabButtons: { [string]: Btn } = {}
 local pages: { [string]: any } = {}
@@ -312,17 +347,23 @@ local function showTab(name: string)
 end
 tabButtons.rackets = button(tabs, "Rackets", function()
 	showTab("rackets")
-end, { Size = UDim2.new(0, 74, 1, 0), LayoutOrder = 1 })
+end, { Size = UDim2.new(0, 68, 1, 0), LayoutOrder = 1 })
 tabButtons.strings = button(tabs, "Strings", function()
 	showTab("strings")
-end, { Size = UDim2.new(0, 74, 1, 0), LayoutOrder = 2 })
+end, { Size = UDim2.new(0, 68, 1, 0), LayoutOrder = 2 })
 tabButtons.shoes = button(tabs, "Shoes", function()
 	showTab("shoes")
-end, { Size = UDim2.new(0, 74, 1, 0), LayoutOrder = 3 })
+end, { Size = UDim2.new(0, 68, 1, 0), LayoutOrder = 3 })
+tabButtons.kits = button(tabs, "Kits", function()
+	showTab("kits")
+end, { Size = UDim2.new(0, 68, 1, 0), LayoutOrder = 4 })
+tabButtons.socks = button(tabs, "Socks", function()
+	showTab("socks")
+end, { Size = UDim2.new(0, 68, 1, 0), LayoutOrder = 5 })
 local forgeBtn = button(tabs, "Forge", function()
 	setOpen(false)
 	player:SetAttribute("OpenCraftUI", os.clock())
-end, { Size = UDim2.new(0, 74, 1, 0), LayoutOrder = 4, TextColor3 = C.accent })
+end, { Size = UDim2.new(0, 68, 1, 0), LayoutOrder = 6, TextColor3 = C.accent })
 forgeBtn.ink = C.accent
 setOutlined(forgeBtn, true)
 
@@ -330,7 +371,7 @@ local closeBtn = button(header, "X", function()
 	setOpen(false)
 end, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(BUTTON_H, BUTTON_H), TextSize = 18 })
 local coinLabel = label(header, "", 16, C.accent, Enum.Font.GothamBold, {
-	AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -(BUTTON_H + 12), 0, 0), Size = UDim2.new(1, -(314 + BUTTON_H + 24), 0, BUTTON_H),
+	AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -(BUTTON_H + 12), 0, 0), Size = UDim2.new(1, -(442 + BUTTON_H + 24), 0, BUTTON_H),
 	TextXAlignment = Enum.TextXAlignment.Right,
 })
 
@@ -338,6 +379,8 @@ local body = make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOf
 pages.rackets = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, body)
 pages.strings = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false }, body)
 pages.shoes = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false }, body)
+pages.kits = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false }, body)
+pages.socks = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false }, body)
 
 -- toast: errors and confirmations, never an alert
 local toastBox = make("CanvasGroup", {
@@ -1102,13 +1145,272 @@ local function refreshShoes()
 	end
 end
 
+-- ---------- simple outfit colour preview helper (shirt, shorts, socks) ----------
+type OutfitPreview = { setColors: (shirt: Color3, shorts: Color3, socks: Color3) -> () }
+
+local function makeOutfitPreview(parent: Instance): OutfitPreview
+	local box = make("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(112, 60),
+		BackgroundColor3 = C.track, BorderSizePixel = 0,
+	}, parent)
+	corner(box, 8)
+	stroke(box, C.line, 1)
+	padding(box, 6)
+
+	local function row(y: number, h: number, tag: string): Frame
+		label(box, tag, 11, C.muted, Enum.Font.GothamMedium, {
+			Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(44, h), TextYAlignment = Enum.TextYAlignment.Center,
+		})
+		local swatch = make("Frame", {
+			Position = UDim2.fromOffset(46, y + 1), Size = UDim2.new(1, -46, 0, h - 2), BorderSizePixel = 0,
+		}, box)
+		corner(swatch, 4)
+		stroke(swatch, C.line, 1)
+		return swatch
+	end
+
+	local shirtSwatch = row(0, 16, "Shirt")
+	local shortsSwatch = row(17, 16, "Shorts")
+	local socksSwatch = row(34, 14, "Socks")
+	return {
+		setColors = function(shirt: Color3, shorts: Color3, socks: Color3)
+			shirtSwatch.BackgroundColor3 = shirt
+			shortsSwatch.BackgroundColor3 = shorts
+			socksSwatch.BackgroundColor3 = socks
+		end,
+	}
+end
+
+-- ---------- kits page (looks only) ----------
+local kitList = scroller(pages.kits, { Size = UDim2.new(1, 0, 1, -(60 + PAD)) })
+local kitCards: { [string]: { btn: Btn, state: any, preview: OutfitPreview } } = {}
+local function selectKit(id: string)
+	selKit = id
+	for kid, c in kitCards do
+		setOutlined(c.btn, kid == id)
+	end
+	refresh()
+end
+
+local KIT_CARD_H = 84
+for i, id: string in Looks.KIT_ORDER do
+	local k = Looks.KITS[id]
+	local btn = button(kitList, "", function()
+		selectKit(id)
+	end, { Size = UDim2.new(1, 0, 0, KIT_CARD_H), LayoutOrder = i })
+	padding(btn.inst, PAD)
+	local info = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -124, 1, 0) }, btn.inst)
+	label(info, k.name, 16, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, 0, 0, 22) })
+	local subText = if k.academyLevel ~= nil
+		then `Academy ({k.academyLevel}) · Looks only`
+		elseif k.price == nil then "Starter kit · Looks only"
+		else `{commas(k.price)} coins · Looks only`
+	label(info, subText, 12, C.muted, nil, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 16) })
+	local state = label(info, "", 13, C.muted, Enum.Font.GothamMedium, { Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 0, 20) })
+	local preview = makeOutfitPreview(btn.inst)
+	kitCards[id] = { btn = btn, state = state, preview = preview }
+end
+
+local kitFooter = make("Frame", {
+	AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 60), BackgroundColor3 = C.card,
+}, pages.kits)
+corner(kitFooter, 10)
+stroke(kitFooter, C.line, 1)
+make("UIPadding", { PaddingLeft = UDim.new(0, PAD), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, kitFooter)
+local kitFootName = label(kitFooter, "", 16, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, -264, 0, 20) })
+local kitFootNote = label(kitFooter, "", 12, C.muted, nil, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, -264, 0, 22) })
+local kitFootBtns = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 252, 1, 0) }, kitFooter)
+local kitFootBtnsLayout = make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, kitFootBtns)
+local kitBuyBtn = button(kitFootBtns, "Buy", function()
+	local k = Looks.KITS[selKit]
+	if k ~= nil and k.price ~= nil then
+		act("buyKit", { kitId = selKit }, `Bought {k.name}`)
+	end
+end, { Size = UDim2.fromOffset(136, BUTTON_H), LayoutOrder = 1 })
+setPrimary(kitBuyBtn, true)
+local kitEquipBtn = button(kitFootBtns, "Equip", function()
+	local k = Looks.KITS[selKit]
+	if k ~= nil then
+		act("equipKit", { kitId = selKit }, `Equipped {k.name}`)
+	end
+end, { Size = UDim2.fromOffset(108, BUTTON_H), LayoutOrder = 2 })
+
+local function refreshKits()
+	local eqKit = equippedKitId()
+	local eqSocks = Looks.SOCKS[equippedSocksId()] or Looks.SOCKS[Looks.SOCKS_STARTER]
+	local socksCol = toColor3(eqSocks.color)
+	for id: string, c in kitCards do
+		local k = Looks.KITS[id]
+		local owned = isKitOwned(id)
+		c.preview.setColors(toColor3(k.shirt), toColor3(k.shorts), socksCol)
+		if eqKit == id then
+			c.state.Text = "Equipped"
+			c.state.TextColor3 = C.accent
+		elseif owned then
+			c.state.Text = "Owned"
+			c.state.TextColor3 = C.text
+		elseif k.academyLevel ~= nil then
+			c.state.Text = "Earned in Academy"
+			c.state.TextColor3 = C.muted
+		elseif k.price ~= nil then
+			c.state.Text = `{commas(k.price)} coins`
+			c.state.TextColor3 = C.muted
+		else
+			c.state.Text = "Starter"
+			c.state.TextColor3 = C.muted
+		end
+	end
+
+	local k = Looks.KITS[selKit]
+	if k == nil then
+		selKit = Looks.KIT_STARTER
+		k = Looks.KITS[selKit]
+		for kid, c in kitCards do
+			setOutlined(c.btn, kid == selKit)
+		end
+	end
+	local owned = isKitOwned(selKit)
+	local equipped = eqKit == selKit
+	kitFootName.Text = k.name
+	if not owned then
+		if k.academyLevel ~= nil then
+			kitFootNote.Text = `Complete Academy {cap(k.academyLevel)} level to earn.`
+			kitBuyBtn.inst.Text = "Academy"
+			setEnabled(kitBuyBtn, false)
+		elseif k.price == nil then
+			kitFootNote.Text = "Starter kit."
+			kitBuyBtn.inst.Text = "Buy"
+			setEnabled(kitBuyBtn, false)
+		else
+			local missing = k.price - profile.coins
+			kitFootNote.Text = if missing > 0 then `You need {commas(missing)} more coins.` else `Buy for {commas(k.price)} coins.`
+			kitBuyBtn.inst.Text = `Buy {commas(k.price)}`
+			setEnabled(kitBuyBtn, missing <= 0)
+		end
+		kitEquipBtn.inst.Text = "Equip"
+		setEnabled(kitEquipBtn, false)
+	else
+		kitFootNote.Text = "Worn on court (looks only)."
+		kitBuyBtn.inst.Text = "Owned"
+		setEnabled(kitBuyBtn, false)
+		kitEquipBtn.inst.Text = if equipped then "Equipped" else "Equip"
+		setEnabled(kitEquipBtn, not equipped)
+	end
+end
+
+-- ---------- socks page (looks only) ----------
+local socksList = scroller(pages.socks, { Size = UDim2.new(1, 0, 1, -(60 + PAD)) })
+local socksCards: { [string]: { btn: Btn, state: any, preview: OutfitPreview } } = {}
+local function selectSocks(id: string)
+	selSocks = id
+	for sid, c in socksCards do
+		setOutlined(c.btn, sid == id)
+	end
+	refresh()
+end
+
+for i, id: string in Looks.SOCKS_ORDER do
+	local s = Looks.SOCKS[id]
+	local btn = button(socksList, "", function()
+		selectSocks(id)
+	end, { Size = UDim2.new(1, 0, 0, KIT_CARD_H), LayoutOrder = i })
+	padding(btn.inst, PAD)
+	local info = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -124, 1, 0) }, btn.inst)
+	label(info, s.name, 16, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, 0, 0, 22) })
+	local subText = if s.price == nil then "Starter socks · Looks only" else `{commas(s.price)} coins · Looks only`
+	label(info, subText, 12, C.muted, nil, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 16) })
+	local state = label(info, "", 13, C.muted, Enum.Font.GothamMedium, { Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 0, 20) })
+	local preview = makeOutfitPreview(btn.inst)
+	socksCards[id] = { btn = btn, state = state, preview = preview }
+end
+
+local socksFooter = make("Frame", {
+	AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 60), BackgroundColor3 = C.card,
+}, pages.socks)
+corner(socksFooter, 10)
+stroke(socksFooter, C.line, 1)
+make("UIPadding", { PaddingLeft = UDim.new(0, PAD), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, socksFooter)
+local socksFootName = label(socksFooter, "", 16, C.text, Enum.Font.GothamBold, { Size = UDim2.new(1, -264, 0, 20) })
+local socksFootNote = label(socksFooter, "", 12, C.muted, nil, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, -264, 0, 22) })
+local socksFootBtns = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 252, 1, 0) }, socksFooter)
+local socksFootBtnsLayout = make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, socksFootBtns)
+local socksBuyBtn = button(socksFootBtns, "Buy", function()
+	local s = Looks.SOCKS[selSocks]
+	if s ~= nil and s.price ~= nil then
+		act("buySocks", { socksId = selSocks }, `Bought {s.name}`)
+	end
+end, { Size = UDim2.fromOffset(136, BUTTON_H), LayoutOrder = 1 })
+setPrimary(socksBuyBtn, true)
+local socksEquipBtn = button(socksFootBtns, "Equip", function()
+	local s = Looks.SOCKS[selSocks]
+	if s ~= nil then
+		act("equipSocks", { socksId = selSocks }, `Equipped {s.name}`)
+	end
+end, { Size = UDim2.fromOffset(108, BUTTON_H), LayoutOrder = 2 })
+
+local function refreshSocks()
+	local eqSocks = equippedSocksId()
+	local eqKit = Looks.KITS[equippedKitId()] or Looks.KITS[Looks.KIT_STARTER]
+	local shirtCol, shortsCol = toColor3(eqKit.shirt), toColor3(eqKit.shorts)
+	for id: string, c in socksCards do
+		local s = Looks.SOCKS[id]
+		local owned = isSocksOwned(id)
+		c.preview.setColors(shirtCol, shortsCol, toColor3(s.color))
+		if eqSocks == id then
+			c.state.Text = "Equipped"
+			c.state.TextColor3 = C.accent
+		elseif owned then
+			c.state.Text = "Owned"
+			c.state.TextColor3 = C.text
+		elseif s.price ~= nil then
+			c.state.Text = `{commas(s.price)} coins`
+			c.state.TextColor3 = C.muted
+		else
+			c.state.Text = "Starter"
+			c.state.TextColor3 = C.muted
+		end
+	end
+
+	local s = Looks.SOCKS[selSocks]
+	if s == nil then
+		selSocks = Looks.SOCKS_STARTER
+		s = Looks.SOCKS[selSocks]
+		for sid, c in socksCards do
+			setOutlined(c.btn, sid == selSocks)
+		end
+	end
+	local owned = isSocksOwned(selSocks)
+	local equipped = eqSocks == selSocks
+	socksFootName.Text = s.name
+	if not owned then
+		if s.price == nil then
+			socksFootNote.Text = "Starter socks."
+			socksBuyBtn.inst.Text = "Buy"
+			setEnabled(socksBuyBtn, false)
+		else
+			local missing = s.price - profile.coins
+			socksFootNote.Text = if missing > 0 then `You need {commas(missing)} more coins.` else `Buy for {commas(s.price)} coins.`
+			socksBuyBtn.inst.Text = `Buy {commas(s.price)}`
+			setEnabled(socksBuyBtn, missing <= 0)
+		end
+		socksEquipBtn.inst.Text = "Equip"
+		setEnabled(socksEquipBtn, false)
+	else
+		socksFootNote.Text = "Worn on court (looks only)."
+		socksBuyBtn.inst.Text = "Owned"
+		setEnabled(socksBuyBtn, false)
+		socksEquipBtn.inst.Text = if equipped then "Equipped" else "Equip"
+		setEnabled(socksEquipBtn, not equipped)
+	end
+end
+
 -- ---------- responsive layout (desktop 900x580 down to mobile 320x240) ----------
 local function applyResponsiveLayout()
 	local w = panel.AbsoluteSize.X
 	if w <= 0 then
 		return
 	end
-	local narrowHeader = w < 500
+	local narrowHeader = w < 620
 	if narrowHeader then
 		local headerH = BUTTON_H * 2 + 6
 		header.Size = UDim2.new(1, 0, 0, headerH)
@@ -1119,25 +1421,30 @@ local function applyResponsiveLayout()
 		tabs.Position = UDim2.fromOffset(0, BUTTON_H + 6)
 		tabs.Size = UDim2.new(1, 0, 0, BUTTON_H)
 		tabsLayout.Padding = UDim.new(0, 4)
+		local ts = if w < 480 then 11 else 13
 		for _, b in tabButtons do
-			b.inst.Size = UDim2.new(0.25, -3, 1, 0)
+			b.inst.Size = UDim2.new(1 / 6, -4, 1, 0)
+			b.inst.TextSize = ts
 		end
-		forgeBtn.inst.Size = UDim2.new(0.25, -3, 1, 0)
+		forgeBtn.inst.Size = UDim2.new(1 / 6, -4, 1, 0)
+		forgeBtn.inst.TextSize = ts
 		body.Position = UDim2.fromOffset(0, headerH + PAD)
 		body.Size = UDim2.new(1, 0, 1, -(headerH + PAD))
 	else
 		header.Size = UDim2.new(1, 0, 0, BUTTON_H)
 		coinLabel.AnchorPoint = Vector2.new(1, 0)
 		coinLabel.Position = UDim2.new(1, -(BUTTON_H + 12), 0, 0)
-		coinLabel.Size = UDim2.new(1, -(314 + BUTTON_H + 24), 0, BUTTON_H)
+		coinLabel.Size = UDim2.new(1, -(442 + BUTTON_H + 24), 0, BUTTON_H)
 		coinLabel.TextXAlignment = Enum.TextXAlignment.Right
 		tabs.Position = UDim2.fromOffset(0, 0)
-		tabs.Size = UDim2.new(0, 314, 0, BUTTON_H)
+		tabs.Size = UDim2.new(0, 442, 0, BUTTON_H)
 		tabsLayout.Padding = UDim.new(0, 6)
 		for _, b in tabButtons do
-			b.inst.Size = UDim2.new(0, 74, 1, 0)
+			b.inst.Size = UDim2.new(0, 68, 1, 0)
+			b.inst.TextSize = 14
 		end
-		forgeBtn.inst.Size = UDim2.new(0, 74, 1, 0)
+		forgeBtn.inst.Size = UDim2.new(0, 68, 1, 0)
+		forgeBtn.inst.TextSize = 14
 		body.Position = UDim2.fromOffset(0, BUTTON_H + PAD)
 		body.Size = UDim2.new(1, 0, 1, -(BUTTON_H + PAD))
 	end
@@ -1218,6 +1525,35 @@ local function applyResponsiveLayout()
 		shoeUpgradeBtn.inst.Size = UDim2.fromOffset(130, BUTTON_H)
 		shoeEquipBtn.inst.Size = UDim2.fromOffset(100, BUTTON_H)
 	end
+
+	local function layoutTwoBtnFooter(list: any, ft: any, fName: any, fNote: any, fBtns: any, fLayout: any, b1: Btn, b2: Btn)
+		if w < 540 then
+			local footH = 104
+			ft.Size = UDim2.new(1, 0, 0, footH)
+			list.Size = UDim2.new(1, 0, 1, -(footH + PAD))
+			fName.Size = UDim2.new(1, 0, 0, 20)
+			fNote.Size = UDim2.new(1, 0, 0, 18)
+			fBtns.AnchorPoint = Vector2.new(0, 1)
+			fBtns.Position = UDim2.fromScale(0, 1)
+			fBtns.Size = UDim2.new(1, 0, 0, BUTTON_H)
+			fLayout.Padding = UDim.new(0, 6)
+			b1.inst.Size = UDim2.new(0.5, -3, 0, BUTTON_H)
+			b2.inst.Size = UDim2.new(0.5, -3, 0, BUTTON_H)
+		else
+			ft.Size = UDim2.new(1, 0, 0, 60)
+			list.Size = UDim2.new(1, 0, 1, -(60 + PAD))
+			fName.Size = UDim2.new(1, -264, 0, 20)
+			fNote.Size = UDim2.new(1, -264, 0, 22)
+			fBtns.AnchorPoint = Vector2.new(1, 0)
+			fBtns.Position = UDim2.fromScale(1, 0)
+			fBtns.Size = UDim2.new(0, 252, 1, 0)
+			fLayout.Padding = UDim.new(0, 6)
+			b1.inst.Size = UDim2.fromOffset(136, BUTTON_H)
+			b2.inst.Size = UDim2.fromOffset(108, BUTTON_H)
+		end
+	end
+	layoutTwoBtnFooter(kitList, kitFooter, kitFootName, kitFootNote, kitFootBtns, kitFootBtnsLayout, kitBuyBtn, kitEquipBtn)
+	layoutTwoBtnFooter(socksList, socksFooter, socksFootName, socksFootNote, socksFootBtns, socksFootBtnsLayout, socksBuyBtn, socksEquipBtn)
 end
 panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyResponsiveLayout)
 
@@ -1231,6 +1567,8 @@ refresh = function()
 	refreshBox()
 	refreshStrings()
 	refreshShoes()
+	refreshKits()
+	refreshSocks()
 end
 
 local function onCloseKey(_name: string, state: Enum.UserInputState, _input: InputObject): Enum.ContextActionResult
@@ -1283,6 +1621,8 @@ end
 showTab("rackets")
 selectRacket(RACKET_ORDER[1])
 selectShoe(SHOE_ORDER[1])
+selectKit(Looks.KIT_STARTER)
+selectSocks(Looks.SOCKS_STARTER)
 
 fetchStore = function()
 	if storeInfo == nil then
