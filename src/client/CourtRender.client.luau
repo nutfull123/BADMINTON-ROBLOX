@@ -8,7 +8,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Assist = require(Shared:WaitForChild("Assist")) :: any
 local Interp = require(Shared:WaitForChild("Interp")) :: any
 local ShotControl = require(Shared:WaitForChild("ShotControl")) :: any
 local Snapshot = require(Shared:WaitForChild("Snapshot")) :: any
@@ -384,13 +383,15 @@ local function updateShuttleRing(smash: boolean?, inPerfect: boolean?)
 	bg.Enabled = true
 	local perfect = inPerfect == true
 	if smash then
+		-- perfect: green and a thicker stroke, so the cue does not rely on the red/green colours alone (16.4)
 		local col = if perfect then SHUTTLE_COLOR_PERFECT else SHUTTLE_COLOR_SMASH
 		bg.Size = UDim2.fromScale(2.3, 2.3)
 		ringOuterStroke.Color = col
-		ringOuterStroke.Thickness = 3.5
+		ringOuterStroke.Thickness = if perfect then 6 else 3.5
 		ringInner.Visible = true
 		if ringInnerStroke ~= nil then
 			ringInnerStroke.Color = col
+			ringInnerStroke.Thickness = if perfect then 3.5 else 2
 		end
 		for _, t in ringTicks do
 			t.Visible = true
@@ -407,7 +408,9 @@ local function updateShuttleRing(smash: boolean?, inPerfect: boolean?)
 	end
 end
 
-local function applyPose(court: any, pose: any, latestSnap: any)
+-- `nowPose`: the local court's newest server state advanced to `serverNow` (Interp.sample with delay 0), used for the
+-- timing cue; nil on other courts.
+local function applyPose(court: any, pose: any, nowPose: any, serverNow: number)
 	local courtId: number = pose.court
 	local isLocalCourt = ControlState.courtId == courtId
 	local localShuttlePart: BasePart? = nil
@@ -486,44 +489,55 @@ local function applyPose(court: any, pose: any, latestSnap: any)
 		end
 	end
 
-	-- 4. Local incoming shuttle prediction & accessible attack ring (smash vs drive + 0.1 m hysteresis)
+	-- 4. Local incoming shuttle prediction & accessible attack ring (smash vs drive + 0.1 m hysteresis). The ring sits on
+	-- the drawn shuttle, but its timing comes from the newest server state (`nowPose`): the drawn position with the
+	-- newest velocity, and the drawn (0.1 s old) player, turned it green too early or too late (16.4).
+	local nowMe: any = nil
+	if isLocalCourt and nowPose ~= nil and localPose ~= nil then
+		for _, p in nowPose.players do
+			if p.userId == localPose.userId then
+				nowMe = p
+			end
+		end
+	end
 	if isLocalCourt then
 		if
-			localPose ~= nil
+			nowMe ~= nil
 			and ControlState.stats ~= nil
 			and not ControlState.serving
 			and pose.shuttleVisible
-			and latestSnap ~= nil
+			and nowPose.shuttleVisible
 			and localShuttlePart ~= nil
 		then
 			local me = {
 				side = ControlState.side,
 				slot = 1,
 				stats = ControlState.stats,
-				pos = { x = localPose.x, y = localPose.y, z = localPose.z },
+				pos = { x = nowMe.x, y = nowMe.y, z = nowMe.z },
 				vel = { x = 0, y = 0, z = 0 },
-				facing = localPose.facing,
-				racketHead = { x = localPose.rx, y = localPose.ry, z = localPose.rz },
+				facing = nowMe.facing,
+				racketHead = { x = nowMe.rx, y = nowMe.ry, z = nowMe.rz },
 				action = "idle",
-				staminaNow = localPose.stamina or 1,
-				fatigue = localPose.fatigue or 0,
+				staminaNow = nowMe.stamina or 1,
+				fatigue = nowMe.fatigue or 0,
 				getUpPressesLeft = 0,
 			}
 			local shuttleState = {
-				pos = { x = pose.sx, y = pose.sy, z = pose.sz },
-				vel = { x = latestSnap.vx, y = latestSnap.vy, z = latestSnap.vz },
-				drag = latestSnap.drag,
+				pos = { x = nowPose.sx, y = nowPose.sy, z = nowPose.sz },
+				vel = { x = nowPose.svx, y = nowPose.svy, z = nowPose.svz },
+				drag = nowPose.sdrag,
 			}
-			local ic = Assist.intercept(me, shuttleState)
-			if ic ~= nil then
-				ControlState.timeToContact = ic.time
-				ControlState.interceptPos = ic.pos
-				local res = ShotControl.resolveShot("attack", me, ic.pos, false, ControlState.wasSmash)
+			local ttc, icPos = ShotControl.drawnTimeToContact(me, shuttleState, nowPose.t, serverNow)
+			if ttc ~= nil and icPos ~= nil then
+				ControlState.timeToContact = ttc
+				ControlState.interceptPos = icPos
+				local res = ShotControl.resolveShot("attack", me, icPos, false, ControlState.wasSmash)
 				ControlState.wasSmash = res.wasSmash
 				ControlState.incomingAttackSmash = res.shot == "smash"
 				ensureRing(localShuttlePart)
-				local lo, hi = ShotControl.perfectSeenWindow(ControlState.sweetSpot, localPing())
-				local inPerfect = ic.time >= lo and ic.time <= hi
+				local since = ControlState.armedSince
+				local hold = if since ~= nil then math.max(0, os.clock() - since) else nil
+				local inPerfect = ShotControl.perfectCue(ttc, ControlState.sweetSpot, localPing(), hold)
 				updateShuttleRing(ControlState.incomingAttackSmash, inPerfect)
 			else
 				ControlState.timeToContact = nil
@@ -613,8 +627,8 @@ RunService.RenderStepped:Connect(function()
 		if pose ~= nil then
 			local court = Venue.court(courtId)
 			if court ~= nil then
-				local latestSnap = buf.snaps[#buf.snaps]
-				applyPose(court, pose, latestSnap)
+				local nowPose = if ControlState.courtId == courtId then Interp.sample(buf, serverNow, arrivalNow, 0) else nil
+				applyPose(court, pose, nowPose, serverNow)
 			end
 		elseif ControlState.courtId == courtId then
 			ControlState.timeToContact = nil

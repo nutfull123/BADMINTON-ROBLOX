@@ -178,8 +178,8 @@ Drills.DRILLS = {
 	drill({
 		id = "basic",
 		title = "ตีไดร์ฟ (Drive)",
-		instruction = "กดปุ่ม Attack (คลิกซ้าย / RT) รับลูกต่ำเพื่อตีไดร์ฟ แล้วปล่อยเมื่อวงแหวนเปลี่ยนเป็นสีเขียว",
-		tip = "Press Attack on a low shuttle for a drive; forehand or backhand is picked from which side it passes. Release when the ring turns green for perfect.",
+		instruction = "กดปุ่ม Attack (คลิกซ้าย / RT) ค้างไว้ก่อนลูกมาถึง รับลูกต่ำเพื่อตีไดร์ฟ แล้วปล่อยเมื่อวงแหวนเปลี่ยนเป็นสีเขียว",
+		tip = "Hold Attack early for a low shuttle; forehand or backhand is picked from which side it passes. Release when the ring turns green for perfect.",
 		keys = "Attack (LMB / RT)",
 		feedSpec = { shot = "drop", y = 2, z = -2, charge = 0.8 },
 		hint = hintOf("ขยับซ้ายนิดหน่อยให้ลูกผ่านขวาตัว (ฟอร์แฮนด์)", "ขยับขวานิดหน่อยให้ลูกผ่านซ้ายตัว (แบ็คแฮนด์)", "ใช้ได้ทั้งสองข้าง"),
@@ -202,8 +202,8 @@ Drills.DRILLS = {
 	drill({
 		id = "drop",
 		title = "ลูกหยอด (Drop)",
-		instruction = "กดปุ่ม Soft (คลิกขวา / LT) แล้วปล่อยเมื่อวงแหวนเปลี่ยนเป็นสีเขียว เพื่อตีลูกหยอดให้ตกลงใกล้เน็ตฝั่งตรงข้าม",
-		tip = "Press Soft and release when the ring turns green for a tighter drop.",
+		instruction = "กดปุ่ม Soft (คลิกขวา / LT) ค้างไว้ แล้วปล่อยเมื่อวงแหวนเปลี่ยนเป็นสีเขียว เพื่อตีลูกหยอดให้ตกลงใกล้เน็ตฝั่งตรงข้าม",
+		tip = "Hold Soft early and release when the ring turns green for a tighter drop.",
 		keys = "Soft (RMB / LT)",
 		feedSpec = { shot = "clear", y = 1.9, z = -2, charge = 0.4 },
 		passes = function(a: Attempt): boolean
@@ -213,7 +213,7 @@ Drills.DRILLS = {
 	drill({
 		id = "smash",
 		title = "กระโดดตบ (Jump Smash)",
-		instruction = "กด Space / A ค้างแล้วปล่อยเพื่อกระโดด แล้วกดปุ่ม Attack (คลิกซ้าย / RT) ปล่อยเมื่อวงแหวนเปลี่ยนเป็นสีเขียวเพื่อตบลูกเหนือศีรษะ",
+		instruction = "กด Space / A ค้างแล้วปล่อยเพื่อกระโดด แล้วกดปุ่ม Attack (คลิกซ้าย / RT) ค้างไว้ ปล่อยเมื่อวงแหวนเปลี่ยนเป็นสีเขียวเพื่อตบลูกเหนือศีรษะ",
 		tip = "Jump first, then meet the shuttle above your head with Attack. Release when the ring turns green for extra speed.",
 		keys = "Jump + Attack (Space + LMB)",
 		feedSpec = { shot = "clear", y = 1.9, z = -1.5, charge = 0.2 },

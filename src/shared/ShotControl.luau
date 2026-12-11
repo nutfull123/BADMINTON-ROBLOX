@@ -182,6 +182,33 @@ function ShotControl.perfectSeenWindow(sweetSpot: number?, rttSeconds: number): 
 	return d + u + math.max(0, lo - c), hi + d + u - c
 end
 
+-- The drawn shuttle's time to contact (16.1), taken from the newest server state instead of the drawn pose (16.4):
+-- `player` and `shuttle` as they are at server time `poseT` (the latest snapshot, advanced toward `serverNow`). The
+-- drawn shuttle follows the same path RENDER_DELAY behind, so its time to contact is the server's plus that delay.
+-- Returns nil when there is no intercept, else the time and the contact point.
+function ShotControl.drawnTimeToContact(player: PlayerState, shuttle: ShuttleState, poseT: number, serverNow: number): (number?, Vec3?)
+	local ic = Assist.intercept(player, shuttle)
+	if ic == nil then
+		return nil, nil
+	end
+	local behind = if isFinite(serverNow - poseT) then math.max(0, serverNow - poseT) else 0
+	return ic.time - behind + Interp.RENDER_DELAY, ic.pos
+end
+
+-- Perfect cue (16.1, 16.4): true when releasing the held shot now would be graded perfect, so the drawn time to
+-- contact is inside perfectSeenWindow and the shot has been held at least PERFECT_MIN_HOLD. `holdSeconds` is nil
+-- when no shot is held or it was already released (a tap or a locked release cannot be perfect).
+function ShotControl.perfectCue(drawnTtc: number?, sweetSpot: number?, rttSeconds: number, holdSeconds: number?): boolean
+	if drawnTtc == nil or not isFinite(drawnTtc) or holdSeconds == nil then
+		return false
+	end
+	if holdSeconds < ShotControl.PERFECT_MIN_HOLD - EPS then
+		return false
+	end
+	local lo, hi = ShotControl.perfectSeenWindow(sweetSpot, rttSeconds)
+	return drawnTtc >= lo - EPS and drawnTtc <= hi + EPS
+end
+
 -- Fraction of horizontal/vertical reach used by `contact` (used to grade > 85% reach contacts as mishits).
 function ShotControl.reachRatio(player: PlayerState, contact: Vec3, assist: number): number
 	local h = Tuning.heightOf(player.stats)

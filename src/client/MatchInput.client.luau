@@ -292,6 +292,7 @@ local function updatePreview(pkt: any, now: number)
 	ControlState.cap = cap
 	local btn = previewArmed.button
 	ControlState.armedButton = btn
+	ControlState.armedSince = if btn ~= nil and previewArmed.releasedAt == nil then previewArmed.pressedAt else nil
 	if btn ~= nil and type(stats) == "table" then
 		local hold = ShotControl.holdSeconds(previewArmed, now)
 		local charge = Sim.chargeLevel(body, hold)

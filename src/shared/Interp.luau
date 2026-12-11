@@ -9,10 +9,15 @@ type SnapPlayer = Snapshot.Player
 
 export type Pose = {
 	court: number,
+	t: number, -- server time the shuttle pose stands for (the render time, or the newest snapshot plus the capped extrapolation)
 	shuttleVisible: boolean,
 	sx: number,
 	sy: number,
 	sz: number,
+	svx: number, -- shuttle velocity and drag at `t`, consistent with sx/sy/sz (controls spec 16.4)
+	svy: number,
+	svz: number,
+	sdrag: number,
 	hitSeq: number?,
 	hitKind: number?,
 	hitGrade: number?,
@@ -122,38 +127,45 @@ local function copyPlayers(list: { SnapPlayer }): { SnapPlayer }
 	return out
 end
 
-local function extrapShuttle(s: Snap, dt: number): (number, number, number)
+-- The shuttle of `s` stepped `dt` seconds (capped at MAX_SHUTTLE_EXTRAP): position, velocity, and the seconds covered.
+local function extrapShuttle(s: Snap, dt: number): (number, number, number, number, number, number, number)
 	local clamped = math.clamp(dt, 0, Interp.MAX_SHUTTLE_EXTRAP)
 	if not s.shuttleVisible or clamped <= 0 then
-		return s.sx, s.sy, s.sz
+		return s.sx, s.sy, s.sz, s.vx, s.vy, s.vz, 0
 	end
 	local res = Physics.stepShuttle({
 		pos = { x = s.sx, y = s.sy, z = s.sz },
 		vel = { x = s.vx, y = s.vy, z = s.vz },
 		drag = s.drag,
 	}, clamped)
-	local p = res.state.pos
-	return p.x, p.y, p.z
+	local p, v = res.state.pos, res.state.vel
+	return p.x, p.y, p.z, v.x, v.y, v.z, clamped
 end
 
--- Computes the court pose at `serverNow - RENDER_DELAY`, or nil when stale/empty.
-function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose?
+-- Computes the court pose at `serverNow - delay` (default RENDER_DELAY), or nil when stale/empty. A delay of 0 gives
+-- the newest server state advanced to now (capped extrapolation), which the local timing cue uses (controls spec 16.4).
+function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number, delay: number?): Pose?
 	if Interp.isStale(buf, arrivalNow) then
 		return nil
 	end
 	local snaps = buf.snaps
 	local n = #snaps
-	local renderT = serverNow - Interp.RENDER_DELAY
+	local renderT = serverNow - (if delay ~= nil then delay else Interp.RENDER_DELAY)
 
 	-- Before or at the oldest buffered snapshot: hold it without extrapolating backward.
 	if renderT <= snaps[1].t then
 		local first = snaps[1]
 		return {
 			court = first.court,
+			t = first.t,
 			shuttleVisible = first.shuttleVisible,
 			sx = first.sx,
 			sy = first.sy,
 			sz = first.sz,
+			svx = first.vx,
+			svy = first.vy,
+			svz = first.vz,
+			sdrag = first.drag,
 			hitSeq = first.hitSeq,
 			hitKind = first.hitKind,
 			hitGrade = first.hitGrade,
@@ -168,11 +180,15 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 			local span = b.t - a.t
 			local alpha = if span > 1e-6 then math.clamp((renderT - a.t) / span, 0, 1) else 1
 			local sx, sy, sz = b.sx, b.sy, b.sz
+			local vx, vy, vz = b.vx, b.vy, b.vz
 			local visible = b.shuttleVisible
 			if a.shuttleVisible and b.shuttleVisible then
 				sx = lerp(a.sx, b.sx, alpha)
 				sy = lerp(a.sy, b.sy, alpha)
 				sz = lerp(a.sz, b.sz, alpha)
+				vx = lerp(a.vx, b.vx, alpha)
+				vy = lerp(a.vy, b.vy, alpha)
+				vz = lerp(a.vz, b.vz, alpha)
 				visible = true
 			end
 			local players: { SnapPlayer } = table.create(#b.players)
@@ -199,10 +215,15 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 			end
 			return {
 				court = b.court,
+				t = renderT,
 				shuttleVisible = visible,
 				sx = sx,
 				sy = sy,
 				sz = sz,
+				svx = vx,
+				svy = vy,
+				svz = vz,
+				sdrag = b.drag,
 				hitSeq = b.hitSeq,
 				hitKind = b.hitKind,
 				hitGrade = b.hitGrade,
@@ -214,7 +235,7 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 	-- Past the newest snapshot: extrapolate shuttle with Physics.stepShuttle (<= 150 ms) and players linearly (<= 100 ms).
 	local curr = snaps[n]
 	local over = renderT - curr.t
-	local sx, sy, sz = extrapShuttle(curr, over)
+	local sx, sy, sz, vx, vy, vz, covered = extrapShuttle(curr, over)
 	local players: { SnapPlayer } = table.create(#curr.players)
 	local prev = if n >= 2 then snaps[n - 1] else nil
 	local span = if prev ~= nil then curr.t - prev.t else 0
@@ -245,10 +266,15 @@ function Interp.sample(buf: Buffer, serverNow: number, arrivalNow: number): Pose
 
 	return {
 		court = curr.court,
+		t = curr.t + covered,
 		shuttleVisible = curr.shuttleVisible,
 		sx = sx,
 		sy = sy,
 		sz = sz,
+		svx = vx,
+		svy = vy,
+		svz = vz,
+		sdrag = curr.drag,
 		hitSeq = curr.hitSeq,
 		hitKind = curr.hitKind,
 		hitGrade = curr.hitGrade,

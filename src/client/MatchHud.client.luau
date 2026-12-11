@@ -209,6 +209,12 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> (), an
 		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(34, 197, 94), BorderSizePixel = 0,
 	}, staminaTrack)
 	make("UICorner", { CornerRadius = UDim.new(0, 4) }, staminaFill)
+	-- below Tuning.LOW_STAMINA the bar also says it in words, in its empty right part, not only in red (Gear spec §5)
+	local lowStaminaLabel = text(staminaTrack, {
+		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -3, 0.5, 0), Size = UDim2.fromOffset(48, 12),
+		Font = Enum.Font.GothamBold, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0.3, Text = "แรงต่ำ", Visible = false, ZIndex = 3,
+	})
 
 	text(staminaCard, {
 		Position = UDim2.fromOffset(6, 17), Size = UDim2.fromOffset(24, 12), Font = Enum.Font.Gotham, TextSize = 11,
@@ -258,6 +264,7 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> (), an
 				elseif rawStamina < 0.5 then STAMINA_YELLOW
 				else STAMINA_GREEN
 		end
+		lowStaminaLabel.Visible = rawStamina < Tuning.LOW_STAMINA
 		local armedBtn = ControlState.armedButton
 		local ttc = ControlState.timeToContact
 		local last = ControlState.last
@@ -308,9 +315,14 @@ local function scaffold(): (any, (props: { [string]: any }) -> any, () -> (), an
 		perfectBand.Position = UDim2.fromScale(bandLeft, 0)
 		perfectBand.Size = UDim2.fromScale(math.max(0.02, bandRight - bandLeft), 1)
 		if ttc ~= nil and ttc >= 0 and ttc <= TIMING_SPAN then
+			-- same cue as the ring (16.4): green and wider only while a release now would be perfect
+			local since = ControlState.armedSince
+			local hold = if since ~= nil then math.max(0, os.clock() - since) else nil
+			local cue = ShotControl.perfectCue(ttc, ControlState.sweetSpot, localPing(), hold)
 			timingPip.Visible = true
 			timingPip.Position = UDim2.fromScale(math.clamp(1 - ttc / TIMING_SPAN, 0, 1), 0.5)
-			timingPip.BackgroundColor3 = if ttc >= lo and ttc <= hi then Color3.fromRGB(34, 197, 94) else C.accent
+			timingPip.Size = if cue then UDim2.new(0, 8, 1, 10) else UDim2.new(0, 4, 1, 8)
+			timingPip.BackgroundColor3 = if cue then Color3.fromRGB(34, 197, 94) else C.accent
 		else
 			timingPip.Visible = false
 		end
